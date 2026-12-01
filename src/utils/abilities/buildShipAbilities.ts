@@ -460,8 +460,9 @@ function forEveryEnemyStealthCondition(sentence: string, rawText: string): Condi
 /**
  * Detects an HP-proportional "up to X%" bonus: the value scales linearly with the
  * target's CURRENT HP% (Akula — "based on the enemies current HP, up to X% when the enemy is
- * at full HP") or MISSING HP% (Tithonus — "based on the target's missing HP, with the maximum
- * achieved when the target is below 10% HP").
+ * at full HP"), the target's MISSING HP% (Tithonus — "based on the target's missing HP, with the
+ * maximum achieved when the target is below 10% HP"), or the unit's OWN missing HP% (Valentine —
+ * "as its HP decreases, with the maximum effect at 40% HP remaining").
  * Returns the count condition + scaling rule (perUnit per HP point, capped at the
  * full value), or null when the sentence has no HP-proportional phrasing. The
  * "below N% HP" anchor in the missing-HP form sets where the maximum is reached
@@ -486,7 +487,33 @@ function hpProportionalScaling(
             scaling: { conditionIndex: 0, perUnit: value / span, cap: value },
         };
     }
+    if (SELF_HP_DECREASES_RE.test(sentence)) {
+        return {
+            condition: { subject: 'self-hp-missing-pct', derivable: true },
+            scaling: {
+                conditionIndex: 0,
+                perUnit: value / selfHpScalingSpan(sentence),
+                cap: value,
+            },
+        };
+    }
     return null;
+}
+
+/** "… as its HP decreases" / "… as its health decreases": a bonus that grows with the unit's OWN
+ *  missing HP (Valentine, Tormenter). */
+const SELF_HP_DECREASES_RE = /\bas\s+its\s+(?:hp|health)\s+decreases\b/i;
+
+/**
+ * Missing-HP points over which a self-HP-proportional bonus reaches its cap. "with the maximum
+ * effect at N% HP remaining" (Valentine) caps it at N% HP, so the span is 100 − N; with no anchor
+ * (Tormenter) the cap is reached at 0 HP. The growth is linear between full HP and the anchor
+ * (owner ruling 2026-12-01: Valentine at 70% HP has half of each 30% bonus).
+ */
+function selfHpScalingSpan(sentence: string): number {
+    const anchorM = sentence.match(/maximum\s+effect\s+at\s+(\d+(?:\.\d+)?)\s*%\s*hp\s+remaining/i);
+    const anchor = anchorM ? parseFloat(anchorM[1]) : 0;
+    return Math.max(1, 100 - anchor);
 }
 
 // An enemy-type gate stated right after an "N% more damage" bonus: "… when hitting a defender".
@@ -912,10 +939,11 @@ interface ParsedIncomingDamageReduction {
  *    source → both scope:'direct' and scope:'dot'.
  *  - Wusheng: "takes N% less direct damage while Stealth is active" — `self-stealth`, direct
  *    only.
- *  - Tormenter: "gains up to N% damage reduction as its health decreases" — no status gate,
- *    continuous HP-proportional scaling (`hpScaling`, condition 'always'). perUnit = cap/100 so
- *    the reduction reaches exactly `cap`% at 0 HP (the Revenge gear set's self-hp-missing-pct
- *    formula, `hpProportionalScaling` above). No scope word → both 'direct' and 'dot'.
+ *  - Tormenter / Valentine: "gains up to N% damage reduction as its health|HP decreases[, with
+ *    the maximum effect at M% HP remaining]" — no status gate, continuous HP-proportional scaling
+ *    (`hpScaling`, condition 'always'). perUnit = cap / `selfHpScalingSpan`, so the reduction
+ *    reaches exactly `cap`% at M% HP (0 HP with no anchor). No scope word → both 'direct' and
+ *    'dot'.
  */
 function parseIncomingDamageReductionPhrasings(text: string): ParsedIncomingDamageReduction[] {
     const plain = stripTags(text).replace(/<br\s*\/?>/gi, '. ');
@@ -962,15 +990,16 @@ function parseIncomingDamageReductionPhrasings(text: string): ParsedIncomingDama
     }
 
     const tormenterM =
-        /gains\s+up\s+to\s+(\d+(?:\.\d+)?)%\s+damage\s+reduction\s+as\s+its\s+health\s+decreases/i.exec(
+        /gains\s+up\s+to\s+(\d+(?:\.\d+)?)%\s+damage\s+reduction\s+as\s+its\s+(?:hp|health)\s+decreases/i.exec(
             plain
         );
     if (tormenterM) {
         const cap = parseFloat(tormenterM[1]);
+        const sentence = sentenceContaining(plain, tormenterM.index);
         out.push({
             scopes: ['direct', 'dot'],
             condition: 'always',
-            hpScaling: { perUnit: cap / 100, cap },
+            hpScaling: { perUnit: cap / selfHpScalingSpan(sentence), cap },
             matchIndex: tormenterM.index,
         });
     }

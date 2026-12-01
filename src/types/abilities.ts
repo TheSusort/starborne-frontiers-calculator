@@ -1248,9 +1248,11 @@ export type AbilityConfig =
            *  enforced by condition='incoming-crit*'. */
           critFamily: boolean;
           /** HP-proportional reduction (Tormenter — "gains up to 30% damage
-           *  reduction as its health decreases"). When set, the effective pct is
+           *  reduction as its health decreases"; Valentine — "… as its HP decreases, with the
+           *  maximum effect at 40% HP remaining"). When set, the effective pct is
            *  `min(cap, perUnit * (100 - victim's live HP%))` — mirrors the Revenge gear set's
-           *  self-hp-missing-pct formula (perUnit = cap/100 reaches the cap exactly at 0 HP).
+           *  self-hp-missing-pct formula. perUnit = cap/100 reaches the cap at 0 HP; cap/60
+           *  reaches it at 40% HP.
            *  Requires `condition: 'always'`. Absent → flat `pct` (unchanged for every ability
            *  without it). */
           hpScaling?: { perUnit: number; cap: number };

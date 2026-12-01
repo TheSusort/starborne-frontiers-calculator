@@ -1145,6 +1145,46 @@ describe('buildShipAbilities', () => {
             // the "below 10% HP" anchor must NOT also become an hp-threshold gate
             expect(mod!.conditions).toHaveLength(1);
         });
+
+        // Valentine's card text, tagged in the corpus's Tithonus/Tormenter style. Re-diff when the
+        // catalogue lists the unit.
+        const VALENTINE_PASSIVE =
+            'This Unit deals up to <unit-damage>30% more direct damage</unit-damage> as its HP decreases, with the maximum effect at 40% HP remaining.<br /><br />This Unit gains up to <unit-damage>30% damage reduction</unit-damage> as its HP decreases, with the maximum effect at 40% HP remaining.';
+
+        it('Valentine passive: more-damage scaling with OWN missing HP, max at 40% HP remaining', () => {
+            const s = ship({ firstPassiveSkillText: VALENTINE_PASSIVE });
+            const passive = slot(buildShipAbilities(s).slots, 'passive')!;
+            const mods = passive.abilities.filter((a) => a.config.type === 'modifier');
+            expect(mods).toHaveLength(1);
+            expect(mods[0]).toMatchObject({
+                target: 'self',
+                config: { type: 'modifier', channel: 'outgoingDamage', value: 0 },
+                conditions: [{ subject: 'self-hp-missing-pct', derivable: true }],
+            });
+            // max at 60 missing points → 30/60 per point, capped at 30
+            expect(mods[0].scaling!.perUnit).toBeCloseTo(0.5);
+            expect(mods[0].scaling!.cap).toBe(30);
+            expect(abilityOfType(passive.abilities, 'damage')).toBeUndefined();
+        });
+
+        it('Valentine passive: damage reduction scaling with OWN missing HP on both scopes, max at 40% HP remaining', () => {
+            const s = ship({ firstPassiveSkillText: VALENTINE_PASSIVE });
+            const passive = slot(buildShipAbilities(s).slots, 'passive')!;
+            const reductions = passive.abilities.filter(
+                (a) => a.config.type === 'incoming-reduction'
+            );
+            expect(reductions).toHaveLength(2);
+            for (const r of reductions) {
+                expect(r.config).toMatchObject({ condition: 'always', critFamily: false });
+                const cfg = r.config as { hpScaling?: { perUnit: number; cap: number } };
+                expect(cfg.hpScaling!.perUnit).toBeCloseTo(0.5);
+                expect(cfg.hpScaling!.cap).toBe(30);
+            }
+            const scopes = reductions.map((a) =>
+                a.config.type === 'incoming-reduction' ? a.config.scope : undefined
+            );
+            expect(scopes.sort()).toEqual(['direct', 'dot']);
+        });
     });
 
     describe('Judge passive (hp-threshold-gated passive damage)', () => {
