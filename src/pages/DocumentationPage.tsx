@@ -5806,8 +5806,8 @@ const DocumentationPage: React.FC = () => {
                                     </li>
                                     <li>Your engineering stats</li>
                                     <li>
-                                        Your saved loadouts, team loadouts and Autogear teams, with
-                                        the ships and gear in each
+                                        Your saved loadouts and team loadouts with their ships and
+                                        gear, and your saved Autogear team selections
                                     </li>
                                     <li>
                                         Run your ships through the combat simulator against your own
