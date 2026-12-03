@@ -100,7 +100,6 @@ describe('get_my_gear', () => {
         expect(inventory).toEqual(
             expect.arrayContaining([
                 { table: 'inventory_items', method: 'eq', args: ['slot', 'weapon'] },
-                { table: 'inventory_items', method: 'eq', args: ['rarity', 'epic'] },
                 { table: 'inventory_items', method: 'eq', args: ['set_bonus', 'ATTACK'] },
                 { table: 'inventory_items', method: 'gte', args: ['stars', 5] },
                 { table: 'inventory_items', method: 'gte', args: ['level', 12] },
@@ -113,6 +112,17 @@ describe('get_my_gear', () => {
         expect(ids(await run({ set: 'DEFENSE' }))).toEqual([uuid(3)]);
         expect(ids(await run({ rarity: 'legendary', slot: 'weapon' }))).toEqual([uuid(1)]);
         expect(ids(await run({ min_stars: 6 }))).toEqual([uuid(1)]);
+    });
+
+    it('matches rarity whatever case the column holds', async () => {
+        const { ctx } = ctxOver({
+            ...tables(),
+            inventory_items: [piece(9, { rarity: 'LEGENDARY', slot: 'engine' })],
+        });
+
+        const result = (await call(getMyGear, { rarity: 'legendary' }, ctx)) as GearResult;
+
+        expect(result.gear.map((g) => g.id)).toEqual([uuid(9)]);
         expect(ids(await run({ min_level: 16, slot: 'weapon' }))).toHaveLength(3);
     });
 

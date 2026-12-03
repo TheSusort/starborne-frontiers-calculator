@@ -46,7 +46,6 @@ export const getMyGear: McpTool<z.output<typeof getMyGearInput>> = {
                 filter: (query) => {
                     let q = query;
                     if (slot) q = q.eq('slot', slot);
-                    if (rarity) q = q.eq('rarity', rarity);
                     if (set) q = q.eq('set_bonus', set);
                     if (min_stars !== undefined) q = q.gte('stars', min_stars);
                     if (min_level !== undefined) q = q.gte('level', min_level);
@@ -57,6 +56,9 @@ export const getMyGear: McpTool<z.output<typeof getMyGearInput>> = {
         ]);
 
         const matches = (pieces ?? [])
+            // `rarity` is matched after the read: the column can hold any case, and
+            // `normaliseGearFields` lowercases it (unknown values read as common).
+            .filter((piece) => !rarity || piece.rarity === rarity)
             .filter((piece) => !main_stat || piece.mainStat?.name === main_stat)
             .filter((piece) => !sub_stat || piece.subStats.some((s) => s.name === sub_stat))
             .filter((piece) => equipped === undefined || equippedOn.has(piece.id) === equipped)

@@ -111,6 +111,22 @@ describe('get_my_fleet', () => {
         expect(result.ships.map((ship) => ship.name)).toEqual(['Alpha', 'Zeta']);
     });
 
+    it('breaks a name tie by id, so offset pages neither repeat nor skip a row', async () => {
+        const { ctx } = ctxOver({
+            ...tables(),
+            ships: [
+                shipRow('s9', 'Twin', AUTH_USER),
+                shipRow('s7', 'Twin', AUTH_USER),
+                shipRow('s8', 'Twin', AUTH_USER),
+            ],
+        });
+
+        const page = async (offset: number) =>
+            ((await call(getMyFleet, { limit: 1, offset }, ctx)) as FleetResult).ships[0].id;
+
+        expect([await page(0), await page(1), await page(2)]).toEqual(['s7', 's8', 's9']);
+    });
+
     it('returns final stats: gear, refits and the SUPPORTER engineering tree applied', async () => {
         const { ctx } = ctxOver(tables());
 

@@ -84,7 +84,7 @@ export const getMyFleet: McpTool<z.output<typeof getMyFleetInput>> = {
             .filter((ship) => !affinity || ship.affinity === affinity)
             .filter((ship) => !faction || factionMatchesSearch(ship.faction, faction))
             .filter((ship) => !rarity || ship.rarity === rarity)
-            .sort((a, b) => a.name.localeCompare(b.name));
+            .sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
 
         return {
             total: matches.length,
