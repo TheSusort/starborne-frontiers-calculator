@@ -5797,9 +5797,14 @@ const DocumentationPage: React.FC = () => {
                                     <li>Gear set and implant reference data</li>
                                     <li>Your profiles (main and alt accounts)</li>
                                     <li>
-                                        Your fleet: ships with their equipped gear, implants and
-                                        final stats
+                                        Your fleet: ships with their affinity, faction, copies,
+                                        equipped gear, implants and final stats
                                     </li>
+                                    <li>
+                                        Search your gear and implant inventory by slot, set, rarity,
+                                        stars, level and stats, and see what is equipped
+                                    </li>
+                                    <li>Your engineering stats</li>
                                     <li>
                                         Run your ships through the combat simulator against your own
                                         ships or reference ships, and sweep one stat to see where it

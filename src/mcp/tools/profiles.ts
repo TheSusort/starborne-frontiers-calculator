@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { McpTool, McpToolContext } from '../types';
+import { McpToolError, type McpTool, type McpToolContext } from '../types';
 
 export interface McpProfile {
     id: string;
@@ -32,12 +32,34 @@ export async function fetchProfiles({ db, authUserId }: McpToolContext): Promise
         .sort((a, b) => Number(b.is_main) - Number(a.is_main));
 }
 
+/** The `profile_id` input every profile-scoped tool takes. Resolve it with `resolveProfileId`. */
+export const profileIdField = z
+    .string()
+    .trim()
+    .min(1)
+    .optional()
+    .describe('A profile id from list_profiles. Defaults to your main account.');
+
+/** The profile a profile-scoped tool reads: `profileId`, or the main account when omitted.
+ *  Refuses an id that is not the caller's own main account or one of its alts. */
+export async function resolveProfileId(
+    ctx: McpToolContext,
+    profileId: string | undefined
+): Promise<string> {
+    const id = profileId ?? ctx.authUserId;
+    const profiles = await fetchProfiles(ctx);
+    if (!profiles.some((profile) => profile.id === id)) {
+        throw new McpToolError('not one of your profiles');
+    }
+    return id;
+}
+
 const listProfilesInput = z.object({});
 
 export const listProfiles: McpTool<z.output<typeof listProfilesInput>> = {
     name: 'list_profiles',
     description:
-        'Your planner profiles: your main account and any alt accounts. Pass an id to get_my_fleet as profile_id.',
+        'Your planner profiles: your main account and any alt accounts. Pass an id as profile_id to get_my_fleet, get_my_gear, get_my_engineering, simulate_battle or sweep_stat.',
     input: listProfilesInput,
     run: async (_input, ctx) => ({ profiles: await fetchProfiles(ctx) }),
 };

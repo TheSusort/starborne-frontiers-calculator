@@ -1,7 +1,9 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { toolErrorMessage } from './errors';
+import { getMyEngineering } from './tools/engineering';
 import { getMyFleet } from './tools/fleet';
 import { listGearSets, listImplants } from './tools/gear';
+import { getMyGear } from './tools/myGear';
 import { listProfiles } from './tools/profiles';
 import { getShip, searchShips } from './tools/ships';
 import { getShipSkills } from './tools/skills';
@@ -17,6 +19,8 @@ export const TOOLS: readonly RegisteredMcpTool[] = [
     defineTool(listImplants),
     defineTool(listProfiles),
     defineTool(getMyFleet),
+    defineTool(getMyGear),
+    defineTool(getMyEngineering),
     defineTool(simulateBattle),
     defineTool(sweepStat),
     defineTool(battleLog),

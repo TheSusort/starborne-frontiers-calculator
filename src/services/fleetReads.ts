@@ -397,6 +397,13 @@ const transformGearRows = (rows: RawGearData[]): GearPiece[] =>
             subStats: gear.subStats || [],
         }));
 
+/** The `inventory_items` select as `fetchInventory` builds it, for a caller's column filters. */
+export type InventoryQuery = ReturnType<ReturnType<SupabaseClient['from']>['select']>;
+
+/** Adds column filters (`eq`, `gte`, ...) to every page of a `fetchInventory` walk. Must not add
+ *  `order` or `limit`: the keyset walk owns both. */
+export type InventoryQueryFilter = (query: InventoryQuery) => InventoryQuery;
+
 /** One keyset page: the pieces with `id` after `lastId`, in `id` order. `rowCount` counts the rows
  *  the page returned before invalid ones are dropped. A failed page is retried `MAX_RETRIES` times,
  *  `retryDelayMs` apart, before its error is thrown. */
@@ -405,15 +412,13 @@ async function fetchInventoryBatch(
     profileId: string,
     lastId: string | null,
     retryDelayMs: number,
+    filter: InventoryQueryFilter | undefined,
     retryCount = 0
 ): Promise<{ items: GearPiece[]; rowCount: number; lastId: string | null }> {
     try {
-        let query = db
-            .from('inventory_items')
-            .select('*')
-            .eq('user_id', profileId)
-            .order('id')
-            .limit(INVENTORY_BATCH_SIZE);
+        let query = db.from('inventory_items').select('*').eq('user_id', profileId);
+        if (filter) query = filter(query);
+        query = query.order('id').limit(INVENTORY_BATCH_SIZE);
 
         // Only add gt condition if we have a lastId
         if (lastId) {
@@ -434,7 +439,7 @@ async function fetchInventoryBatch(
     } catch (error) {
         if (retryCount < MAX_RETRIES) {
             await new Promise((resolve) => setTimeout(resolve, retryDelayMs));
-            return fetchInventoryBatch(db, profileId, lastId, retryDelayMs, retryCount + 1);
+            return fetchInventoryBatch(db, profileId, lastId, retryDelayMs, filter, retryCount + 1);
         }
         throw error;
     }
@@ -448,6 +453,8 @@ export interface FetchInventoryOptions {
     isCancelled?: () => boolean;
     /** Wait between retries of a failed page. */
     retryDelayMs?: number;
+    /** Narrows every page's query, so the walk reads only the matching rows. */
+    filter?: InventoryQueryFilter;
 }
 
 /** Every piece `options.select` returns for `profileId` — the whole inventory by default, walked
@@ -464,7 +471,13 @@ export async function fetchInventory(
 
     while (true) {
         if (options.isCancelled?.()) return null;
-        const batch = await fetchInventoryBatch(db, profileId, lastId, retryDelayMs);
+        const batch = await fetchInventoryBatch(
+            db,
+            profileId,
+            lastId,
+            retryDelayMs,
+            options.filter
+        );
         // Re-check right away: cancellation (e.g. sign-out) may have landed while that page
         // was in flight, and a page already read must not reach onBatch/accumulation after it.
         if (options.isCancelled?.()) return null;
@@ -488,7 +501,7 @@ const GEAR_ID_CHUNK_SIZE = 150;
 
 /** `inventory_items.id` is a uuid column: one non-uuid value in an `in` filter fails the whole
  *  request, and a ship's implant slot can hold the implant's description instead of its id. */
-const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+export const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const chunk = <T>(items: T[], size: number): T[][] => {
     const chunks: T[][] = [];
@@ -533,6 +546,50 @@ export async function fetchGearByIds(
     );
 
     return results.flat();
+}
+
+/** Where a piece of gear or an implant is fitted. */
+export interface EquippedOn {
+    shipId: string;
+    shipName: string;
+    slot: string;
+}
+
+interface RawEquippedShip {
+    id: string;
+    name: string;
+    ship_equipment: { slot: string; gear_id: string }[];
+    ship_implants: { slot: string; id: string }[];
+}
+
+/** Every ship of `profileId` by id and name, plus each inventory piece id fitted to one of them.
+ *  A light read of `ships` and its two child tables; it does not join from `inventory_items`
+ *  (see `GEAR_ID_CHUNK_SIZE`). A piece fitted twice (stale rows) keeps its first ship. */
+export async function fetchEquippedOn(
+    db: SupabaseClient,
+    profileId: string
+): Promise<{ shipNames: Map<string, string>; equippedOn: Map<string, EquippedOn> }> {
+    const { data, error } = await db
+        .from('ships')
+        .select('id, name, ship_equipment (slot, gear_id), ship_implants (slot, id)')
+        .eq('user_id', profileId);
+    if (error) throw error;
+
+    const shipNames = new Map<string, string>();
+    const equippedOn = new Map<string, EquippedOn>();
+    for (const ship of data as unknown as RawEquippedShip[]) {
+        shipNames.set(ship.id, ship.name);
+        const fitted = [
+            ...(ship.ship_equipment ?? []).map((row) => ({ slot: row.slot, pieceId: row.gear_id })),
+            ...(ship.ship_implants ?? []).map((row) => ({ slot: row.slot, pieceId: row.id })),
+        ];
+        for (const { slot, pieceId } of fitted) {
+            if (pieceId && !equippedOn.has(pieceId)) {
+                equippedOn.set(pieceId, { shipId: ship.id, shipName: ship.name, slot });
+            }
+        }
+    }
+    return { shipNames, equippedOn };
 }
 
 interface RawEngineeringStat {
