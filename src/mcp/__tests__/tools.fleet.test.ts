@@ -82,8 +82,24 @@ const tables = () => ({
 
 interface FleetResult {
     total: number;
-    ships: { id: string; name: string; refits: number; stats: Record<string, number> }[];
+    totalCopies: number;
+    offset: number;
+    ships: {
+        id: string;
+        name: string;
+        refits: number;
+        stats: Record<string, number>;
+        affinity: string | null;
+        faction: string;
+        copies: number;
+        rank: number | null;
+        starred: boolean;
+        gear?: Record<string, unknown>[];
+        implants?: Record<string, unknown>[];
+    }[];
 }
+
+const names = (result: FleetResult) => result.ships.map((ship) => ship.name);
 
 describe('get_my_fleet', () => {
     it("defaults to the main account's ships, sorted by name", async () => {
@@ -93,6 +109,22 @@ describe('get_my_fleet', () => {
 
         expect(result.total).toBe(2);
         expect(result.ships.map((ship) => ship.name)).toEqual(['Alpha', 'Zeta']);
+    });
+
+    it('breaks a name tie by id, so offset pages neither repeat nor skip a row', async () => {
+        const { ctx } = ctxOver({
+            ...tables(),
+            ships: [
+                shipRow('s9', 'Twin', AUTH_USER),
+                shipRow('s7', 'Twin', AUTH_USER),
+                shipRow('s8', 'Twin', AUTH_USER),
+            ],
+        });
+
+        const page = async (offset: number) =>
+            ((await call(getMyFleet, { limit: 1, offset }, ctx)) as FleetResult).ships[0].id;
+
+        expect([await page(0), await page(1), await page(2)]).toEqual(['s7', 's8', 's9']);
     });
 
     it('returns final stats: gear, refits and the SUPPORTER engineering tree applied', async () => {
@@ -161,5 +193,145 @@ describe('get_my_fleet', () => {
         // The weapon's gear id still resolves even though the implant slot's value
         // (the description) isn't a uuid and would otherwise fail the whole `in()` request.
         expect(ship.stats).toMatchObject({ attack: 150 });
+    });
+
+    it('reports affinity, faction, copies, rank and starred per ship', async () => {
+        const base = tables();
+        const { ctx } = ctxOver({
+            ...base,
+            ships: [
+                shipRow('s2', 'Alpha', AUTH_USER, { copies: 3, starred: true }),
+                shipRow('s5', 'Bare', AUTH_USER, { affinity: null, rank: undefined }),
+            ],
+        });
+
+        const result = (await call(getMyFleet, {}, ctx)) as FleetResult;
+
+        expect(result.ships[0]).toMatchObject({
+            affinity: 'thermal',
+            faction: 'ATLAS_SYNDICATE',
+            copies: 3,
+            rank: 6,
+            starred: true,
+        });
+        expect(result.ships[1]).toMatchObject({
+            affinity: null,
+            copies: 1,
+            rank: null,
+            starred: false,
+        });
+    });
+
+    it('filters by affinity, faction substring and rarity', async () => {
+        const { ctx } = ctxOver({
+            ...tables(),
+            ships: [
+                shipRow('a', 'A', AUTH_USER),
+                shipRow('b', 'B', AUTH_USER, { affinity: 'chemical' }),
+                shipRow('c', 'C', AUTH_USER, { faction: 'TIANCHAO', rarity: 'epic' }),
+            ],
+        });
+
+        expect(
+            names((await call(getMyFleet, { affinity: 'chemical' }, ctx)) as FleetResult)
+        ).toEqual(['B']);
+        expect(names((await call(getMyFleet, { faction: 'atlas' }, ctx)) as FleetResult)).toEqual([
+            'A',
+            'B',
+        ]);
+        expect(names((await call(getMyFleet, { rarity: 'epic' }, ctx)) as FleetResult)).toEqual([
+            'C',
+        ]);
+        expect(getMyFleet.input.safeParse({ affinity: 'plasma' }).success).toBe(false);
+    });
+
+    it('applies offset after sorting, with total and totalCopies over every match', async () => {
+        const { ctx } = ctxOver({
+            ...tables(),
+            ships: [
+                shipRow('a', 'A', AUTH_USER, { copies: 2 }),
+                shipRow('b', 'B', AUTH_USER, { copies: 3 }),
+                shipRow('c', 'C', AUTH_USER),
+            ],
+        });
+
+        const result = (await call(getMyFleet, { offset: 1, limit: 1 }, ctx)) as FleetResult;
+
+        expect(names(result)).toEqual(['B']);
+        expect(result).toMatchObject({ total: 3, totalCopies: 6, offset: 1 });
+    });
+
+    it('omits gear unless include_gear is set', async () => {
+        const { ctx } = ctxOver(tables());
+
+        const [ship] = ((await call(getMyFleet, { name: 'zeta' }, ctx)) as FleetResult).ships;
+
+        expect(ship).not.toHaveProperty('gear');
+        expect(ship).not.toHaveProperty('implants');
+    });
+
+    it('lists equipped gear and implants with include_gear', async () => {
+        const { ctx } = ctxOver(tables());
+
+        const [ship] = (
+            (await call(getMyFleet, { name: 'zeta', include_gear: true }, ctx)) as FleetResult
+        ).ships;
+
+        expect(ship.gear).toEqual([
+            {
+                slot: 'weapon',
+                id: uuid(1),
+                set: null,
+                rarity: 'legendary',
+                stars: 6,
+                level: 16,
+                mainStat: { name: 'attack', value: 50, type: 'flat' },
+                subStats: [],
+            },
+        ]);
+        expect(ship.implants).toEqual([
+            expect.objectContaining({
+                slot: 'implant_major',
+                id: uuid(2),
+                subStats: [{ name: 'hacking', value: 5, type: 'flat' }],
+            }),
+        ]);
+    });
+
+    it('names an implant whose set is a known implant id', async () => {
+        const t = tables();
+        const inventory: Record<string, unknown>[] = [...t.inventory_items];
+        inventory[1] = { ...inventory[1], set_bonus: 'MARTYRDOM' };
+        const { ctx } = ctxOver({ ...t, inventory_items: inventory });
+
+        const [ship] = (
+            (await call(getMyFleet, { name: 'zeta', include_gear: true }, ctx)) as FleetResult
+        ).ships;
+
+        expect(ship.implants?.[0]).toMatchObject({ set: 'MARTYRDOM', name: 'Martyrdom' });
+    });
+
+    it('emits a description implant and a missing piece instead of dropping them', async () => {
+        const { ctx } = ctxOver({
+            ...tables(),
+            ships: [
+                shipRow('s4', 'Nebula', AUTH_USER, {
+                    ship_equipment: [
+                        { slot: 'weapon', gear_id: uuid(1) },
+                        { slot: 'hull', gear_id: uuid(99) },
+                    ],
+                    ship_implants: [
+                        { id: uuid(3), slot: 'implant_major', description: 'Some implant text' },
+                    ],
+                }),
+            ],
+        });
+
+        const [ship] = ((await call(getMyFleet, { include_gear: true }, ctx)) as FleetResult).ships;
+
+        expect(ship.gear).toContainEqual({ slot: 'hull', id: uuid(99), missing: true });
+        expect(ship.implants).toEqual([
+            { slot: 'implant_major', description: 'Some implant text' },
+        ]);
     });
 });

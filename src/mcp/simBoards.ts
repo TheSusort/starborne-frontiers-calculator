@@ -13,6 +13,7 @@ import { canBeFullyRefitted, referenceShip } from '../utils/ship/referenceShip';
 import { buildTeam } from '../utils/simulator/buildTeam';
 import { parseSquadLeaderSelection } from '../utils/simulator/squadLeaderSelection';
 import { OVERRIDABLE_STATS, OVERRIDE_MIN } from '../utils/simulator/statOverrides';
+import { profileIdField } from './tools/profiles';
 import { unknownShip, type TemplateWithAscension } from './tools/ships';
 import { McpToolError } from './types';
 
@@ -98,12 +99,7 @@ type Cell = z.output<typeof ownCell> | z.output<typeof templateCell>;
 
 /** The input both simulator tools share. Combine with `refineBoards` via `superRefine`. */
 export const boardInputShape = {
-    profile_id: z
-        .string()
-        .trim()
-        .min(1)
-        .optional()
-        .describe('A profile id from list_profiles. Defaults to your main account.'),
+    profile_id: profileIdField,
     player: z
         .array(ownCell)
         .min(1)

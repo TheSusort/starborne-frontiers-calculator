@@ -27,7 +27,7 @@ import {
     type BoardInput,
 } from '../simBoards';
 import { McpToolError, type McpTool, type McpToolContext } from '../types';
-import { fetchProfiles } from './profiles';
+import { resolveProfileId } from './profiles';
 import { findShipTemplates } from './ships';
 
 /** Wall-clock time one tool call may spend, database reads included. Per-battle cost grows with
@@ -51,11 +51,7 @@ function withinBudget<T>(battles: () => T): T {
 
 /** Reads everything `buildBattleInput` needs, as the caller (RLS applies). */
 async function loadBoardData(board: BoardInput, ctx: McpToolContext): Promise<BoardData> {
-    const profileId = board.profile_id ?? ctx.authUserId;
-    const profiles = await fetchProfiles(ctx);
-    if (!profiles.some((profile) => profile.id === profileId)) {
-        throw new McpToolError('not one of your profiles');
-    }
+    const profileId = await resolveProfileId(ctx, board.profile_id);
 
     const templateNames = board.enemy.flatMap((cell) =>
         'template' in cell ? [cell.template] : []

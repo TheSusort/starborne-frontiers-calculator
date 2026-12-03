@@ -42,7 +42,9 @@ describe('registerTools', () => {
 
         expect(tools.map((tool) => tool.name).sort()).toEqual([
             'battle_log',
+            'get_my_engineering',
             'get_my_fleet',
+            'get_my_gear',
             'get_ship',
             'get_ship_skills',
             'list_gear_sets',
