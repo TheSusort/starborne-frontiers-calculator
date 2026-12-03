@@ -8,6 +8,7 @@ export const UNRELEASED_CHANGES: string[] = [
     'AI assistants: fleet reads now include affinity, faction and ship copies.',
     'AI assistants: can now search your gear inventory.',
     'AI assistants: can now read your engineering stats.',
+    'AI assistants: can now read your saved loadouts and teams.',
 ];
 
 export const CHANGELOG: ChangelogEntry[] = [

@@ -136,7 +136,9 @@ export const OAuthConsentPage: React.FC = () => {
                     </div>
                     <div>
                         <dt className="text-theme-text-secondary text-sm">Access</dt>
-                        <dd>Read-only access to your ships, gear and engineering stats</dd>
+                        <dd>
+                            Read-only access to your ships, gear, loadouts and engineering stats
+                        </dd>
                     </div>
                 </dl>
                 <div className="flex gap-2">

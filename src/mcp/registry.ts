@@ -3,6 +3,7 @@ import { toolErrorMessage } from './errors';
 import { getMyEngineering } from './tools/engineering';
 import { getMyFleet } from './tools/fleet';
 import { listGearSets, listImplants } from './tools/gear';
+import { getMyLoadouts } from './tools/loadouts';
 import { getMyGear } from './tools/myGear';
 import { listProfiles } from './tools/profiles';
 import { getShip, searchShips } from './tools/ships';
@@ -21,6 +22,7 @@ export const TOOLS: readonly RegisteredMcpTool[] = [
     defineTool(getMyFleet),
     defineTool(getMyGear),
     defineTool(getMyEngineering),
+    defineTool(getMyLoadouts),
     defineTool(simulateBattle),
     defineTool(sweepStat),
     defineTool(battleLog),

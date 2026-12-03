@@ -59,7 +59,7 @@ const listProfilesInput = z.object({});
 export const listProfiles: McpTool<z.output<typeof listProfilesInput>> = {
     name: 'list_profiles',
     description:
-        'Your planner profiles: your main account and any alt accounts. Pass an id as profile_id to get_my_fleet, get_my_gear, get_my_engineering, simulate_battle or sweep_stat.',
+        'Your planner profiles: your main account and any alt accounts. Pass an id as profile_id to get_my_fleet, get_my_gear, get_my_engineering, get_my_loadouts, simulate_battle or sweep_stat.',
     input: listProfilesInput,
     run: async (_input, ctx) => ({ profiles: await fetchProfiles(ctx) }),
 };

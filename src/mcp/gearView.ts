@@ -1,4 +1,5 @@
 import { getImplantData } from '../constants/implants';
+import { UUID_PATTERN } from '../services/fleetReads';
 import type { GearPiece } from '../types/gear';
 import type { Stat } from '../types/stats';
 
@@ -26,3 +27,20 @@ export const gearView = (piece: GearPiece) => {
         subStats: piece.subStats.map(statView),
     };
 };
+
+/** One equipped slot: the piece, `missing` when its id no longer resolves, or (implants only)
+ *  the description text a slot can hold in place of an id. */
+export function slotView(slot: string, value: string, piece: GearPiece | undefined) {
+    if (piece) return { slot, ...gearView(piece) };
+    if (!UUID_PATTERN.test(value)) return { slot, description: value };
+    return { slot, id: value, missing: true };
+}
+
+/** A slot map as a list of `slotView`s, empty slots skipped. */
+export const gearSlots = (
+    slots: Partial<Record<string, string>>,
+    gearById: Map<string, GearPiece>
+) =>
+    Object.entries(slots)
+        .filter((entry): entry is [string, string] => Boolean(entry[1]))
+        .map(([slot, value]) => slotView(slot, value, gearById.get(value)));

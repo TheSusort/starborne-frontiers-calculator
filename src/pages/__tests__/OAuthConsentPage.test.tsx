@@ -88,7 +88,7 @@ describe('OAuthConsentPage', () => {
         expect(screen.getByText('claude.ai')).toBeInTheDocument();
         expect(screen.getByText('admin@example.com')).toBeInTheDocument();
         expect(
-            screen.getByText('Read-only access to your ships, gear and engineering stats')
+            screen.getByText('Read-only access to your ships, gear, loadouts and engineering stats')
         ).toBeInTheDocument();
 
         await userEvent.click(screen.getByRole('button', { name: 'Approve' }));

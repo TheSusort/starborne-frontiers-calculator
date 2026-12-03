@@ -8,31 +8,17 @@ import {
     fetchEngineeringStats,
     fetchGearByIds,
     fetchShips,
-    UUID_PATTERN,
 } from '../../services/fleetReads';
 import type { GearPiece } from '../../types/gear';
 import type { Ship } from '../../types/ship';
 import { calculateTotalStats } from '../../utils/ship/statsCalculator';
 import { playerStats } from '../playerStats';
-import { gearView } from '../gearView';
+import { gearSlots } from '../gearView';
 import type { McpTool } from '../types';
 import { profileIdField, resolveProfileId } from './profiles';
 
 const TYPE_NAMES = SHIP_TYPE_NAMES as [ShipTypeName, ...ShipTypeName[]];
 const RARITY_NAMES = Object.keys(RARITIES) as [RarityName, ...RarityName[]];
-
-/** One equipped slot: the piece, `missing` when its id no longer resolves, or (implants only)
- *  the description text a slot can hold in place of an id. */
-function slotView(slot: string, value: string, piece: GearPiece | undefined) {
-    if (piece) return { slot, ...gearView(piece) };
-    if (!UUID_PATTERN.test(value)) return { slot, description: value };
-    return { slot, id: value, missing: true };
-}
-
-const gearSlots = (slots: Partial<Record<string, string>>, gearById: Map<string, GearPiece>) =>
-    Object.entries(slots)
-        .filter((entry): entry is [string, string] => Boolean(entry[1]))
-        .map(([slot, value]) => slotView(slot, value, gearById.get(value)));
 
 const gearOf = (ship: Ship, gearById: Map<string, GearPiece>) => ({
     gear: gearSlots(ship.equipment, gearById),

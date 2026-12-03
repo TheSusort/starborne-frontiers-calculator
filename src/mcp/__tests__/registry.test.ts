@@ -45,6 +45,7 @@ describe('registerTools', () => {
             'get_my_engineering',
             'get_my_fleet',
             'get_my_gear',
+            'get_my_loadouts',
             'get_ship',
             'get_ship_skills',
             'list_gear_sets',

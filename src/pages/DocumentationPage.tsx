@@ -5806,6 +5806,10 @@ const DocumentationPage: React.FC = () => {
                                     </li>
                                     <li>Your engineering stats</li>
                                     <li>
+                                        Your saved loadouts and team loadouts with their ships and
+                                        gear, and your saved Autogear team selections
+                                    </li>
+                                    <li>
                                         Run your ships through the combat simulator against your own
                                         ships or reference ships, and sweep one stat to see where it
                                         stops mattering
