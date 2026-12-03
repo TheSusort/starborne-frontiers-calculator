@@ -2,86 +2,17 @@ import { useCallback, useState, useEffect } from 'react';
 import { v4 as uuidv4 } from 'uuid';
 import { Loadout, TeamLoadout } from '../types/loadout';
 import { GearSlotName } from '../constants';
+import {
+    transformLoadout,
+    transformTeamLoadout,
+    type RawTeamLoadout,
+} from '../services/loadoutReads';
 import { supabase } from '../config/supabase';
 import { useActiveProfile, PROFILE_SWITCH_EVENT } from '../contexts/ActiveProfileProvider';
 import { StorageKey } from '../constants/storage';
 import { isSupabaseSyncEnabled } from '../utils/syncUtils';
 import { useStorage } from './useStorage';
 import { useNotification } from './useNotification';
-
-interface RawLoadoutEquipment {
-    slot: GearSlotName;
-    gear_id: string;
-}
-
-interface RawLoadout {
-    id: string;
-    user_id: string;
-    name: string;
-    ship_id: string;
-    created_at: string;
-    updated_at: string;
-    loadout_equipment: RawLoadoutEquipment[];
-}
-
-interface RawTeamLoadoutShip {
-    position: number;
-    ship_id: string;
-}
-
-interface RawTeamLoadoutEquipment {
-    position: number;
-    slot: GearSlotName;
-    gear_id: string;
-    ship_id: string;
-}
-
-interface RawTeamLoadout {
-    id: string;
-    user_id: string;
-    name: string;
-    created_at: string;
-    updated_at: string;
-    team_loadout_ships: RawTeamLoadoutShip[];
-    team_loadout_equipment: RawTeamLoadoutEquipment[];
-}
-
-const transformLoadout = (data: RawLoadout): Loadout => {
-    return {
-        id: data.id,
-        name: data.name,
-        shipId: data.ship_id,
-        equipment: data.loadout_equipment.reduce(
-            (acc, eq) => {
-                acc[eq.slot] = eq.gear_id;
-                return acc;
-            },
-            {} as Partial<Record<GearSlotName, string>>
-        ),
-        createdAt: new Date(data.created_at).getTime(),
-    };
-};
-
-const transformTeamLoadout = (data: RawTeamLoadout): TeamLoadout => {
-    return {
-        id: data.id,
-        name: data.name,
-        shipLoadouts: data.team_loadout_ships.map((ship) => ({
-            position: ship.position,
-            shipId: ship.ship_id,
-            equipment: data.team_loadout_equipment
-                .filter((eq) => eq.ship_id === ship.ship_id)
-                .reduce(
-                    (acc, eq) => {
-                        acc[eq.slot] = eq.gear_id;
-                        return acc;
-                    },
-                    {} as Partial<Record<GearSlotName, string>>
-                ),
-        })),
-        createdAt: new Date(data.created_at).getTime(),
-    };
-};
 
 export const useLoadouts = () => {
     const { addNotification } = useNotification();

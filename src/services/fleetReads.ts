@@ -655,3 +655,14 @@ export const engineeringStatForShipType = (
     const engineeringType = shipType === 'SUPPORTER_BUFFER' ? 'SUPPORTER' : shipType;
     return stats.stats.find((stat) => stat.shipType === engineeringType);
 };
+
+/** Every ship name on one profile, by ship id. Lighter than `fetchEquippedOn`, which also reads
+ *  each ship's equipment. */
+export async function fetchShipNames(
+    db: SupabaseClient,
+    profileId: string
+): Promise<Map<string, string>> {
+    const { data, error } = await db.from('ships').select('id, name').eq('user_id', profileId);
+    if (error) throw error;
+    return new Map((data as { id: string; name: string }[]).map((ship) => [ship.id, ship.name]));
+}

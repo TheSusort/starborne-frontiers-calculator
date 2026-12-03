@@ -1,26 +1,16 @@
 import { useCallback, useEffect, useState } from 'react';
 import { v4 as uuidv4 } from 'uuid';
 import { AutogearTeam } from '../types/autogearTeam';
+import {
+    transformAutogearTeam as transformTeam,
+    type RawAutogearTeam,
+} from '../services/loadoutReads';
 import { supabase } from '../config/supabase';
 import { useActiveProfile, PROFILE_SWITCH_EVENT } from '../contexts/ActiveProfileProvider';
 import { StorageKey } from '../constants/storage';
 import { isSupabaseSyncEnabled } from '../utils/syncUtils';
 import { useStorage } from './useStorage';
 import { useNotification } from './useNotification';
-
-interface RawAutogearTeam {
-    id: string;
-    name: string;
-    ship_ids: string[];
-    created_at: string;
-}
-
-const transformTeam = (data: RawAutogearTeam): AutogearTeam => ({
-    id: data.id,
-    name: data.name,
-    shipIds: Array.isArray(data.ship_ids) ? data.ship_ids : [],
-    createdAt: new Date(data.created_at).getTime(),
-});
 
 /**
  * Saved Autogear teams: localStorage for everyone, Supabase for signed-in
