@@ -4,14 +4,19 @@ import { ChangelogEntry } from '../types/changelog';
 // top of CHANGELOG, bumps CURRENT_VERSION in `version.ts` and empties this array — all three
 // together, because a bumped version whose entries are still unreleased shows users a what's-new
 // dialog listing nothing. Do it by hand only if that script cannot.
-export const UNRELEASED_CHANGES: string[] = [
-    'AI assistants: fleet reads now include affinity, faction and ship copies.',
-    'AI assistants: can now search your gear inventory.',
-    'AI assistants: can now read your engineering stats.',
-    'AI assistants: can now read your saved loadouts and teams.',
-];
+export const UNRELEASED_CHANGES: string[] = [];
 
 export const CHANGELOG: ChangelogEntry[] = [
+    {
+        version: '1.93.0',
+        date: '2026-12-03',
+        changes: [
+            'AI assistants: fleet reads now include affinity, faction and ship copies.',
+            'AI assistants: can now search your gear inventory.',
+            'AI assistants: can now read your engineering stats.',
+            'AI assistants: can now read your saved loadouts and teams.',
+        ],
+    },
     {
         version: '1.92.0',
         date: '2026-12-02',
