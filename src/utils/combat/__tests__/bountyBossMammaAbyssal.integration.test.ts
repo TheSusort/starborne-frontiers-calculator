@@ -130,6 +130,10 @@ describe.each(SIDES)('Purging Blaze, Mamma on the %s side', (placement) => {
             expect(purge).toBeGreaterThan(Math.max(...infernos));
         }
     });
+
+    // Open ruling: in game the purge skips an affinity-advantaged victim, but Mamma's infinite
+    // hacking lands it through `landsDespiteAffinity`, so a chemical victim is purged.
+    it.todo('Purging Blaze against an affinity-advantaged victim');
 });
 
 describe.each(SIDES)('Arc-Retribution Nexus, Abyssal Capo on the %s side', (placement) => {
@@ -355,6 +359,45 @@ describe.each(SIDES)('Abyssal Mamma, per-ally reduction, victim on the %s side',
         expect(three / ctl).toBeCloseTo(0.5, 6);
     });
 });
+
+describe.each(SIDES)(
+    'Abyssal Mamma, per-ally reduction in one cast, victim on the %s side',
+    (placement) => {
+        const mamma = () => passiveOnly(buildShipAbilities(bossShip('maglienza', 33)!));
+        const control = runVictim(placement, NO_KIT, { boss: true }).hit!;
+
+        // ASSUMPTION: the living-ally count is read at each hit, so a hit that lands after an ally
+        // died earlier in the same cast sees the lower count. Not owner-measured.
+        it.each([
+            ['M1', 'M2', 0.7],
+            ['M2', 'M1', 0.4],
+        ] as const)(
+            'ASSUMPTION: a row cast kills the ally on %s, then hits Mamma on %s: factor %f',
+            (allyCell, mammaCell, ratio) => {
+                const victim: BoardUnit = {
+                    id: 'victim',
+                    kit: mamma(),
+                    position: mammaCell,
+                    speed: 1,
+                    hp: 1e12,
+                    isBoss: true,
+                };
+                const doomed: BoardUnit = { ...livingAlly('doomed', allyCell), hp: 1 };
+                const survivor = livingAlly('survivor', 'M3');
+                const { input, id } = boardInput(
+                    placement,
+                    victim,
+                    [doomed, survivor],
+                    [rowAttacker(hitKit(100))],
+                    1
+                );
+                const events = captureAll(input);
+                const hit = ofType(events, 'attacked').find((e) => e.targetId === id(victim))!;
+                expect(hit.takenDamage! / control).toBeCloseTo(ratio, 6);
+            }
+        );
+    }
+);
 
 describe.each(SIDES)('Non-defence reduction cap, victim on the %s side', (placement) => {
     const control = runVictim(placement, NO_KIT, { boss: true }).hit!;

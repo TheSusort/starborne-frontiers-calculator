@@ -1312,4 +1312,19 @@ describe('replay: the owner team against Abyssal Mamma Maglienza Lv33 and her Ca
         expect(hit.didCrit).not.toBe(true);
         expectMeasured(hit.amount, 6_464, TIGHT);
     });
+
+    // The Capo's active removes charges; chemical Asphodel has the affinity advantage over the
+    // electric Capo, so the removal resists and her pool is untouched.
+    it("the Capo's charge removal leaves Asphodel's charges untouched", () => {
+        const drops = entries.filter(({ entry }) => {
+            const m = /charge (\d+)→(\d+) \(manip\)/.exec(entry.note ?? '');
+            return (
+                entry.kind === 'charge-changed' &&
+                nameOf(result, entry.actorId) === 'Asphodel' &&
+                m !== null &&
+                Number(m[2]) < Number(m[1])
+            );
+        });
+        expect(drops).toEqual([]);
+    });
 });

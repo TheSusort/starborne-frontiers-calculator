@@ -65,7 +65,7 @@ export function composeIncomingFactor(
     let factor = 1 + buffChannelPct / 100;
     if (parts.passivePct !== 0) factor *= Math.max(0, 1 - parts.passivePct / 100);
     for (const pct of parts.separatePcts) factor *= Math.max(0, 1 - pct / 100);
-    if (!parts.uncapped) factor = Math.max(factor, 1 - NON_DEFENCE_REDUCTION_CAP_PCT / 100);
+    factor = Math.max(factor, parts.uncapped ? 0 : 1 - NON_DEFENCE_REDUCTION_CAP_PCT / 100);
     return factor * (parts.livingAllyFactor ?? 1);
 }
 
@@ -89,10 +89,7 @@ export function composeIncomingFactorWithBlock(
     const ally = shape.livingAllyFactor ?? 1;
     const base = ally > 0 ? incomingFactor / ally : 0;
     const blocked = base * Math.max(0, 1 - blockedFraction);
-    return (
-        (shape.uncapped ? blocked : Math.max(blocked, 1 - NON_DEFENCE_REDUCTION_CAP_PCT / 100)) *
-        ally
-    );
+    return Math.max(blocked, shape.uncapped ? 0 : 1 - NON_DEFENCE_REDUCTION_CAP_PCT / 100) * ally;
 }
 
 /**
