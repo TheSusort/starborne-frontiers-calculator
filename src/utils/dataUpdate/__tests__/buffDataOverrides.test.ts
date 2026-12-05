@@ -73,7 +73,9 @@ describe('fetch-buffs manual additions', () => {
         expect(MANUAL_BUFF_ADDITIONS.map((b) => b.name)).toEqual([
             'Pressing Onslaught',
             'Repair Self Over Time I',
+            'Repair Self Over Time II',
             'Enrage Attack III',
+            'Enrage Attack V',
             'Enrage Damage III',
             'Enrage Hacking III',
             'Marked',

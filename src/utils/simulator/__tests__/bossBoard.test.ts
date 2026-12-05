@@ -36,6 +36,20 @@ describe('encounterBoard', () => {
         expect(loadedBossShipId(board)).toBe('boss:maglienza:32');
     });
 
+    it('places the level 33 Mamma on M2 with level 135 Capos, and the level 32 board is unchanged', () => {
+        const board = encounterBoard('maglienza', 33)!;
+        expect(Object.keys(board).sort()).toEqual(['B2', 'M2', 'M4', 'T2']);
+        expect(board.M2?.ship.id).toBe('boss:maglienza:33');
+        for (const cell of ['T2', 'M4', 'B2'] as const) {
+            expect(board[cell]?.ship.id).toBe('npc:capo:135');
+        }
+        expect(loadedBossShipId(board)).toBe('boss:maglienza:33');
+        expect(withoutStrayBossCells(board)).toBe(board);
+        const cleaned = withoutStrayBossCells({ ...board, M3: { ship: ally } });
+        expect(Object.keys(cleaned).sort()).toEqual(['B2', 'M2', 'M4', 'T2']);
+        expect(loadedBossShipId(encounterBoard('maglienza', 32)!)).toBe('boss:maglienza:32');
+    });
+
     it('is null for an unknown encounter', () => {
         expect(encounterBoard('maglienza', 99)).toBeNull();
     });

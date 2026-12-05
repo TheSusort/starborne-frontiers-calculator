@@ -51,8 +51,9 @@ export const UNREMOVABLE_STATUSES: ReadonlySet<string> = new Set<string>([
     // "Unremovable except by the unit affected by it" (#519): only its holder's own
     // remove-self-buff clears it.
     'Pressing Onslaught',
-    // Mamma Maglienza's stackable attack grant (#519): "is stackable and unremovable".
+    // Mamma Maglienza's stackable attack grants (#519): "is stackable and unremovable".
     'Enrage Attack III',
+    'Enrage Attack V',
     // General Colosso's stackable outgoing-damage grant (#519): stackable and unremovable.
     'Enrage Damage III',
     // Eelun Naphula's stackable flat-hacking grant (#519): stackable and unremovable.
