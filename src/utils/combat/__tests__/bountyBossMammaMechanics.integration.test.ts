@@ -195,7 +195,9 @@ describe.each(SIDES)('infinite hacking, caster on the %s side', (placement) => {
         }
     );
 
-    it('the charged purge strips an advantaged victim', () => {
+    // Purge keeps its affinity gate under infinite Hacking (owner 2026-12-05); the neutral
+    // control is the Purging Blaze test in bountyBossMammaAbyssal.integration.test.ts.
+    it('the charged purge spares an advantaged victim', () => {
         const purgeKit: ShipSkills = withFlag(
             {
                 slots: [
@@ -251,7 +253,7 @@ describe.each(SIDES)('infinite hacking, caster on the %s side', (placement) => {
                 (e) => e.targetId === victimId && e.count > 0
             );
         };
-        expect(purged(purgeKit).length).toBeGreaterThan(0);
+        expect(purged(purgeKit)).toEqual([]);
         expect(purged(withFlag(purgeKit, false))).toEqual([]);
     });
 
@@ -413,8 +415,8 @@ describe.each(SIDES)('infinite hacking on reactions, carrier on the %s side', (p
         };
     };
 
-    it('a reactive apply debuff and purge reach an advantaged attacker', () => {
-        expect(run(true)).toEqual({ marked: true, purged: true });
+    it('a reactive apply debuff reaches an advantaged attacker; the purge does not', () => {
+        expect(run(true)).toEqual({ marked: true, purged: false });
     });
 
     it('validity: without the flag both are stopped by the affinity matchup', () => {

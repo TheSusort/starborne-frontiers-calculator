@@ -131,9 +131,28 @@ describe.each(SIDES)('Purging Blaze, Mamma on the %s side', (placement) => {
         }
     });
 
-    // Open ruling: in game the purge skips an affinity-advantaged victim, but Mamma's infinite
-    // hacking lands it through `landsDespiteAffinity`, so a chemical victim is purged.
-    it.todo('Purging Blaze against an affinity-advantaged victim');
+    it("spares a victim with the affinity advantage despite Mamma's infinite Hacking", () => {
+        const mamma: BoardUnit = {
+            id: 'mamma',
+            kit: activeOnly(),
+            position: 'M1',
+            speed: 300,
+            attack: 1000,
+            hacking: 10_000,
+            affinity: 'electric',
+            target: parseTarget('row-most'),
+            pattern: parsePattern('Pattern-Row'),
+        };
+        const chemical: BoardUnit = { ...buffer('chem', 'M1'), affinity: 'chemical' };
+        const electric: BoardUnit = { ...buffer('elec', 'M2'), affinity: 'electric' };
+        const { input, id } = boardInput(placement, mamma, [], [chemical, electric], 1);
+        const purged = (victim: BoardUnit) =>
+            ofType(runEvents(input), 'purge-performed').some(
+                (e) => e.targetId === id(victim) && e.count > 0
+            );
+        expect(purged(electric)).toBe(true);
+        expect(purged(chemical)).toBe(false);
+    });
 });
 
 describe.each(SIDES)('Arc-Retribution Nexus, Abyssal Capo on the %s side', (placement) => {
