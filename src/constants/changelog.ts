@@ -6,6 +6,8 @@ import { ChangelogEntry } from '../types/changelog';
 // dialog listing nothing. Do it by hand only if that script cannot.
 export const UNRELEASED_CHANGES: string[] = [
     'Arcade: Valentine and Nifo now show their official 3D ship models.',
+    'Bounty bosses: Abyssal Mamma Maglienza (level 33) and her Capos can now be fought.',
+    'Combat simulator: bounty bosses are no longer limited by the 70% damage reduction cap.',
 ];
 
 export const CHANGELOG: ChangelogEntry[] = [

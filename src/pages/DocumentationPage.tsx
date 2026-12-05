@@ -4832,20 +4832,21 @@ const DocumentationPage: React.FC = () => {
                                         Encounter option to load a bounty boss fight in place of a
                                         team: Fenri Khaliriz (level 32) alone, or Abyssal Fenri
                                         Khaliriz (level 33) with two Torpedoes, or Mamma Maglienza
-                                        (level 32) with three level 124 Capo escorts, or General
-                                        Colosso (level 32) with three level 124 Major Grand escorts,
-                                        or Eelun Naphula (level 32) with two Sitri, Beleth and
-                                        Corson. Mamma fills four cells and each Capo one, Colosso
-                                        fills four cells and each Major Grand one, and Eelun fills
-                                        four cells and each escort one, so the rest of the enemy
-                                        board stays closed and none of them can be moved or removed
-                                        alone. Shift+Click still opens the stat editor on each. The
-                                        enemy squad leader is replaced by a note that bosses have
-                                        none. Killing the boss wins the fight even with escorts left
-                                        standing. Mamma and the Capos hit a whole row of your team:
-                                        the fullest row for Mamma, the emptiest for the Capos.
-                                        Encounters need the normal board; None brings the empty
-                                        board back
+                                        (level 32) with three level 124 Capo escorts, or Abyssal
+                                        Mamma Maglienza (level 33) with three level 135 Capo
+                                        escorts, or General Colosso (level 32) with three level 124
+                                        Major Grand escorts, or Eelun Naphula (level 32) with two
+                                        Sitri, Beleth and Corson. Mamma fills four cells and each
+                                        Capo one, Colosso fills four cells and each Major Grand one,
+                                        and Eelun fills four cells and each escort one, so the rest
+                                        of the enemy board stays closed and none of them can be
+                                        moved or removed alone. Shift+Click still opens the stat
+                                        editor on each. The enemy squad leader is replaced by a note
+                                        that bosses have none. Killing the boss wins the fight even
+                                        with escorts left standing. Mamma and the Capos hit a whole
+                                        row of your team: the fullest row for Mamma, the emptiest
+                                        for the Capos. Encounters need the normal board; None brings
+                                        the empty board back
                                     </li>
                                     <li>
                                         Abyssal Fenri Khaliriz: he starts with two Torpedoes beside
@@ -4856,6 +4857,17 @@ const DocumentationPage: React.FC = () => {
                                         Attack Up whenever one of your ships dies, and takes half
                                         damage from damage over time and Bombs. He cannot be
                                         controlled
+                                    </li>
+                                    <li>
+                                        Abyssal Mamma Maglienza: she fills two cells and each of her
+                                        three Capos one. She takes 30% less damage from direct hits
+                                        for every Capo still alive, so killing the Capos first
+                                        matters, and no damage reduction cap applies to bounty
+                                        bosses. She hits the row with the most ships and, once her
+                                        attack lands, strips a buff from each ship in it. She heals
+                                        whenever any ship dies and grows stronger each time she
+                                        attacks. The Capos hit the row with the fewest ships and
+                                        disable whoever kills one with a direct hit for 2 turns
                                     </li>
                                     <li>
                                         Torpedo: cannot be damaged, debuffed or purged, and starts
