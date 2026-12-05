@@ -184,6 +184,7 @@ describe('Abyssal Mamma Maglienza kit (Lv 33)', () => {
         ).toEqual([
             ['dot', 50],
             ['detonation', 50],
+            ['direct', 30],
         ]);
     });
 
@@ -206,8 +207,34 @@ describe('Abyssal Mamma Maglienza kit (Lv 33)', () => {
         });
     });
 
-    it('the per-ally reduction sentence adds no entry to the passive yet', () => {
+    it('reduces direct damage by 30% per living ally, and nothing more on DoT or detonation scope', () => {
+        const reductions = passive.filter((a) => a.type === 'incoming-reduction');
+        expect(reductions.map((a) => a.config)).toEqual([
+            {
+                type: 'incoming-reduction',
+                scope: 'dot',
+                condition: 'always',
+                pct: 50,
+                critFamily: false,
+            },
+            {
+                type: 'incoming-reduction',
+                scope: 'detonation',
+                condition: 'always',
+                pct: 50,
+                critFamily: false,
+            },
+            {
+                type: 'incoming-reduction',
+                scope: 'direct',
+                condition: 'always',
+                pct: 30,
+                critFamily: false,
+                perLivingAlly: true,
+            },
+        ]);
         expect(passive.map((a) => a.type)).toEqual([
+            'incoming-reduction',
             'incoming-reduction',
             'incoming-reduction',
             'buff',

@@ -1131,6 +1131,9 @@ export type CombatEvent =
           victimId: string;
           round: number;
           factor: number;
+          /** The lowest factor the victim could legitimately carry (`incomingFactorFloor`): 0.30
+           *  for a capped victim, 0 for a bounty boss. */
+          floor: number;
           block: 'none' | 'partial' | 'full';
       }
     /** Emitted when a player actor is attacked. `targetId` is the attacked actor;

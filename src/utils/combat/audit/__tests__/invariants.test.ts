@@ -586,6 +586,22 @@ describe('checkInvariants — non-defence damage reduction is capped at 70%', ()
         expect(v[0].actorId).toBe('A');
     });
 
+    it('holds a hit above the lower floor its row carries, and flags one below it', () => {
+        const rows = (factor: number): BattleResult => ({
+            ...logResult([]),
+            audit: {
+                statusDurations: [],
+                hitIncomingFactors: [
+                    { round: 1, victimId: 'A', factor, floor: 0, block: 'none' as const },
+                    { round: 1, victimId: 'A', factor: 0.1, floor: 0.12, block: 'none' as const },
+                ],
+            },
+        });
+        const v = ids(rows(0.05), 'incoming-reduction-cap');
+        expect(v).toHaveLength(1);
+        expect(v[0].detail).toContain('0.12');
+    });
+
     it('holds a hit on the floor, float noise included', () => {
         expect(ids(hits(0.3, 0.3 - 1e-12), 'incoming-reduction-cap')).toEqual([]);
     });

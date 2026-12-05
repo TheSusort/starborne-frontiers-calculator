@@ -160,6 +160,7 @@ export {
     mergeIncomingReductionParts,
     composeIncomingFactor,
     composeIncomingFactorWithBlock,
+    incomingFactorFloor,
     composeDotReductionFactor,
 } from '../damageComposition';
 export type { IncomingReductionParts } from '../damageComposition';
