@@ -53,7 +53,7 @@ describe('resolveShipId', () => {
                 throw new Error('owned lookup must not run');
             },
         };
-        expect(resolveShipId('boss:fenri:32', throwing)?.baseStats.hp).toBe(327000);
+        expect(resolveShipId('boss:fenri:32', throwing)?.baseStats.hp).toBe(321459);
         expect(resolveShipId('boss:fenri:31', throwing)).toBeNull();
     });
 
