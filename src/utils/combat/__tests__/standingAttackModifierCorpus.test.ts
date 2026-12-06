@@ -1,8 +1,9 @@
 /**
  * Census of the shipped kits whose passive carries a self `attack` modifier
- * (`standingAttackModifiersOf`), with each modifier's gate subjects. An out-of-turn repair or
- * shield sized from attack folds these at a ctx with no cast and no victim (`liveOwnAttackOf`), so
- * only an unconditional or shield-gated modifier reads true there. A new row means a kit whose
+ * (`standingAttackModifiersOf`), with each modifier's gate subjects. Every read of the ship's
+ * attack outside its turn (a counter, a reactive proc, an attack-sized reactive repair or shield)
+ * folds these at a ctx with no cast and no victim (`effectiveOutgoingStatsOf`), so only an
+ * unconditional or shield-gated modifier reads true there. A new row means a kit whose
  * standing attack the out-of-turn read may get wrong: check its gate before updating the list.
  *
  * CORPUS ACCESS: both reference files are gitignored; this census fails if either is missing.

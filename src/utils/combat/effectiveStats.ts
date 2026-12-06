@@ -213,47 +213,43 @@ export function effectiveStatsOf(
  * the enemy store out for that reason (`foldActorBuffTotals`).
  *
  * Aura and accumulating self statuses are read at the NEUTRAL ctx (`selfAuraBuffs`), as
- * `effectiveOutgoingStatsOf` reads them; the ship's own `defense` modifier abilities are not
- * folded (the turn loop's layer 4).
+ * `effectiveOutgoingStatsOf` reads them. `standingDefencePct` is the ship's standing passive
+ * "+N% defense" (engine.ts `standingDefencePctOf`, the same term a hit's mitigation adds); it
+ * joins the same percentage term.
  */
 export function liveOwnDefenceOf(
     statusEngine: StatusEngine,
     selfBuffLookup: Map<string, SelectedGameBuff[]>,
-    actor: CombatActor
+    actor: CombatActor,
+    standingDefencePct: number
 ): number {
     const t = foldActorBuffTotals(statusEngine, selfBuffLookup, actor.id, { includeAuras: true });
     // The exact list the fold above consumed, so the shadowing subtracts only what it holds.
     const self = allSelfSourced(selfSourcedBuffs(statusEngine, selfBuffLookup, actor.id, true));
-    const pct = t.defenceBuff + opposingDefencePctOf(statusEngine, actor.id, self);
+    const pct =
+        t.defenceBuff + opposingDefencePctOf(statusEngine, actor.id, self) + standingDefencePct;
     const s = actor.stats;
     return s.defence * (1 + pct / 100) + flatDefence(t, (s.security ?? 0) + t.securityBuff);
 }
 
 /**
  * An actor's live attack STAT, read at call time: the attack an out-of-turn hit carries
- * (`effectiveOutgoingStatsOf`) — base x (1 + every self-sourced attack buff + the shadowed
- * opponent-applied Attack Down + the squad-leader % + the ship's standing passive `attack`
- * modifiers) + flat attack. FOR a reactive repair's or shield's attack basis. NOT FOR the turn
- * loop, which folds the delta itself.
- *
- * `standingModifiers` is `standingAttackModifiersOf(skills)`, already filtered for a turn-blocked
- * owner. It joins the same additive percentage term, as the turn loop's layer 4 does, gated at
- * `outOfTurnModifierCtx`: no cast and no victim, only the owner's live shield state.
+ * (`effectiveOutgoingStatsOf`). FOR a reactive repair's or shield's attack basis. NOT FOR the
+ * turn loop, which folds the delta itself.
  */
 export function liveOwnAttackOf(
     statusEngine: StatusEngine,
     selfBuffLookup: Map<string, SelectedGameBuff[]>,
     actor: CombatActor,
-    standingModifiers: readonly Ability[]
+    standingAttackModifiers: readonly Ability[]
 ): number {
-    const attack = effectiveOutgoingStatsOf(statusEngine, selfBuffLookup, actor, []).attack;
-    if (standingModifiers.length === 0) return attack;
-    const pct = modifierTotalsFromAbilities(
-        [...standingModifiers],
-        outOfTurnModifierCtx(actor)
+    return effectiveOutgoingStatsOf(
+        statusEngine,
+        selfBuffLookup,
+        actor,
+        [],
+        standingAttackModifiers
     ).attack;
-    // eslint-disable-next-line no-restricted-syntax -- base attack: the modifier % joins the additive term `effectiveOutgoingStatsOf` already folded, so base x pct is exactly its share
-    return attack + (actor.stats.attack * pct) / 100;
 }
 
 /** The ship's PASSIVE-slot self modifiers on the `attack` channel: the standing part of the turn
@@ -288,7 +284,8 @@ function outOfTurnModifierCtx(actor: CombatActor): ConditionContext {
 /** What an attack THROWN OUTSIDE THE TURN LOOP needs from its owner. */
 export interface EffectiveOutgoingStats {
     /** Effective attack — base × (1 + attackBuff%) + attackFlat, with the shadowed enemy-applied
-     *  `Attack Down` delta folded into the same additive percentage term the turn loop uses. */
+     *  `Attack Down` delta and the standing passive `attack` modifiers folded into the same
+     *  additive percentage term the turn loop uses. */
     attack: number;
     /** The `outgoingDamage` channel in percentage points: the owner's OWN self-sourced total PLUS
      *  the shadowed enemy-applied `Out. Damage Down` delta. Feeds `victimHitDamageParts`'
@@ -356,7 +353,11 @@ export function effectiveOutgoingStatsOf(
     selfBuffLookup: Map<string, SelectedGameBuff[]>,
     actor: CombatActor,
     /** The owner's own `outgoingDamageSeparate` modifiers (`separateOutgoingModifiersOf`). */
-    separateModifiers: readonly Ability[]
+    separateModifiers: readonly Ability[],
+    /** The owner's standing passive `attack` modifiers (`standingAttackModifiersOf`), already
+     *  filtered for a turn-blocked owner. They join the attack percentage term, as the turn loop's
+     *  layer 4 does, gated at `outOfTurnModifierCtx`. */
+    standingAttackModifiers: readonly Ability[]
 ): EffectiveOutgoingStats {
     const t = foldActorBuffTotals(statusEngine, selfBuffLookup, actor.id, { includeAuras: true });
     const selfLists = allSelfSourced(
@@ -374,7 +375,13 @@ export function effectiveOutgoingStatsOf(
         // percentage term — mirroring the turn loop's `extras.attackBuff += delta.attack` rather
         // than post-multiplying, which would compound instead of adding.
         attack:
-            s.attack * (1 + (t.attackBuff + attackPct + (actor.preFight?.attackPct ?? 0)) / 100) +
+            s.attack *
+                (1 +
+                    (t.attackBuff +
+                        attackPct +
+                        (actor.preFight?.attackPct ?? 0) +
+                        standingAttackPct(standingAttackModifiers, actor)) /
+                        100) +
             t.attackFlatBuff,
         // Arcane Siege joins the sum, gated on the owner's LIVE shield pool (`ModifierChannel`).
         outgoingDamageBuffPct:
@@ -391,7 +398,7 @@ export function effectiveOutgoingStatsOf(
 
 /** The owner's PASSIVE-slot self modifiers on the `outgoingDamageSeparate` channel — where
  *  `buildShipAbilitiesWithEquipment` puts implant abilities (Arcane Siege). Only this channel:
- *  `effectiveOutgoingStatsOf` folds no other modifier channel. A reactive proc also reads the
+ *  `effectiveOutgoingStatsOf` also folds the standing `attack` modifiers (`standingAttackModifiersOf`) and no other modifier channel. A reactive proc also reads the
  *  ship's own passive `outgoingDamage` modifiers — see `reactiveOutgoingModifiersOf`. */
 export function separateOutgoingModifiersOf(skills: ShipSkills | undefined): Ability[] {
     return (skills?.slots.find((sl) => sl.slot === 'passive')?.abilities ?? []).filter(
@@ -407,6 +414,16 @@ export function separateOutgoingModifiersOf(skills: ShipSkills | undefined): Abi
  *  the owner's live shield state — a hit thrown outside the turn loop has no cast to gate against, and Arcane
  *  Siege's only condition is `self-shield`. `reactiveSeparateOutgoingSubjects.test.ts` fails over
  *  the corpus the day an `outgoingDamageSeparate` modifier gates on another subject. */
+/** The sum of `standingAttackModifiers`, percentage points, at `outOfTurnModifierCtx`. */
+function standingAttackPct(
+    standingAttackModifiers: readonly Ability[],
+    actor: CombatActor
+): number {
+    if (standingAttackModifiers.length === 0) return 0;
+    return modifierTotalsFromAbilities([...standingAttackModifiers], outOfTurnModifierCtx(actor))
+        .attack;
+}
+
 function separateOutgoingPct(separateModifiers: readonly Ability[], actor: CombatActor): number {
     if (separateModifiers.length === 0) return 0;
     return modifierTotalsFromAbilities([...separateModifiers], outOfTurnModifierCtx(actor))
