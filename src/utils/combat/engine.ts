@@ -5248,11 +5248,14 @@ export function runCombat(rawInput: CombatEngineInput): {
             }
         }
     }
-    /** The carriers alive when the current turn's cast began, or null outside a turn (start/end of
-     *  round drains), where liveness is read live. A cast that kills a carrier still gives every
-     *  one of its victims the carrier's factor; the next cast does not. Set at each turn start,
-     *  cleared when the next turn is selected. */
-    let allyAuraCarriersAtCastStart: ReadonlySet<string> | null = null;
+    /** The actors alive when the current turn's cast began, or null outside a turn (start/end of
+     *  round drains), where liveness is read live. Read by the reductions that count living allies
+     *  (`allyDamageAuraFactorFor`, `livingAlliesOf`): a cast that kills an ally still counts it for
+     *  every one of its victims, the next cast does not (owner rulings 2026-12-06, #519). Set at
+     *  each turn start, cleared when the next turn is selected. */
+    let aliveAtCastStart: ReadonlySet<string> | null = null;
+    const countsAsAliveThisCast = (actorId: string): boolean =>
+        aliveAtCastStart ? aliveAtCastStart.has(actorId) : isActorAlive(actorId);
     /** The product of `(1 - pct/100)` over every carrier on `victimId`'s side other than the victim
      *  that counts as alive. Its own factor outside the non-defence cap: see
      *  `IncomingReductionParts.livingAllyFactor`. */
@@ -5262,10 +5265,7 @@ export function runCombat(rawInput: CombatEngineInput): {
         let factor = 1;
         for (const [ownerId, pct] of allyDamageAuraByOwnerId) {
             if (ownerId === victimId || allActorsById.get(ownerId)?.side !== side) continue;
-            const counts = allyAuraCarriersAtCastStart
-                ? allyAuraCarriersAtCastStart.has(ownerId)
-                : isActorAlive(ownerId);
-            if (!counts || isTurnBlocked(ownerId)) continue;
+            if (!countsAsAliveThisCast(ownerId) || isTurnBlocked(ownerId)) continue;
             factor *= Math.max(0, 1 - pct / 100);
         }
         return factor;
@@ -5573,7 +5573,11 @@ export function runCombat(rawInput: CombatEngineInput): {
         const side = allActorsById.get(victimId)?.side;
         if (side === undefined) return 0;
         return actorsBySide(side).filter(
-            (x) => x.id !== victimId && x.currentHp > 0 && x.destroyedRound === undefined
+            (x) =>
+                x.id !== victimId &&
+                (aliveAtCastStart
+                    ? aliveAtCastStart.has(x.id)
+                    : x.currentHp > 0 && x.destroyedRound === undefined)
         ).length;
     };
     const hitReductionFor = (
@@ -12957,7 +12961,7 @@ export function runCombat(rawInput: CombatEngineInput): {
             // again picked by speed AMONG end-of-round actors but unconditionally after every normal
             // action. Returns undefined once both pools are empty → the round ends.
             const selectNext = (): CombatActor | undefined => {
-                allyAuraCarriersAtCastStart = null;
+                aliveAtCastStart = null;
                 const normal = selectNextBySpeed(roundActors, pendingOf, effectiveSpeedOf);
                 if (normal) {
                     pending.set(normal.id, pendingOf(normal.id) - 1);
@@ -13030,8 +13034,8 @@ export function runCombat(rawInput: CombatEngineInput): {
                 // is the one intake that runs in this same turn yet passes byDirectDamage:false,
                 // so it never uses this value as a killer.
                 actingActorId = actor.id;
-                allyAuraCarriersAtCastStart = new Set(
-                    [...allyDamageAuraByOwnerId.keys()].filter(isActorAlive)
+                aliveAtCastStart = new Set(
+                    allActors.filter((a) => a.currentHp > 0 && isActorAlive(a.id)).map((a) => a.id)
                 );
                 // The bounty adds this turn's cast summons (`rearmDeadAdds`).
                 let castSummons: readonly string[] = [];

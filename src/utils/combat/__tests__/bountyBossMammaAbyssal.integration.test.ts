@@ -385,13 +385,13 @@ describe.each(SIDES)(
         const mamma = () => passiveOnly(buildShipAbilities(bossShip('maglienza', 33)!));
         const control = runVictim(placement, NO_KIT, { boss: true }).hit!;
 
-        // ASSUMPTION: the living-ally count is read at each hit, so a hit that lands after an ally
-        // died earlier in the same cast sees the lower count. Not owner-measured.
+        // Owner ruling 2026-12-06: the count is the allies alive when the attack began, so an ally
+        // the same cast kills still counts for Mamma, whichever cell it hits first.
         it.each([
-            ['M1', 'M2', 0.7],
+            ['M1', 'M2', 0.4],
             ['M2', 'M1', 0.4],
         ] as const)(
-            'ASSUMPTION: a row cast kills the ally on %s, then hits Mamma on %s: factor %f',
+            'a row cast that kills the ally on %s still counts it when it hits Mamma on %s: factor %f',
             (allyCell, mammaCell, ratio) => {
                 const victim: BoardUnit = {
                     id: 'victim',
