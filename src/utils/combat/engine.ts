@@ -69,6 +69,7 @@ import {
     liveOwnAttackOf,
     separateOutgoingModifiersOf,
     reactiveOutgoingModifiersOf,
+    reactiveCritPenModifiersOf,
     standingAttackModifiersOf,
     standingDotModifiersOf,
     liveInflictionStatsOf,
@@ -161,7 +162,7 @@ import {
 } from './incomingEffects';
 import { reflectedDamageParts } from './damageReflection';
 import { splashDamageForBomb } from './bombSplash';
-import { detonateContainers, type DetonationRecipe } from './detonation';
+import { detonateContainers, detonationDotStats, type DetonationRecipe } from './detonation';
 import { outgoingAmplificationForHit } from './outgoingEffects';
 import { healAmplificationForCast, incomingHealAmpForRecipient } from './healAmplification';
 import { CHEAT_DEATH_BUFFS } from './cheatDeathBuffs';
@@ -2932,6 +2933,15 @@ export function runCombat(rawInput: CombatEngineInput): {
             ...(input.enemyAttackers ?? []).map((e) => ({ id: e.id, shipSkills: e.shipSkills })),
         ].map(({ id, shipSkills }) => [id, reactiveOutgoingModifiersOf(shipSkills)] as const)
     );
+    // Same actor set: each actor's own passive crit, crit-power and penetration modifiers a
+    // counter or reactive proc reads.
+    const reactiveCritPenModifiersById = new Map<string, Ability[]>(
+        [
+            { id: 'attacker', shipSkills: input.shipSkills },
+            ...teamActors.map((t) => ({ id: t.id, shipSkills: t.walk?.shipSkills })),
+            ...(input.enemyAttackers ?? []).map((e) => ({ id: e.id, shipSkills: e.shipSkills })),
+        ].map(({ id, shipSkills }) => [id, reactiveCritPenModifiersOf(shipSkills)] as const)
+    );
 
     // Same actor set: each actor's standing passive `attack` modifiers an out-of-turn repair or
     // shield sized from attack reads (`liveOwnAttackOf`).
@@ -3813,8 +3823,31 @@ export function runCombat(rawInput: CombatEngineInput): {
             reactiveOutgoingModifiersById.get(owner.id) ?? []
         );
         if (modifiers.length === 0) return 0;
-        const ctx = buildRoundContext({
-            selfBuffNames: [],
+        return modifierTotalsFromAbilities(modifiers, reactiveModifierCtx(owner, victim))
+            .outgoingDamage;
+    };
+    /** The crit rate, crit power and penetration a counter or reactive proc adds from its owner's
+     *  own passive modifiers (`reactiveCritPenModifiersOf`), gated at `reactiveModifierCtx`. */
+    const reactivePassiveCritPen = (
+        owner: CombatActor,
+        victim: CombatActor
+    ): { crit: number; critDamage: number; defensePenetration: number } => {
+        const modifiers = livePassiveEntries(
+            owner.id,
+            reactiveCritPenModifiersById.get(owner.id) ?? []
+        );
+        if (modifiers.length === 0) return { crit: 0, critDamage: 0, defensePenetration: 0 };
+        const t = modifierTotalsFromAbilities(modifiers, reactiveModifierCtx(owner, victim));
+        return { crit: t.crit, critDamage: t.critDamage, defensePenetration: t.defensePenetration };
+    };
+    /** The gate ctx for an owner's passive modifiers on a reactive hit: the victim's debuff names
+     *  and role class, the owner's own status names and buff count, all read live; nothing cast. */
+    function reactiveModifierCtx(owner: CombatActor, victim: CombatActor): ConditionContext {
+        return buildRoundContext({
+            selfBuffNames: selfBuffNamesForOwners(statusEngine, [owner.id]),
+            selfBuffCount: actorBuffCount(statusEngine, owner.id),
+            selfDebuffNames: ownerDebuffNames(owner.id),
+            selfDebuffCount: actorDebuffCount(statusEngine, owner),
             landedEnemyDebuffCount: 0,
             corrosionStacks: 0,
             infernoStacks: 0,
@@ -3830,8 +3863,7 @@ export function runCombat(rawInput: CombatEngineInput): {
                   }
                 : {}),
         });
-        return modifierTotalsFromAbilities(modifiers, ctx).outgoingDamage;
-    };
+    }
 
     /**
      * An actor's max HP: its post-prefight `stats.hp`, the same read for every actor on both
@@ -8567,13 +8599,20 @@ export function runCombat(rawInput: CombatEngineInput): {
             forceAffinityAdvantage: boolean;
             critRate: number;
         } => {
-            const ownerOutgoing = effectiveOutgoingStatsOf(
+            const outgoing = effectiveOutgoingStatsOf(
                 statusEngine,
                 selfBuffLookup,
                 owner,
                 liveSeparateOutgoingModifiers(owner.id),
                 liveStandingAttackModifiers(owner.id)
             );
+            const passive = reactivePassiveCritPen(owner, victim);
+            const ownerOutgoing = {
+                ...outgoing,
+                crit: outgoing.crit + passive.crit,
+                critDamage: outgoing.critDamage + passive.critDamage,
+                defensePenetration: outgoing.defensePenetration + passive.defensePenetration,
+            };
             const profile = victimDefenseProfileOf(victim, {
                 scheduledEnemyEffects: landedScheduledEnemyEffectsByActor.get(owner.id) ?? [],
                 includeExposed: true,
@@ -8719,6 +8758,9 @@ export function runCombat(rawInput: CombatEngineInput): {
             if (owner.destroyedRound !== undefined && !allowDeadOwner) return;
             if (attacker.destroyedRound !== undefined || attacker.id === owner.id) return;
 
+            // The reductions earlier hits queued land first, so this hit's damage and passive
+            // gates meet the Stasis as it now stands (a Stasis an earlier hit took to 0 is gone).
+            spendStasisHits(attacker.id);
             const { ownerOutgoing, profile, forceAffinityAdvantage, critRate } = reactiveHitInputs(
                 owner,
                 attacker
@@ -8783,9 +8825,6 @@ export function runCombat(rawInput: CombatEngineInput): {
             // non-optional: the `?? 0` below then covers only the (unreachable) case of the throw
             // that skips the assignment, not a silently absent field.
             let counterOutcome: AppliedVictimDamage | undefined;
-            // The reductions earlier hits queued land first, so this hit meets the Stasis as it
-            // now stands (a Stasis an earlier hit took to 0 is gone).
-            spendStasisHits(attacker.id);
             const counterStasisAtImpact = attackBreaksStasis(owner) && isStasised(attacker.id);
             const counterAim = aimReactiveHit(attacker.id);
             try {
@@ -8910,12 +8949,14 @@ export function runCombat(rawInput: CombatEngineInput): {
             // Only the ATTACK-basis arm of `basisStat` below consumes `ownerOutgoing.attack`; an
             // hp-basis or shield-basis proc is not attack-scaled, so an `Attack Down` must not
             // touch its basis, while `Out. Damage Down` still reduces the resulting damage.
+            /** Demolisher's Bomb splash: a flat copy of a Bomb burst, not a direct hit. */
+            const splashCopy = opts?.flatBasis !== undefined;
+            // See applyCounterAttack: the reductions earlier hits queued land first.
+            if (!splashCopy) spendStasisHits(victim.id);
             const { ownerOutgoing, profile, forceAffinityAdvantage, critRate } = reactiveHitInputs(
                 owner,
                 victim
             );
-            /** Demolisher's Bomb splash: a flat copy of a Bomb burst, not a direct hit. */
-            const splashCopy = opts?.flatBasis !== undefined;
             /** The defence factor folded into `raw` (1 for a flat copy, which folds none). */
             let rawMitigation = 1;
             /** The incoming factor folded into `raw` (1 for a flat copy, which folds none). */
@@ -9058,8 +9099,6 @@ export function runCombat(rawInput: CombatEngineInput): {
             deferConsequenceLogs = true;
             // Annotated for the same reason as applyCounterAttack's `counterOutcome`.
             let procOutcome: AppliedVictimDamage | undefined;
-            // See applyCounterAttack: the reductions earlier hits queued land first.
-            if (!splashCopy) spendStasisHits(victim.id);
             const procStasisAtImpact =
                 !splashCopy && attackBreaksStasis(owner) && isStasised(victim.id);
             // A Bomb splash copy is not a direct hit, so it is aimed at no one.
@@ -10421,7 +10460,8 @@ export function runCombat(rawInput: CombatEngineInput): {
                 // (`detonatedDotFactor`) apply below, so the burst's raw intake excludes them.
                 const victimRecipe: DetonationRecipe = {
                     ...recipe,
-                    dotFactorFor: (dotType) => victimDotMult(recipe, victim, dotType),
+                    dotFactorFor: (dotType, entry) =>
+                        victimDotMult(detonationDotStats(recipe, entry), victim, dotType),
                 };
                 const result = detonateContainers(victimRecipe, {
                     corrosionEntries: victim.corrosionEntries,

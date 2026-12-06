@@ -18,10 +18,10 @@ import type { ActiveDoTStack, PendingBomb } from './state';
 //             `recipe.effectiveAttack`
 //  - corrosion: Σ(stacks · tier/100 · baseHp · remainingRounds) · dotFactor · pct · detonationMult,
 //               baseHp = min(victimHp, 500_000)
-//  dotFactor = `recipe.dotFactorFor(dotType)` when the caller resolves the victim's factors (the
-//  engine does, through the same `victimDotMult` and DoT-reduction a tick reads), else
-//  composeDotDamageFactor(outgoingDotPct, incomingDotPct). No affinity: a detonation is not a
-//  direct hit.
+//  dotFactor is PER ENTRY: `recipe.dotFactorFor(dotType, entry)` when the caller resolves the
+//  victim's factors (the engine does, through the same `victimDotMult` and DoT-reduction a tick
+//  reads), else composeDotDamageFactor over `detonationDotStats(recipe, entry)`. No affinity: a
+//  detonation is not a direct hit.
 //  - bomb: Σ(stacks · damagePerStack · (1 + b.detonationDamageModifier/100)) · pct
 //          — per-bomb snapshots ONLY (`bombBurstDamage`; NO dotFactor/detonationMult).
 
@@ -34,6 +34,9 @@ export interface DetonationRecipe {
     effectiveAttack: number;
     /** The detonator's dealer-side DoT-damage %. */
     outgoingDotPct: number;
+    /** The detonating actor. A stack it inflicted itself detonates at the DoT bonuses frozen on
+     *  the stack (`detonationDotStats`). Absent ⇒ every stack reads the recipe's. */
+    detonatorId?: string;
     /** The detonated victim's Inc. DoT Damage Up %. */
     incomingDotPct: number;
     /** The detonator's victim-gated DoT-damage modifiers (Wildfire's Scorching Radiation), re-folded
@@ -42,11 +45,12 @@ export interface DetonationRecipe {
     victimGatedDotDamage?: { abilities: Ability[]; ctx: ConditionContext }[];
     detonationMult: number;
     /**
-     * The whole DoT-damage factor for one detonated victim and DoT type: both sides of
-     * `composeDotDamageFactor`, the dealer's gated bonuses, and the victim's own DoT reductions.
-     * Absent ⇒ the two flat percentages above, with no per-victim terms.
+     * The whole DoT-damage factor for one detonated stack on one victim: both sides of
+     * `composeDotDamageFactor` over `detonationDotStats(recipe, entry)`, the dealer's gated bonuses,
+     * and the victim's own DoT reductions. Absent ⇒ the flat percentages of
+     * `detonationDotStats`, with no per-victim terms.
      */
-    dotFactorFor?: (dotType: 'inferno' | 'corrosion') => number;
+    dotFactorFor?: (dotType: 'inferno' | 'corrosion', entry: ActiveDoTStack) => number;
     /**
      * OWN-STACK PROTECTION (positional path only): the exact container entries this cast is
      * allowed to detonate, captured BEFORE the cast applied its own new DoTs. Entries missing
@@ -101,6 +105,30 @@ function consumeDetonatable<T>(container: T[], detonatable: ReadonlySet<unknown>
     return consumed;
 }
 
+/**
+ * The dealer-side DoT figures one detonated stack pays out at. A stack the detonator inflicted
+ * itself keeps the outgoing DoT bonuses frozen on it at infliction, as its ticks do (owner ruling
+ * 2026-12-06); the victim side (`incomingDotPct`) is the recipe's, read now. Any other stack, and a
+ * stack with no frozen figures, reads the recipe's.
+ */
+export function detonationDotStats(
+    recipe: DetonationRecipe,
+    entry: ActiveDoTStack
+): Pick<DetonationRecipe, 'outgoingDotPct' | 'incomingDotPct' | 'victimGatedDotDamage'> {
+    const frozen =
+        recipe.detonatorId !== undefined && entry.sourceId === recipe.detonatorId
+            ? entry.appliedStats
+            : undefined;
+    if (!frozen) return recipe;
+    return {
+        outgoingDotPct: frozen.outgoingDotPct,
+        incomingDotPct: recipe.incomingDotPct,
+        ...(frozen.victimGatedDotDamage
+            ? { victimGatedDotDamage: frozen.victimGatedDotDamage }
+            : {}),
+    };
+}
+
 export function detonateContainers(
     recipe: DetonationRecipe,
     c: DetonationContainers
@@ -111,7 +139,10 @@ export function detonateContainers(
     let bombStacks = 0;
     const dotFactorFor =
         recipe.dotFactorFor ??
-        (() => composeDotDamageFactor(recipe.outgoingDotPct, recipe.incomingDotPct));
+        ((_: 'inferno' | 'corrosion', entry: ActiveDoTStack) => {
+            const stats = detonationDotStats(recipe, entry);
+            return composeDotDamageFactor(stats.outgoingDotPct, stats.incomingDotPct);
+        });
 
     for (const det of recipe.dets) {
         const pct = det.powerPct / 100;
@@ -123,20 +154,25 @@ export function detonateContainers(
                         e.stacks *
                             (e.tier / 100) *
                             (e.appliedAttack ?? recipe.effectiveAttack) *
-                            e.remainingRounds,
+                            e.remainingRounds *
+                            dotFactorFor('inferno', e),
                     0
                 ) *
-                dotFactorFor('inferno') *
                 pct *
                 recipe.detonationMult;
         } else if (det.dotType === 'corrosion') {
             const baseHp = Math.min(c.victimHp, 500_000);
             corrosion +=
                 consumeDetonatable(c.corrosionEntries, recipe.detonatable).reduce(
-                    (sum, e) => sum + e.stacks * (e.tier / 100) * baseHp * e.remainingRounds,
+                    (sum, e) =>
+                        sum +
+                        e.stacks *
+                            (e.tier / 100) *
+                            baseHp *
+                            e.remainingRounds *
+                            dotFactorFor('corrosion', e),
                     0
                 ) *
-                dotFactorFor('corrosion') *
                 pct *
                 recipe.detonationMult;
         } else if (det.dotType === 'bomb') {

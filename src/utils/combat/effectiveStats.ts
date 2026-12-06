@@ -724,6 +724,36 @@ export function reactiveHitAnswers(cond: Ability['conditions'][number]): boolean
     );
 }
 
+/** `reactiveHitAnswers` plus the owner's own status names and buff count (`self-buff`,
+ *  `self-debuff`), which the engine reads live at the hit for `reactiveCritPenModifiersOf`. */
+export function reactiveCritPenAnswers(cond: Ability['conditions'][number]): boolean {
+    return (
+        reactiveHitAnswers(cond) || cond.subject === 'self-buff' || cond.subject === 'self-debuff'
+    );
+}
+
+/**
+ * The ship's OWN passive-slot self modifiers on the crit, crit-power and defence-penetration
+ * channels that a counter and a reactive damage proc (a gear or implant proc included) fold into
+ * their crit rate, crit power and penetration, each gated live against the hit's victim and the
+ * owner (owner ruling 2026-12-06): Lodolite's "10% more critical damage to defenders", Thresh's
+ * "7.5% defense penetration for each buff it has". Equipment modifiers are not included, as in
+ * `reactiveOutgoingModifiersOf`.
+ */
+export function reactiveCritPenModifiersOf(skills: ShipSkills | undefined): Ability[] {
+    return (skills?.slots.find((sl) => sl.slot === 'passive')?.abilities ?? []).filter(
+        (a) =>
+            a.type === 'modifier' &&
+            a.target === 'self' &&
+            a.source !== 'equipment' &&
+            a.config.type === 'modifier' &&
+            (a.config.channel === 'crit' ||
+                a.config.channel === 'critDamage' ||
+                a.config.channel === 'defensePenetration') &&
+            a.conditions.every(reactiveCritPenAnswers)
+    );
+}
+
 /**
  * The ship's OWN passive-slot self modifiers on the `outgoingDamage` channel that a reactive
  * damage proc (a start-of-round or end-of-round hit, an on-crit proc) adds to its Out. Damage
