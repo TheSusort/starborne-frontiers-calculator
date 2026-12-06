@@ -84,7 +84,12 @@ describe('Torpedo add', () => {
         expect(ship.id).toBe('npc:torpedo:135');
         expect(ship.affinity).toBe('antimatter');
         expect(ship.type).toBe('ATTACKER');
-        expect(ship.baseStats).toMatchObject({ hp: 38160, speed: 93, attack: 29082, defence: 0 });
+        expect(ship.baseStats).toMatchObject({
+            hp: 38163,
+            speed: 93,
+            attack: 29082,
+            defence: 4505,
+        });
         expect(ship.chargeSkillCharge).toBe(0);
         expect(ship.activeSkillText).toBe('');
         expect(ship.firstPassiveSkillText).toContain('immune to damage, debuffs, and purge');

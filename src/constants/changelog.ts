@@ -6,6 +6,7 @@ import { ChangelogEntry } from '../types/changelog';
 // dialog listing nothing. Do it by hand only if that script cannot.
 export const UNRELEASED_CHANGES: string[] = [
     'Arcade: Valentine and Nifo now show their official 3D ship models.',
+    'Bounty bosses: Fenri, Colosso, Eelun and escorts now use their in-game stats.',
     'Bounty bosses: Abyssal Mamma Maglienza (level 33) and her Capos can now be fought.',
     "Bounty bosses: Mamma Maglienza's purges now spare ships with the affinity advantage.",
 ];

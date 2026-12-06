@@ -71,24 +71,13 @@ export const BOUNTY_BOSSES: readonly BountyBoss[] = [
         statsByLevel: {
             33: {
                 hp: 499108,
-                // Attack and defence are fitted to the owner's fights (#519, replayed in
-                // bountyBossReplay.integration.test.ts). Attack is proven by agreement: one value
-                // fits his round-1 active on Judge (primary) and Thresh (splash), his round-2 hit
-                // on Grif (Pressing Onslaught x2, Attack Up II) and his round-3 charged on Hayyan
-                // (x3), each within 0.02%. Defence is proven by agreement between Judge (27%
-                // penetration) and Thresh (7% plus Intrusion) in one fight, both within 0.01%;
-                // Asphyxiator's and Thresh's crits under Defense Down III in another fight agree
-                // too, but only under an assumed board layout, and Judge's hit in that fight reads
-                // 5% low (unexplained).
-                attack: 29295,
-                defence: 15950,
-                // Placeholders carried from level 32. A crit repair at crit power 72 would match
-                // the 103,016 the game showed after his round-1 kills (59,893 x 1.72); 71 is kept
-                // until a second source confirms it.
-                hacking: 270,
-                security: 160,
-                crit: 22,
-                critDamage: 71,
+                // Stats are read off the in-game stat screen.
+                attack: 29298,
+                defence: 15949,
+                hacking: 286,
+                security: 191,
+                crit: 24,
+                critDamage: 72,
                 speed: 130,
                 hpRegen: 0,
                 shield: 0,
@@ -97,15 +86,13 @@ export const BOUNTY_BOSSES: readonly BountyBoss[] = [
                 damageReduction: 0,
             },
             32: {
-                hp: 327000,
-                // Attack and defence are fitted to measured in-game hits (#519): attack to his
-                // Disintegration Cannon on a known-defence ship, defence to three player hits at
-                // two defence-penetration values, which agree within 2 points.
+                hp: 321459,
+                // Stats are read off the in-game stat screen.
                 attack: 26390,
-                defence: 14675,
-                hacking: 270,
-                security: 160,
-                crit: 22,
+                defence: 14674,
+                hacking: 257,
+                security: 164,
+                crit: 24,
                 critDamage: 71,
                 speed: 130,
                 hpRegen: 0,
@@ -203,13 +190,12 @@ export const BOUNTY_BOSSES: readonly BountyBoss[] = [
         statsByLevel: {
             32: {
                 hp: 251155,
-                // Defence and crit damage are fitted to measured in-game hits (#519); his damage
-                // scales with defence, so attack never reaches a hit.
-                attack: 26390,
+                // Stats are read off the in-game stat screen. His damage scales with defence, so attack never reaches a hit.
+                attack: 8378,
                 defence: 25137,
-                hacking: 270,
-                security: 160,
-                crit: 22,
+                hacking: 234,
+                security: 219,
+                crit: 20,
                 critDamage: 13,
                 speed: 93,
                 hpRegen: 0,
@@ -240,17 +226,14 @@ export const BOUNTY_BOSSES: readonly BountyBoss[] = [
             'When an ally dies, the next Active also applies a second <unit-skill>Acidic Decay III</unit-skill> for 1 turn, all allies <unit-aid>add 1 charge</unit-aid> to their Charged Skill. At the start of each round, the Boss <unit-damage>repairs 12% of its Max HP</unit-damage> for each other living ally. At the end of each turn, the Boss gains <unit-skill>Enrage Hacking III</unit-skill>. The Boss is immune to Control debuffs and Charge Loss effects.',
         statsByLevel: {
             32: {
-                hp: 219150,
-                // She deals no damage, so attack is a placeholder, as are hacking, security and
-                // crit. Defence is fitted to three attackers' hits in the owner's replay
-                // (Liberator, Los and Thresh at 7%, 0% and 44.5% penetration), which agree on it
-                // (`bountyBossReplay.integration.test.ts`).
-                attack: 26390,
-                defence: 17006,
-                hacking: 270,
-                security: 160,
-                crit: 22,
-                critDamage: 32,
+                hp: 219155,
+                // Stats are read off the in-game stat screen. She deals no damage.
+                attack: 7975,
+                defence: 17007,
+                hacking: 277,
+                security: 223,
+                crit: 6,
+                critDamage: 13,
                 speed: 130,
                 hpRegen: 0,
                 shield: 0,
@@ -301,17 +284,14 @@ export const BOUNTY_ADDS: readonly BountyAdd[] = [
         passiveSkillText:
             'This Unit is immune to damage, debuffs, and purge.<br />At the start of combat, it gains <unit-skill>Stealth</unit-skill> for 10 turns.<br />At the end of a round, if this Unit is the first in the row, it destroys itself to deal <unit-damage>150% damage</unit-damage> that cannot critically hit, bypasses enemy Defense, and ignores all targeting changing effects.<br />This Unit deals 100% more direct damage to Defenders.',
         stats: {
-            hp: 38160,
-            // Single-source fit: the 43,623 primary blast on a non-Defender at 150%, defence
-            // bypassed, no crit. The 21,812 splash on a second ship agrees, but it is the same
-            // number halved, not an independent check.
+            hp: 38163,
+            // Stats are read off the in-game stat screen. It takes no damage, so defence never reaches a hit.
             attack: 29082,
-            // It takes no damage, so defence never reaches a hit.
-            defence: 0,
-            hacking: 270,
-            security: 160,
+            defence: 4505,
+            hacking: 213,
+            security: 76,
             crit: 22,
-            critDamage: 32,
+            critDamage: 72,
             speed: 93,
             hpRegen: 0,
             shield: 0,
@@ -408,15 +388,13 @@ export const BOUNTY_ADDS: readonly BountyAdd[] = [
         passiveSkillText:
             'Upon dying, this Unit <unit-aid>cleanses 3 debuffs</unit-aid> from all allies.',
         stats: {
-            hp: 42050,
-            // Attack and crit damage are fitted to measured in-game hits (#519). Defence is fitted
-            // to Asphyxiator's opening crit on a Major Grand under Graphite's Overclock III and his
-            // own Defense Down III (`bountyBossReplay.integration.test.ts`).
-            attack: 10470,
+            hp: 42052,
+            // Stats are read off the in-game stat screen.
+            attack: 10472,
             defence: 9086,
-            hacking: 270,
-            security: 160,
-            crit: 22,
+            hacking: 233,
+            security: 80,
+            crit: 10,
             critDamage: 32,
             speed: 106,
             hpRegen: 0,
@@ -445,15 +423,13 @@ export const BOUNTY_ADDS: readonly BountyAdd[] = [
         passiveSkillText: '',
         stats: {
             hp: 31920,
-            // Attack is fitted to a measured hit on Graphite. Defence is a single-attacker fit:
-            // only Liberator's splash in the owner's replay reaches a Sitri, so it matches by
-            // construction (`bountyBossReplay.integration.test.ts`).
-            attack: 16670,
+            // Stats are read off the in-game stat screen.
+            attack: 16669,
             defence: 7102,
-            hacking: 270,
-            security: 160,
-            crit: 22,
-            critDamage: 32,
+            hacking: 193,
+            security: 70,
+            crit: 17,
+            critDamage: 54,
             speed: 109,
             hpRegen: 0,
             shield: 0,
@@ -480,16 +456,14 @@ export const BOUNTY_ADDS: readonly BountyAdd[] = [
         chargeSkillCharge: 2,
         passiveSkillText: '',
         stats: {
-            hp: 63030,
-            // Deals no damage. Defence is a single-attacker fit: Liberator's splash and main hits
-            // in the owner's replay (they agree with each other) are the only hits on her
-            // (`bountyBossReplay.integration.test.ts`).
-            attack: 26390,
-            defence: 10890,
-            hacking: 270,
-            security: 160,
-            crit: 22,
-            critDamage: 32,
+            hp: 63032,
+            // Stats are read off the in-game stat screen. She deals no damage.
+            attack: 4968,
+            defence: 10891,
+            hacking: 208,
+            security: 124,
+            crit: 9,
+            critDamage: 21,
             speed: 119,
             hpRegen: 0,
             shield: 0,
@@ -517,14 +491,13 @@ export const BOUNTY_ADDS: readonly BountyAdd[] = [
         passiveSkillText: '',
         stats: {
             hp: 73940,
-            // Defence is fitted to a measured hit; his damage scales with it, so attack never
-            // reaches a hit.
-            attack: 10000,
-            defence: 15260,
-            hacking: 270,
-            security: 160,
-            crit: 22,
-            critDamage: 32,
+            // Stats are read off the in-game stat screen. His damage scales with defence, so attack never reaches a hit.
+            attack: 7720,
+            defence: 15263,
+            hacking: 193,
+            security: 139,
+            crit: 1,
+            critDamage: 21,
             speed: 83,
             hpRegen: 0,
             shield: 0,

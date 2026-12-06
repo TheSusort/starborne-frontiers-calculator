@@ -38,7 +38,7 @@ describe('bossShip', () => {
     it('builds Fenri at level 32', () => {
         const ship = bossShip('fenri', 32)!;
         expect(ship.id).toBe('boss:fenri:32');
-        expect(ship.baseStats.hp).toBe(327000);
+        expect(ship.baseStats.hp).toBe(321459);
         expect(ship.affinity).toBe('antimatter');
         expect(ship.type).toBe('ATTACKER');
         expect(ship.chargeSkillCharge).toBe(2);
@@ -135,7 +135,7 @@ describe('Abyssal Capo', () => {
 });
 
 describe('General Colosso', () => {
-    it('builds at level 32 with the fitted stats', () => {
+    it('builds at level 32 with the stat-screen stats', () => {
         const ship = bossShip('colosso', 32)!;
         expect(ship.id).toBe('boss:colosso:32');
         expect(ship.name).toBe('General Colosso');
@@ -173,7 +173,7 @@ describe('Eelun Naphula', () => {
         expect(ship.chargeSkillCharge).toBe(3);
         expect(ship.activeTarget).toBe('all');
         expect(ship.chargedPattern).toBe('Pattern-All');
-        expect(ship.baseStats).toMatchObject({ hp: 219150, speed: 130 });
+        expect(ship.baseStats).toMatchObject({ hp: 219155, speed: 130 });
         expect(bossFootprint(ship)).toEqual(['T1', 'M1', 'M2', 'B1']);
     });
 
@@ -189,7 +189,7 @@ describe('Eelun Naphula', () => {
 
     it.each([
         ['sitri', 'ATTACKER', 31920, 109, 3],
-        ['beleth', 'SUPPORTER', 63030, 119, 2],
+        ['beleth', 'SUPPORTER', 63032, 119, 2],
         ['corson', 'DEFENDER', 73940, 83, 2],
     ])('resolves npc:%s:124', (id, type, hp, speed, charges) => {
         expect(parseNpcShipId(`npc:${id}:124`)).toEqual({ id, level: 124 });
@@ -213,9 +213,9 @@ describe('Eelun Naphula', () => {
         }
     );
 
-    it('fits Sitri attack and Corson defence to the measured hits', () => {
-        expect(npcShip('sitri', 124)!.baseStats.attack).toBe(16670);
-        expect(npcShip('corson', 124)!.baseStats.defence).toBe(15260);
+    it('reads Sitri attack and Corson defence off the stat screen', () => {
+        expect(npcShip('sitri', 124)!.baseStats.attack).toBe(16669);
+        expect(npcShip('corson', 124)!.baseStats.defence).toBe(15263);
     });
 });
 
@@ -227,8 +227,8 @@ describe('Major Grand', () => {
         expect(ship.affinity).toBe('thermal');
         expect(ship.type).toBe('DEBUFFER');
         expect(ship.baseStats).toMatchObject({
-            hp: 42050,
-            attack: 10470,
+            hp: 42052,
+            attack: 10472,
             defence: 9086,
             speed: 106,
         });
