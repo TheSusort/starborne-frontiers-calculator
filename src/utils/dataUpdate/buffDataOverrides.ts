@@ -75,6 +75,11 @@ export const MANUAL_BUFF_ADDITIONS: Array<{
         type: 'buff',
     },
     {
+        name: 'Enrage Damage V',
+        description: '+10% Outgoing Damage, Stackable',
+        type: 'buff',
+    },
+    {
         name: 'Enrage Hacking III',
         description: '+3 Hacking, Stackable',
         type: 'buff',
@@ -83,6 +88,11 @@ export const MANUAL_BUFF_ADDITIONS: Array<{
     {
         name: 'Marked',
         description: 'Marked for attack. Unremovable.',
+        type: 'debuff',
+    },
+    {
+        name: 'Kill Command',
+        description: 'Unremovable; removed at the end of the round.',
         type: 'debuff',
     },
     ...(

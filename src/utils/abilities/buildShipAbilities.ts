@@ -1424,7 +1424,7 @@ function flipBareSupportShieldTarget(
 }
 
 const REMOVES_THEIR_STATUS_RE =
-    /\bremoves\s+their\s+(?:<unit-skill>)?([^<.]+?)(?:<\/unit-skill>)?\s+status\b/i;
+    /\bremoves\s+(?:their|the)\s+(?:<unit-skill>)?([^<.]+?)(?:<\/unit-skill>)?\s+status\b/i;
 
 function abilitiesFromText(
     text: string,

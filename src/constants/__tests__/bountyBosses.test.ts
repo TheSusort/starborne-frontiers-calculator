@@ -12,6 +12,7 @@ import {
     parseBossShipId,
     parseNpcShipId,
 } from '../bountyBosses';
+import { encounterBoard } from '../../utils/simulator/bossBoard';
 
 describe('parseBossShipId', () => {
     it('reads a boss id back into bounty and level', () => {
@@ -161,6 +162,72 @@ describe('General Colosso', () => {
             { addId: 'major-grand', level: 124, position: 'B1' },
         ]);
         expect(bossFootprint(bossShip('colosso', 32)!)![0]).toBe('T3');
+    });
+});
+
+describe('Abyssal General Colosso', () => {
+    it('builds at level 33 with the stat screen, his own kit and the Lv32 footprint', () => {
+        const ship = bossShip('colosso', 33)!;
+        expect(ship.id).toBe('boss:colosso:33');
+        expect(ship.name).toBe('Abyssal General Colosso');
+        expect(ship.chargeSkillCharge).toBe(2);
+        expect(ship.activeTarget).toBe('marked-or-front');
+        expect(ship.activePattern).toBe('Pattern-Horseshoe-Range-1');
+        expect(ship.baseStats).toMatchObject({
+            hp: 529831,
+            attack: 10016,
+            defence: 34075,
+            hacking: 255,
+            security: 230,
+            crit: 21,
+            critDamage: 13,
+            speed: 94,
+            shieldPenetration: 0,
+            defensePenetration: 50,
+        });
+        expect(bossFootprint(ship)).toEqual(['T3', 'M3', 'M4', 'B3']);
+        expect(bossShip('colosso', 32)!.name).toBe('General Colosso');
+    });
+
+    it('lists the level 33 encounter with four level 135 Major Grands on T1, M1, M2, B1', () => {
+        const encounter = BOUNTY_ENCOUNTERS.find(
+            (e) => e.bountyId === 'colosso' && e.level === 33
+        )!;
+        expect(encounter.adds).toEqual([
+            { addId: 'major-grand', level: 135, position: 'T1' },
+            { addId: 'major-grand', level: 135, position: 'M1' },
+            { addId: 'major-grand', level: 135, position: 'M2' },
+            { addId: 'major-grand', level: 135, position: 'B1' },
+        ]);
+    });
+
+    it('builds the encounter board: the boss on its anchor and four Abyssal Major Grands', () => {
+        const board = encounterBoard('colosso', 33)!;
+        expect(board.T3?.ship.id).toBe('boss:colosso:33');
+        for (const cell of ['T1', 'M1', 'M2', 'B1'] as const)
+            expect(board[cell]?.ship.id).toBe('npc:major-grand:135');
+        expect(Object.keys(board).sort()).toEqual(['B1', 'M1', 'M2', 'T1', 'T3']);
+    });
+
+    it('resolves npc:major-grand:135 and :124 to their own entries', () => {
+        expect(parseNpcShipId('npc:major-grand:135')).toEqual({ id: 'major-grand', level: 135 });
+        const abyssal = npcShip('major-grand', 135)!;
+        expect(abyssal.name).toBe('Abyssal Major Grand');
+        expect(abyssal.type).toBe('DEBUFFER');
+        expect(abyssal.affinity).toBe('thermal');
+        expect(abyssal.chargeSkillText).toBe('');
+        expect(abyssal.baseStats).toMatchObject({
+            hp: 72219,
+            attack: 14607,
+            defence: 11149,
+            hacking: 266,
+            security: 88,
+            crit: 0,
+            critDamage: 0,
+            speed: 111,
+        });
+        expect(npcShip('major-grand', 124)!.name).toBe('Major Grand');
+        expect(npcShip('major-grand', 124)!.baseStats.hp).toBe(42052);
     });
 });
 

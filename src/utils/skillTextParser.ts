@@ -22,7 +22,7 @@ import {
 } from '../types/abilities';
 import type { ShipRoleCategory } from '../constants/shipTypes';
 import { FACTION_NAMES, factionSpellings, type FactionName } from '../constants/factions';
-import { parseBossShipId } from '../constants/bountyBosses';
+import { parseBossShipId, parseNpcShipId } from '../constants/bountyBosses';
 import { getShipSkillRows } from './ship/skillRows';
 import { CHEAT_DEATH_BUFFS } from './combat/cheatDeathBuffs';
 import { EXPOSED } from './combat/exposedStatus';
@@ -1185,6 +1185,26 @@ export function detectCountGateBranches(text: string): CountGateBranch[] {
     for (let i = 0; i + 1 < spans.length; i++) {
         const first = masked.slice(spans[i].start, spans[i].end);
         const second = masked.slice(spans[i + 1].start, spans[i + 1].end);
+        // "If <it> has N or more debuffs it instead …" takes the whole preceding sentence as the
+        // other branch: "instead" makes the two exclusive.
+        const instead = /^\s*if\b[^.;]*?\b(?:it|he|this\s+unit)\s+instead\b/i.exec(second);
+        if (instead) {
+            const gate = countGateCondition(instead[0]);
+            if (gate?.countComparator === 'gte' && (gate.countThreshold ?? 0) >= 1) {
+                out.push(
+                    {
+                        ...spans[i],
+                        gate: {
+                            ...gate,
+                            countComparator: 'lte',
+                            countThreshold: gate.countThreshold! - 1,
+                        },
+                    },
+                    { ...spans[i + 1], gate }
+                );
+                continue;
+            }
+        }
         const lead = /^\s*if\b[^,]*,/i.exec(second);
         const trail = /\bif\b[^,]*[.;]?\s*$/i.exec(first);
         if (!lead || !trail) continue;
@@ -1474,7 +1494,7 @@ export function detectGrantConditions(
     // "If there are no <X> enemies present" (General Colosso): no living enemy holds debuff X.
     const noHolder = NO_STATUS_HOLDER_PRESENT_RE.exec(clause);
     if (noHolder) {
-        const name = noHolder[1].trim();
+        const name = (noHolder[1] ?? noHolder[2]).trim();
         return [
             {
                 subject: 'enemy-debuff-holder-count',
@@ -1930,7 +1950,7 @@ const AFTER_ATTACKING_RE = /\bafter\s+attacking\b/i;
 // General Colosso: "With each ally death, the Boss gains …" — another own-side unit's death.
 const WITH_EACH_ALLY_DEATH_RE = /\bwith\s+each\s+ally\s+death\b/i;
 // Eelun Naphula: "When an ally dies, …" — another own-side unit's death, any cause.
-const WHEN_AN_ALLY_DIES_RE = /\bwhen\s+an\s+ally\s+dies\b/i;
+const WHEN_AN_ALLY_DIES_RE = /\bwhen\s+an\s+ally\s+(?:dies|is\s+destroyed)\b/i;
 
 /**
  * Detects a reactive AbilityTrigger for the buff/debuff/DoT named `buffName`, scoped to the
@@ -2980,7 +3000,7 @@ export function detectDestroyedTrigger(
 }
 
 // The caster's own death, any cause: "Upon dying, this Unit …" / "When this Unit dies …".
-const SELF_DEATH_RE = /\bupon\s+dying\b|\bwhen\s+this\s+unit\s+dies\b/i;
+const SELF_DEATH_RE = /\bupon\s+dying\b|\bwhen\s+this\s+unit\s+(?:dies|is\s+destroyed)\b/i;
 
 /** 'on-destroyed' when `anchorPos` falls inside a sentence naming the caster's own death
  *  ("Upon dying, this Unit cleanses 3 debuffs from all allies"); otherwise undefined. */
@@ -3320,7 +3340,8 @@ export function detectPurgeEnemyTypeCondition(
 // the gated clause's own sentence, whose "if" is the gate, so the phrase alone is enough. No
 // <unit-…> tags intervene in the phrase.
 const REPAIRED_THIS_ROUND_RE = /\brepaired\s+this\s+round\b/i;
-const NO_STATUS_HOLDER_PRESENT_RE = /\bif\s+there\s+are\s+no\s+(.+?)\s+enemies\s+present\b/i;
+const NO_STATUS_HOLDER_PRESENT_RE =
+    /\bif\s+there\s+are\s+no\s+(.+?)\s+enemies\s+present\b|\bif\s+no\s+enemies\s+are\s+(?:<unit-skill>)?([^<,.]+?)(?:<\/unit-skill>)?\s*[,.]/i;
 
 // "the enemy with the most buffs" — Rhodium most-buffs target axis. Crosses <unit-aid> tags.
 // Verified against RAW CSV: '… buffs from the enemy with the most buffs.'
@@ -6444,26 +6465,41 @@ const SHIP_SKILL_TEXT_FIELDS = [
 ] as const;
 
 /**
- * Rewrites a bounty boss's subject, "The Boss" (and its possessive), to the "This Unit" every
- * parser rule is written against. The first letter's case is kept, so a sentence-initial
- * "The Boss" stays sentence-initial.
+ * Rewrites a bounty unit's subject to the "This Unit" every parser rule is written against. A
+ * bounty boss's "The Boss" (and its possessive) always rewrites. When `ownName` is given, the
+ * unit's own display name (minus an "Abyssal " prefix) rewrites too, with its possessive "his"
+ * and its bare subject "he"; another unit's name is left alone. The first letter's case is kept
+ * for "The Boss", and a name is sentence-initial only at the start of the text or after a
+ * sentence end or tag.
  */
-export function canonicaliseSkillSubject(text: string): string {
-    return text.replace(/\b(t)he boss\b/gi, (_, t: string) =>
+export function canonicaliseSkillSubject(text: string, ownName?: string): string {
+    let out = text.replace(/\b(t)he boss\b/gi, (_, t: string) =>
         t === 'T' ? 'This Unit' : 'this Unit'
     );
+    const name = ownName?.replace(/^Abyssal\s+/i, '').trim();
+    if (!name) return out;
+    out = out.replace(
+        new RegExp(`(^|[.!?>]\\s*|<br\\s*/?>\\s*)${escapeRegExp(name)}(?![\\w])`, 'g'),
+        (_, lead: string) => `${lead}This Unit`
+    );
+    out = out.replace(new RegExp(`${escapeRegExp(name)}(?![\\w])`, 'g'), 'this Unit');
+    return out.replace(/\bhis\b/g, 'its').replace(/\bhe\b/g, 'it');
 }
 
-/** `ship` with `canonicaliseStatusNames` applied to every skill text, and on a bounty boss also
- *  `canonicaliseSkillSubject`; the same object when no text changes. */
+/** `ship` with `canonicaliseStatusNames` applied to every skill text, and on a bounty boss or
+ *  bounty add also `canonicaliseSkillSubject`; the same object when no text changes. */
 export function withCanonicalSkillText(ship: Ship): Ship {
-    const isBoss = typeof ship.id === 'string' && parseBossShipId(ship.id) !== null;
+    const isBounty =
+        typeof ship.id === 'string' &&
+        (parseBossShipId(ship.id) !== null || parseNpcShipId(ship.id) !== null);
     let out: Ship | undefined;
     for (const field of SHIP_SKILL_TEXT_FIELDS) {
         const text = ship[field];
         if (!text) continue;
         const statusCanonical = canonicaliseStatusNames(text);
-        const canonical = isBoss ? canonicaliseSkillSubject(statusCanonical) : statusCanonical;
+        const canonical = isBounty
+            ? canonicaliseSkillSubject(statusCanonical, ship.name)
+            : statusCanonical;
         if (canonical === text) continue;
         out ??= { ...ship };
         out[field] = canonical;

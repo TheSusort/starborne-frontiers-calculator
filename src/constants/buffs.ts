@@ -945,6 +945,11 @@ export const BUFFS: Buff[] = [
         type: 'buff',
     },
     {
+        name: 'Enrage Damage V',
+        description: '+10% Outgoing Damage, Stackable',
+        type: 'buff',
+    },
+    {
         name: 'Enrage Hacking III',
         description: '+3 Hacking, Stackable',
         type: 'buff',
@@ -952,6 +957,11 @@ export const BUFFS: Buff[] = [
     {
         name: 'Marked',
         description: 'Marked for attack. Unremovable.',
+        type: 'debuff',
+    },
+    {
+        name: 'Kill Command',
+        description: 'Unremovable; removed at the end of the round.',
         type: 'debuff',
     },
     {
