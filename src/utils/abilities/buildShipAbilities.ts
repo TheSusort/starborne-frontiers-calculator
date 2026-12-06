@@ -1044,6 +1044,18 @@ function parseIncomingDamageReductionPhrasings(text: string): ParsedIncomingDama
         });
     }
 
+    // "This Unit takes N% less damage from Corrosion" (Abyssal Colosso): a DoT reduction limited to
+    // Corrosion ticks. Acidic Decay ticks are Corrosion ticks (held in the Corrosion container).
+    const corrosionM = /takes\s+(\d+(?:\.\d+)?)%\s+less\s+damage\s+from\s+corrosion\b/i.exec(plain);
+    if (corrosionM) {
+        out.push({
+            scopes: ['dot'],
+            condition: 'dot-corrosion',
+            pct: parseFloat(corrosionM[1]),
+            matchIndex: corrosionM.index,
+        });
+    }
+
     // Malvex: "When this Unit has an active shield, it gains N% damage reduction" — a
     // self-shield-gated flat reduction. The self-shielded IncomingCondition is evaluated per-hit
     // against the victim's live shieldPool. Anchored on the shield gate so it never matches a

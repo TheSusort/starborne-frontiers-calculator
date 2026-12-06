@@ -126,6 +126,8 @@ export function conditionMet(cond: IncomingCondition, ctx: IncomingHitContext): 
             return ctx.hitIndexThisRound >= 2;
         case 'dot-inferno-corrosion':
             return ctx.dotType === 'inferno' || ctx.dotType === 'corrosion';
+        case 'dot-corrosion':
+            return ctx.dotType === 'corrosion';
         case 'attacker-has-dot':
             return ctx.attackerHasDot;
         case 'self-barrier-recharging':

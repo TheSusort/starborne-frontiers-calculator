@@ -713,6 +713,7 @@ export type IncomingCondition =
     | 'incoming-crit-by-stealthed' // Hyperion Gaze
     | 'nth-hit-2plus' // Ironclad (block)
     | 'dot-inferno-corrosion' // Vortex Veil
+    | 'dot-corrosion' // this hit is a Corrosion tick (Acidic Decay included)
     // Epic PR12 (C): the ATTACKER carries a live Corrosion/Inferno DoT stack (Anemone —
     // "takes 25% less direct damage from enemies debuffed with a Damage over Time effect").
     // Distinct from `dot-inferno-corrosion` (a fact about THIS hit being a DoT tick); this is a

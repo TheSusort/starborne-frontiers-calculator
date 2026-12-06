@@ -1700,6 +1700,11 @@ const END_OF_EACH_TURN_GAIN_RE = /\bat\s+the\s+end\s+of\s+each\s+turn,\s*this\s+
 // "every turn" / "each turn" — a per-own-turn recurring self-grant: the trailing-phrase form
 // Kinetik's per-turn shield and Cinya's per-turn heal use (docs/ship-skills.csv).
 const EVERY_TURN_RE = /\b(?:each|every)\s+turn\b/i;
+// A sentence "Every turn, this Unit gains N stack(s) of <X>": the stack lands at the END of the
+// owner's own turn, so the owner's first action carries none. The stack-less "Every turn, this
+// Unit gains <X>" form keeps its start-of-turn timing.
+const EVERY_TURN_STACK_GAIN_RE =
+    /(?:^|[.;]|<br\s*\/?>)\s*every\s+turn,?\s*this\s+unit\s+gains\s+\d+\s+stacks?\s+of\b/i;
 // "starts (each|every|the) round with <buff>" — a start-of-round self-grant whose governing
 // phrase uses no application verb (Chakara's R2 passive; unique in the corpus). findVerb treats
 // it as a self-receive ('gains') so the buff segments extract.
@@ -2046,7 +2051,11 @@ export function detectReactiveTrigger(
     // ever seeded once at combat start (engine.ts's seedPassiveTimedStatuses, gated `r === 1`).
     // end-of-turn is a LIVE trigger (triggers.ts), so partitionReactiveAbilities routes it onto
     // the reactive path instead — it re-fires every one of the owner's turns, not just round 1.
-    if (END_OF_OWN_TURN_RE.test(clause) || END_OF_EACH_TURN_GAIN_RE.test(clause))
+    if (
+        END_OF_OWN_TURN_RE.test(clause) ||
+        END_OF_EACH_TURN_GAIN_RE.test(clause) ||
+        EVERY_TURN_STACK_GAIN_RE.test(clause)
+    )
         return 'end-of-turn';
     // DETONATOR-scoped "this Unit detonates a Bomb" (Lingshe) is checked BEFORE the
     // victim-scoped "bomb explodes" family — the two are mutually exclusive by phrasing, but this
@@ -6447,6 +6456,10 @@ const AFTER_ATTACKING_GAIN_RE = /\bafter\s+attacking,\s*(?:this\s+unit\s+)?gains
 // The same banking for Eelun Naphula's durationless "At the end of each turn, this Unit gains <X>".
 const END_OF_EACH_TURN_GAIN_TAIL_RE =
     /\bat\s+the\s+end\s+of\s+each\s+turn,\s*this\s+unit\s+gains\s*$/i;
+// The tail form of EVERY_TURN_STACK_GAIN_RE, ending at the tag (no accumulator: the end-of-turn
+// listener grants each stack).
+const EVERY_TURN_STACK_GAIN_TAIL_RE =
+    /(?:^|[.;]|<br\s*\/?>)\s*every\s+turn,?\s*this\s+unit\s+gains\s+\d+\s+stacks?\s+of\s*$/i;
 // A sentence that opens "Every turn, this Unit gains" and ends at the tag (Fenri's Pressing
 // Onslaught). Sentence-opening only: "At the start of combat and every turn, …" is not it.
 const LEADING_EVERY_TURN_GAIN_RE =
@@ -7478,7 +7491,13 @@ export function parseSkillEffects(
         const currentClauseText =
             lastSentenceBoundary === -1 ? prevText : prevText.slice(lastSentenceBoundary + 1);
         const startOfCombatOneShot = START_OF_COMBAT_GRANT_RE.test(currentClauseText);
-        if (stacks !== undefined && duration === 'recurring' && !startOfCombatOneShot) {
+        const everyTurnStackGrant = EVERY_TURN_STACK_GAIN_TAIL_RE.test(currentClauseText);
+        if (
+            stacks !== undefined &&
+            duration === 'recurring' &&
+            !startOfCombatOneShot &&
+            !everyTurnStackGrant
+        ) {
             if (source === 'passive1' || source === 'passive2' || source === 'passive3') {
                 stackTrigger = 'per-round';
             } else if (source === 'active') {

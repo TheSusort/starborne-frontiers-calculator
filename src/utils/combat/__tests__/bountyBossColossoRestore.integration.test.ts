@@ -217,9 +217,9 @@ describe.each(SIDES)('+15% per destroyed ally, Colosso on the %s side', (placeme
         const two = firstHit(2);
         // 10,000 defence, 200% hit, +45% defence from Defense Up III once an ally has died.
         const perAlly = Math.round(10_000 * 1.45 * 2.0 * 0.15);
-        expect(none).toBe(22_000);
+        expect(none).toBe(20_000);
         expect(two - one).toBe(perAlly);
-        expect(one).toBe(Math.round(10_000 * 1.45 * 2.0 * (1.1 + 0.15)));
+        expect(one).toBe(Math.round(10_000 * 1.45 * 2.0 * (1 + 0.15)));
     });
 });
 
