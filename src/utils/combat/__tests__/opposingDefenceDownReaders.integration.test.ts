@@ -156,18 +156,14 @@ const makoliCharged = (
 };
 
 describe.each(SIDES)('Terran Guard snapshot, Makoli on the %s side', (placement) => {
-    // Observed engine behaviour, not this test's subject: the repair also reads the Defense Up II
-    // (+30%) and Terran Guard II that the same cast grants, so it reads base x (1 + 30% + p) +
-    // Terran Guard, and Terran Guard reads base x (1 + 30% + p). What is pinned is that both
-    // carry the same p: 0, or -45 under the opponent's Defense Down III.
-    const expected = (p: number): MakoliCast => {
-        const pctDefence = MAKOLI_DEFENCE * (1 + 0.3 + p);
-        const terranGuardFlat = 0.1 * pctDefence;
-        return {
-            repair: 0.07 * MAKOLI_HP + 1.2 * (pctDefence + terranGuardFlat),
-            terranGuardFlat,
-        };
-    };
+    // Written order: the repair is sized before the same cast's Defense Up II (+30%) and Terran
+    // Guard II land (repairBeforeBuffClauseOrder), so it reads base x (1 + p); Terran Guard,
+    // written after Defense Up II, reads base x (1 + 30% + p). What is pinned is that both carry
+    // the same p: 0, or -45 under the opponent's Defense Down III.
+    const expected = (p: number): MakoliCast => ({
+        repair: 0.07 * MAKOLI_HP + 1.2 * MAKOLI_DEFENCE * (1 + p),
+        terranGuardFlat: 0.1 * MAKOLI_DEFENCE * (1 + 0.3 + p),
+    });
 
     it('reads the same defence percentage on the repair and on Terran Guard, debuff or not', () => {
         const inert = makoliCharged(placement, INERT);

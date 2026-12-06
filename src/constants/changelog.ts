@@ -5,6 +5,8 @@ import { ChangelogEntry } from '../types/changelog';
 // together, because a bumped version whose entries are still unreleased shows users a what's-new
 // dialog listing nothing. Do it by hand only if that script cannot.
 export const UNRELEASED_CHANGES: string[] = [
+    "Combat simulator: Zenith's round-start shield now scales from its current attack.",
+    'Combat simulator: Buffs listed after a repair no longer boost that same repair.',
     'Combat simulator: Nemesis now gains Warding Screen and her shield after each turn.',
     'Bounty bosses: Abyssal General Colosso and his Major Grands can now be fought.',
     'Combat simulator: Defense Down now lowers defence-based damage and repairs.',

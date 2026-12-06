@@ -229,6 +229,62 @@ export function liveOwnDefenceOf(
     return s.defence * (1 + pct / 100) + flatDefence(t, (s.security ?? 0) + t.securityBuff);
 }
 
+/**
+ * An actor's live attack STAT, read at call time: the attack an out-of-turn hit carries
+ * (`effectiveOutgoingStatsOf`) — base x (1 + every self-sourced attack buff + the shadowed
+ * opponent-applied Attack Down + the squad-leader % + the ship's standing passive `attack`
+ * modifiers) + flat attack. FOR a reactive repair's or shield's attack basis. NOT FOR the turn
+ * loop, which folds the delta itself.
+ *
+ * `standingModifiers` is `standingAttackModifiersOf(skills)`, already filtered for a turn-blocked
+ * owner. It joins the same additive percentage term, as the turn loop's layer 4 does, gated at
+ * `outOfTurnModifierCtx`: no cast and no victim, only the owner's live shield state.
+ */
+export function liveOwnAttackOf(
+    statusEngine: StatusEngine,
+    selfBuffLookup: Map<string, SelectedGameBuff[]>,
+    actor: CombatActor,
+    standingModifiers: readonly Ability[]
+): number {
+    const attack = effectiveOutgoingStatsOf(statusEngine, selfBuffLookup, actor, []).attack;
+    if (standingModifiers.length === 0) return attack;
+    const pct = modifierTotalsFromAbilities(
+        [...standingModifiers],
+        outOfTurnModifierCtx(actor)
+    ).attack;
+    // eslint-disable-next-line no-restricted-syntax -- base attack: the modifier % joins the additive term `effectiveOutgoingStatsOf` already folded, so base x pct is exactly its share
+    return attack + (actor.stats.attack * pct) / 100;
+}
+
+/** The ship's PASSIVE-slot self modifiers on the `attack` channel: the standing part of the turn
+ *  loop's layer 4 (`effectiveDamageStatsOf`'s `modifierAbilities`). Firing-slot modifiers belong
+ *  to their own cast. `standingAttackModifierCorpus.test.ts` pins the shipped kits that carry one. */
+export function standingAttackModifiersOf(skills: ShipSkills | undefined): Ability[] {
+    return (skills?.slots.find((sl) => sl.slot === 'passive')?.abilities ?? []).filter(
+        (a) =>
+            a.type === 'modifier' &&
+            a.target === 'self' &&
+            a.config.type === 'modifier' &&
+            a.config.channel === 'attack'
+    );
+}
+
+/** The gate ctx for a modifier read outside the turn loop: no cast, no victim, nothing landed;
+ *  only the owner's live shield state is real. */
+function outOfTurnModifierCtx(actor: CombatActor): ConditionContext {
+    return buildRoundContext({
+        selfBuffNames: [],
+        landedEnemyDebuffCount: 0,
+        corrosionStacks: 0,
+        infernoStacks: 0,
+        bombStacks: 0,
+        effectiveCritRate: 0,
+        noOpposingVictim: true,
+        selfShielded: actor.shieldPool > 0,
+        selfShieldFull: actor.stats.hp > 0 && actor.shieldPool >= actor.stats.hp,
+    });
+}
+
 /** What an attack THROWN OUTSIDE THE TURN LOOP needs from its owner. */
 export interface EffectiveOutgoingStats {
     /** Effective attack — base × (1 + attackBuff%) + attackFlat, with the shadowed enemy-applied
@@ -353,20 +409,8 @@ export function separateOutgoingModifiersOf(skills: ShipSkills | undefined): Abi
  *  the corpus the day an `outgoingDamageSeparate` modifier gates on another subject. */
 function separateOutgoingPct(separateModifiers: readonly Ability[], actor: CombatActor): number {
     if (separateModifiers.length === 0) return 0;
-    return modifierTotalsFromAbilities(
-        [...separateModifiers],
-        buildRoundContext({
-            selfBuffNames: [],
-            landedEnemyDebuffCount: 0,
-            corrosionStacks: 0,
-            infernoStacks: 0,
-            bombStacks: 0,
-            effectiveCritRate: 0,
-            noOpposingVictim: true,
-            selfShielded: actor.shieldPool > 0,
-            selfShieldFull: actor.stats.hp > 0 && actor.shieldPool >= actor.stats.hp,
-        })
-    ).outgoingDamageSeparate;
+    return modifierTotalsFromAbilities([...separateModifiers], outOfTurnModifierCtx(actor))
+        .outgoingDamageSeparate;
 }
 
 /** True for an actor whose debuffs land whatever the affinity matchup (`alwaysLandsDebuffs`,
