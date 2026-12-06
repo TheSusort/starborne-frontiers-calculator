@@ -5,7 +5,8 @@ import { ChangelogEntry } from '../types/changelog';
 // together, because a bumped version whose entries are still unreleased shows users a what's-new
 // dialog listing nothing. Do it by hand only if that script cannot.
 export const UNRELEASED_CHANGES: string[] = [
-    'Combat simulator: Abyssal Eelun Naphula (Lv33) and her escorts are now playable.',
+    'Bounty bosses: Abyssal Eelun Naphula (level 33) and her escorts can now be fought.',
+    'Bounty bosses: Eelun gains one charge per killing attack, however many allies die.',
 ];
 
 export const CHANGELOG: ChangelogEntry[] = [
