@@ -97,6 +97,7 @@ import {
     parseHighestSpeedEnemyTarget,
     parseFirstInRowGate,
     parseSummon,
+    parseReviveNamedAlly,
     parseSelfDestruct,
     parseHighestAttackEnemyTarget,
     parseHighestDefenseEnemyTarget,
@@ -3329,6 +3330,21 @@ function abilitiesFromText(
                 autoFilled: true,
             },
             pos: extraPos >= 0 ? extraPos : MAX_POS,
+        });
+    }
+
+    for (const revive of parseReviveNamedAlly(text)) {
+        out.push({
+            ability: {
+                id: nextId(),
+                type: 'revive-ally',
+                target: 'self',
+                trigger: 'on-cast',
+                conditions: [],
+                config: { type: 'revive-ally', addId: revive.addId },
+                autoFilled: true,
+            },
+            pos: revive.pos,
         });
     }
 

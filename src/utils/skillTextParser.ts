@@ -3112,6 +3112,21 @@ export function parseSummon(
     return m ? { addId: 'torpedo', pos: m.index } : null;
 }
 
+// Abyssal Eelun's charged "The Boss revives Beleth, …". The capitalised name separates it from
+// the cheat-death wording ("revives with X% HP"); no ship in docs/ship-skills.csv revives a named unit.
+const REVIVE_NAMED_ALLY_RE = /\brevives\s+([A-Z][A-Za-z]+)\b/g;
+
+/** The bounty add ids a skill text revives (lower-cased names) and where each clause starts. */
+export function parseReviveNamedAlly(
+    text: string | null | undefined
+): { addId: string; pos: number }[] {
+    if (!text) return [];
+    return [...text.matchAll(REVIVE_NAMED_ALLY_RE)].map((m) => ({
+        addId: m[1].toLowerCase(),
+        pos: m.index ?? 0,
+    }));
+}
+
 // The Torpedo's "if this Unit is the first in the row" gate and its "it destroys itself" rider.
 const FIRST_IN_ROW_RE = /\bif\s+this\s+unit\s+is\s+the\s+first\s+in\s+the\s+row\b/i;
 const DESTROYS_ITSELF_RE = /\bdestroys\s+itself\b/i;

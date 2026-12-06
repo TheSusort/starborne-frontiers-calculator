@@ -50,6 +50,8 @@ const makeDefaultConfig = (type: AbilityType): AbilityConfig => {
             return { type: 'extra-action', oncePerRound: false };
         case 'summon':
             return { type: 'summon', addId: 'torpedo' };
+        case 'revive-ally':
+            return { type: 'revive-ally', addId: 'beleth' };
         case 'heal':
             return { type: 'heal', pct: 10, basis: 'hp' };
         case 'shield':
@@ -140,6 +142,7 @@ const DEFAULT_TARGETS: Record<AbilityType, AbilityTarget> = {
     'stat-gain': 'self',
     'extra-action': 'self',
     summon: 'self',
+    'revive-ally': 'self',
     heal: 'ally',
     shield: 'ally',
     cleanse: 'ally',

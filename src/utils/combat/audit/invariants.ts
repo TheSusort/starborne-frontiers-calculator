@@ -32,7 +32,7 @@ function hpBounds(result: BattleResult): InvariantViolation[] {
  * legitimately `alive:false` AND present in `turnOrder` for round R. The real invariant is: a
  * ship dead at the END of round R-1 never appears in round R's turnOrder. A summon re-arming it
  * during round R does not change that — a re-armed ship's first turn is round R+1
- * (`processSummons`, engine.ts).
+ * (`rearmDeadAdds`, engine.ts).
  */
 function noDeadActs(result: BattleResult): InvariantViolation[] {
     const out: InvariantViolation[] = [];

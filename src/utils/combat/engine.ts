@@ -3375,7 +3375,7 @@ export function runCombat(rawInput: CombatEngineInput): {
     // A plain array, not a getter: `enemyAttackerActors` is never mutated after construction, so
     // the MEMBERSHIP is fixed for the run while each member's containers are still read live at
     // reporting time. A summon does not add actors: it re-arms a destroyed member in place
-    // (`processSummons`), whose containers `reviveActor` replaces with empty ones, and which
+    // (`rearmDeadAdds`), whose containers `reviveActor` replaces with empty ones, and which
     // `dotCarrierReports` reads as live again because its `destroyedRound` is cleared.
     const dotCarrierActors: CombatActor[] = [...enemyAttackerActors];
 
@@ -4308,6 +4308,9 @@ export function runCombat(rawInput: CombatEngineInput): {
         applierId: string | undefined,
         amount: number
     ) => void = () => {};
+    // Installed by the round loop beside `rearmDeadAdds` (it closes over the round's turn pools);
+    // read through the binding at call time. No-op until the first round installs it.
+    let reviveAllyHook: (casterId: string, addId: string) => void = () => {};
     // The SHARED healing ctx (built once; closures capture the live target + currentRoundHealing
     // through the `let`/the target reference). Constructed whenever `healTarget` is set — which
     // includes `'battle'` runs (battle mode anchors `healTarget` to the focus actor above), NOT
@@ -4318,6 +4321,7 @@ export function runCombat(rawInput: CombatEngineInput): {
     const healingCtx: HealingRuntimeCtx | undefined = healTarget
         ? {
               targetId: healTarget.id,
+              reviveAlly: (casterId, addId) => reviveAllyHook(casterId, addId),
               perRecipientApply: (input.perRecipientHealApply ?? false) || runMode === 'battle',
               credit: (actorId, bucket, amount) => {
                   healFor(actorId)[bucket] += amount;
@@ -11984,7 +11988,10 @@ export function runCombat(rawInput: CombatEngineInput): {
 
         /**
          * A cast's summons ("summons two torpedoes in the top row"), run once the cast has
-         * resolved. The roster is fixed for the run, so a summon re-arms instead of adding: every
+         * resolved, and a cast's named revive ("revives Beleth"), run at the START of the cast
+         * through `reviveAllyHook` so the cast's own shields and extra actions reach the revived
+         * ally (the extra-action grants are queued after the cast, so the pool reset below cannot
+         * zero them). The roster is fixed for the run, so a summon re-arms instead of adding: every
          * DEAD actor on the summoner's side whose ship is the bounty add `addId` comes back in its
          * own cell as a fresh combatant (owner ruling 2026-11-16: a living one is left alone):
          *  - `reviveActor` (state.ts): alive, full HP, its starting shield pool, no charges, no
@@ -12003,7 +12010,7 @@ export function runCombat(rawInput: CombatEngineInput): {
          * ally-directed pre-combat grants are NOT re-granted to the revived actor, so a summon of
          * anything with those mechanics must revisit them here.
          */
-        const processSummons = (summoner: CombatActor, addIds: readonly string[]): void => {
+        const rearmDeadAdds = (summoner: CombatActor, addIds: readonly string[]): void => {
             if (addIds.length === 0 || sideIsWiped()) return;
             for (const actor of actorsBySide(summoner.side)) {
                 if (actor.destroyedRound === undefined || actor.shipId === undefined) continue;
@@ -12038,6 +12045,10 @@ export function runCombat(rawInput: CombatEngineInput): {
                 );
                 seedPreCombatShields([rt]);
             }
+        };
+        reviveAllyHook = (casterId, addId) => {
+            const caster = allActorsById.get(casterId);
+            if (caster) rearmDeadAdds(caster, [addId]);
         };
 
         // `inTurnLoop` is true only while the selection loop body walks. The two drains outside the
@@ -12969,7 +12980,7 @@ export function runCombat(rawInput: CombatEngineInput): {
                 // is the one intake that runs in this same turn yet passes byDirectDamage:false,
                 // so it never uses this value as a killer.
                 actingActorId = actor.id;
-                // The bounty adds this turn's cast summons (`processSummons`).
+                // The bounty adds this turn's cast summons (`rearmDeadAdds`).
                 let castSummons: readonly string[] = [];
                 // This turn's cast opens a new reaction chain per sub-attack (`castHitRoot`).
                 castRootBase = `cast:${++castRootSeq}`;
@@ -14402,7 +14413,7 @@ export function runCombat(rawInput: CombatEngineInput): {
                     } // end stasis gate (real-enemy branch)
                 }
 
-                processSummons(actor, castSummons);
+                rearmDeadAdds(actor, castSummons);
                 // Drain point (b): follow-ups triggered by this actor's turn body run as
                 // "consecutive actions" within the turn — BEFORE the owner Post Turn. A status
                 // they land on this actor takes the own-turn reprieve (R123); one they land on

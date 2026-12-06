@@ -393,6 +393,16 @@ export function summonsFromSkill(skill: Skill | undefined): string[] {
     );
 }
 
+/** The bounty-add ids the skill's on-cast `revive-ally` abilities re-arm, in ability order. */
+export function revivesFromSkill(skill: Skill | undefined): string[] {
+    if (!skill) return [];
+    return skill.abilities.flatMap((ability) =>
+        ability.config.type === 'revive-ally' && ability.trigger === 'on-cast'
+            ? [ability.config.addId]
+            : []
+    );
+}
+
 /** `accumulate-detonate` abilities on the skill, as {turns, pct} pairs (e.g. Echoing Burst). */
 export function accumulatorsFromSkill(skill: Skill | undefined): { turns: number; pct: number }[] {
     if (!skill) return [];

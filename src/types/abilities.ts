@@ -30,6 +30,9 @@ export type AbilityType =
     // A bounty boss's "summons two torpedoes in the top row" (Abyssal Fenri). See AbilityConfig's
     // 'summon' variant.
     | 'summon'
+    // A cast that revives a named dead ally ("revives Beleth"). See AbilityConfig's 'revive-ally'
+    // variant.
+    | 'revive-ally'
     | 'heal'
     | 'shield'
     | 'cleanse'
@@ -1114,8 +1117,12 @@ export type AbilityConfig =
     /** "summons two torpedoes in the top row" (Abyssal Fenri's charged). The combat roster is
      *  fixed for the run, so a summon does not add units: it re-arms every DEAD actor on the
      *  caster's own side that is the bounty add `addId` (`BOUNTY_ADDS`), in its own cell, after
-     *  the cast resolves (engine.ts `processSummons`). A living one is left alone. */
+     *  the cast resolves (engine.ts `rearmDeadAdds`). A living one is left alone. */
     | { type: 'summon'; addId: string }
+    /** "revives Beleth" (Abyssal Eelun's charged): re-arms the dead actor on the caster's own side
+     *  that is the bounty add `addId` (`BOUNTY_ADDS`), at the START of the cast, so the cast's own
+     *  shields and extra actions reach it (engine.ts `rearmActor`). A living one is left alone. */
+    | { type: 'revive-ally'; addId: string }
     | {
           type: 'heal' | 'shield';
           pct: number;
