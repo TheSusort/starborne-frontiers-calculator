@@ -235,6 +235,7 @@ import {
     victimIncomingDotDamagePct,
     victimOwnEnemyFamilies,
     victimSelfBuffs,
+    applierDefenceOf,
     type ReactiveDamageOpts,
 } from './triggers';
 import { adjacentAllyIds } from './adjacency';
@@ -3775,6 +3776,11 @@ export function runCombat(rawInput: CombatEngineInput): {
      *  ship-passive entries dropped while it is turn-blocked. */
     const liveStandingAttackModifiers = (ownerId: string): Ability[] =>
         livePassiveEntries(ownerId, standingAttackModifiersById.get(ownerId) ?? []);
+    /** An actor's live attack stat (`liveOwnAttackOf`): every reader of a ship's attack as a value
+     *  (highest-attack targeting, an attack comparison, an attack-sized shield or bomb, the stat
+     *  sheet). Attack Down lowers it whichever side applied it (owner ruling 2026-12-06). */
+    const liveAttackOf = (actor: CombatActor): number =>
+        liveOwnAttackOf(statusEngine, selfBuffLookup, actor, liveStandingAttackModifiers(actor.id));
     /** The Out. Damage % a reactive proc adds from its owner's own passive modifiers
      *  (`reactiveOutgoingModifiersOf`), each subject read live at the hit. The destroyed-enemy
      *  count is the cast path's (`buildTurnArgs`): opposing actors destroyed so far, withheld in
@@ -7773,7 +7779,7 @@ export function runCombat(rawInput: CombatEngineInput): {
                     currentHp: victim.currentHp,
                     maxHp,
                     provisionalHpDamage: provisional.hpDamage,
-                    effectiveAttack: effectiveStatsOf(statusEngine, selfBuffLookup, victim).attack,
+                    effectiveAttack: liveAttackOf(victim),
                     isDirect: cause?.byDirectDamage === true && (cause?.bombPortion ?? 0) === 0,
                     alreadyFired: (abilityId) =>
                         thresholdShieldFired.has(`${victim.id}:${abilityId}`),
@@ -9815,9 +9821,7 @@ export function runCombat(rawInput: CombatEngineInput): {
                             outs,
                             {
                                 didCrit,
-                                targetHigherAttack:
-                                    effectiveStatsOf(statusEngine, selfBuffLookup, victim).attack >
-                                    effectiveStatsOf(statusEngine, selfBuffLookup, attacker).attack,
+                                targetHigherAttack: liveAttackOf(victim) > liveAttackOf(attacker),
                             },
                             (abilityId, chance) => {
                                 // The verdict belongs to the SUB-ATTACK, not to this victim —
@@ -10919,8 +10923,7 @@ export function runCombat(rawInput: CombatEngineInput): {
                           enemyHp: tgtReading.enemyHp,
                           targetRepairedThisRound: tgtReading.targetRepairedThisRound,
                           targetGateReading: tgtReading,
-                          targetEffectiveAttack: effectiveStatsOf(statusEngine, selfBuffLookup, tgt)
-                              .attack,
+                          targetEffectiveAttack: liveAttackOf(tgt),
                       }
                     : {}),
                 // Thread targetId for BOTH directions so player-applied ABILITY debuffs route
@@ -10966,6 +10969,7 @@ export function runCombat(rawInput: CombatEngineInput): {
                 // measures it ratcheting round on round), so withholding it would under-report a
                 // self-shielding ship's own damage in the DPS calculator by a full step.
                 shieldedAllyCount: tb.shieldedAllyCount(),
+                standingDefencePct: standingDefencePctOf(a.id),
                 // Judge R2 ("20% more direct damage for each destroyed enemy, up to max of
                 // 100%"): opposing actors destroyed SO FAR THIS BATTLE, regardless of who landed
                 // the kill and cumulative across rounds (owner ruling 2026-08-30); see
@@ -12313,6 +12317,13 @@ export function runCombat(rawInput: CombatEngineInput): {
                         actor,
                         standingDefencePctOf(actor.id)
                     ),
+                applierDefenceFor: (actor) =>
+                    applierDefenceOf(
+                        statusEngine,
+                        actor,
+                        selfBuffLookup,
+                        standingDefencePctOf(actor.id)
+                    ),
                 liveOwnAttackFor: (actor) =>
                     liveOwnAttackOf(
                         statusEngine,
@@ -12398,12 +12409,11 @@ export function runCombat(rawInput: CombatEngineInput): {
                 // corrosionEntries closures above (side-biased to the player's single
                 // opposing focus). Combat-wide map — no per-side sideCtx field needed.
                 actorById: (id) => allActorsById.get(id),
-                // Live effective attack, for a reactive bomb applied before its owner's
-                // first turn of the run (no lastTurnCtx to snapshot). Same fold
-                // `effectiveSpeedOf` uses, reading `.attack` instead.
+                // Live attack (`liveAttackOf`), for a reactive bomb applied before its owner's
+                // first turn of the run (no lastTurnCtx to snapshot).
                 effectiveAttackFor: (id) => {
                     const a = allActorsById.get(id);
-                    return a ? effectiveStatsOf(statusEngine, selfBuffLookup, a).attack : undefined;
+                    return a ? liveAttackOf(a) : undefined;
                 },
                 // Same shared sink the cast-path forced detonation uses — a
                 // reduce-duration shrink can drive a bomb to 0 on EITHER side's actor.
@@ -12593,7 +12603,7 @@ export function runCombat(rawInput: CombatEngineInput): {
                 byBoardPosition(roster).map((a) => a.id),
                 (id) => {
                     const a = roster.find((x) => x.id === id);
-                    return a ? effectiveStatsOf(statusEngine, selfBuffLookup, a).attack : 0;
+                    return a ? liveAttackOf(a) : 0;
                 }
             );
 
@@ -13180,8 +13190,8 @@ export function runCombat(rawInput: CombatEngineInput): {
                 announceAccumGains(statusEngine, bus);
                 // LOG-ONLY per-turn snapshot of the acting actor's live modelled stats
                 // (no listener subscribes — see the events.ts doc comment). The status-mode
-                // `effectiveStatsOf` fold, with defence from `liveOwnDefenceOf` so an opponent's
-                // Defense Down shows.
+                // `effectiveStatsOf` fold, with attack and defence from `liveAttackOf` and
+                // `liveOwnDefenceOf` so an opponent's Attack Down and Defense Down show.
                 {
                     const snapshotEff = effectiveStatsOf(statusEngine, selfBuffLookup, actor);
                     bus.emit({
@@ -13189,7 +13199,7 @@ export function runCombat(rawInput: CombatEngineInput): {
                         actorId: actor.id,
                         round: r,
                         stats: {
-                            attack: snapshotEff.attack,
+                            attack: liveAttackOf(actor),
                             defence: liveOwnDefenceOf(
                                 statusEngine,
                                 selfBuffLookup,

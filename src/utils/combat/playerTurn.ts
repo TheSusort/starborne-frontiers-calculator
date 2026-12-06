@@ -1079,6 +1079,9 @@ export interface PlayerTurnArgs {
      *  above, that 0 is NOT a faithful DPS answer, so the engine supplies a real count in every
      *  mode: a DPS-mode focus holds a real pool the moment its own kit grants one. */
     shieldedAllyCount?: number;
+    /** The caster's standing passive "+N% defense" (engine.ts `standingDefencePctOf`), read by an
+     *  "N% of the applying unit's Defense" grant (`applierDefenceOf`). Absent reads as 0. */
+    standingDefencePct?: number;
     /** NAMES on the opposing (primary) target for this actor's
      *  name-specific `enemy-debuff` condition gates (Tygr's "to enemies with Stasis or
      *  Disable", Incinerator's "to enemies afflicted with Inferno"). SENTINEL: `undefined`
@@ -2297,6 +2300,7 @@ export function runPlayerTurn(args: PlayerTurnArgs): PlayerTurnResult {
         enemyDebuffHolderCounts: enemyDebuffHolderCountsArg,
         stealthedEnemyCount: stealthedEnemyCountArg = 0,
         shieldedAllyCount: shieldedAllyCountArg = 0,
+        standingDefencePct = 0,
         // No default — undefined is the DPS-parity sentinel (see PlayerTurnArgs doc).
         enemyDebuffNames: enemyDebuffNamesArg,
         selfDebuffNames: selfDebuffNamesIn = [],
@@ -2876,7 +2880,12 @@ export function runPlayerTurn(args: PlayerTurnArgs): PlayerTurnResult {
                       payload: {
                           ...status.payload,
                           parsedEffects: pinApplierDefence(status.payload.parsedEffects, () =>
-                              applierDefenceOf(statusEngine, actor, selfBuffLookup)
+                              applierDefenceOf(
+                                  statusEngine,
+                                  actor,
+                                  selfBuffLookup,
+                                  standingDefencePct
+                              )
                           ),
                       },
                   };

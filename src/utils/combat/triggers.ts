@@ -2912,6 +2912,9 @@ export interface IntentExecContext {
      *  this ctx does not carry. Absent (unit fixtures) → the owner's last turn ctx, then its base
      *  defence. */
     liveOwnDefenceFor?: (actor: CombatActor) => number;
+    /** An applier's defence for an "N% of the applying unit's Defense" grant (`applierDefenceOf`),
+     *  with its scheduled buffs and standing passive defence. Absent on hand-built contexts. */
+    applierDefenceFor?: (actor: CombatActor) => number;
     /** An actor's live attack stat (`liveOwnAttackOf`) — the attack basis of a reactive repair
      *  or shield, read when it resolves. Engine-populated, for the same reason. Absent (unit
      *  fixtures) → the owner's last turn ctx, then its pre-buff attack sheet. */
@@ -4517,16 +4520,21 @@ export function opposingDefencePctOf(
 /**
  * The defence an "N% of the applying unit's Defense" grant (Terran Guard) snapshots from its
  * applier: base x (1 + the applier's own percentage defence buffs, all three self channels, plus
- * an opponent-applied Defense Down via `opposingDefencePctOf`). Flat defence is left out, so a
- * re-cast never compounds on the applier's own previous grant.
+ * an opponent-applied Defense Down via `opposingDefencePctOf`, plus its standing passive
+ * "+N% defense" `standingDefencePct`). Flat defence is left out, so a re-cast never compounds on
+ * the applier's own previous grant.
  */
 export function applierDefenceOf(
     statusEngine: StatusEngine,
     applier: CombatActor,
-    selfBuffLookup: Map<string, SelectedGameBuff[]>
+    selfBuffLookup: Map<string, SelectedGameBuff[]>,
+    standingDefencePct: number
 ): number {
     const self = victimSelfBuffs(statusEngine, applier.id, selfBuffLookup);
-    const pct = toSelfDefenseModifier(self) + opposingDefencePctOf(statusEngine, applier.id, self);
+    const pct =
+        toSelfDefenseModifier(self) +
+        opposingDefencePctOf(statusEngine, applier.id, self) +
+        standingDefencePct;
     // eslint-disable-next-line no-restricted-syntax -- base defence scaled by the applier's live percentage defence term
     return applier.stats.defence * (1 + pct / 100);
 }
@@ -6056,18 +6064,19 @@ function resolveIntent(intent: Intent, rawCtx: IntentExecContext): void {
                                   ? ctx.playerIds
                                   : [intent.ownerId]
                   );
-        // Dynamic caster-attack snapshot. A buff carrying the `attackFlatPctOfCaster`
-        // sentinel ("N% of the caster's attack") freezes a concrete `attackFlat` from the
-        // CASTER's effective attack at grant time (the same last-turn ctx value that
-        // bombs/reactive-damage snapshot). One value for all recipients → the shared hoisted
+        // Caster-attack snapshot. A buff carrying the `attackFlatPctOfCaster` sentinel ("N% of
+        // the caster's attack") freezes a concrete `attackFlat` from the CASTER's live attack at
+        // grant time (`liveOwnAttackFor`). One value for all recipients → the shared hoisted
         // payload stays correct.
         const pinPct = cfg.parsedEffects.attackFlatPctOfCaster;
         let buffCfg = cfg;
         if (pinPct !== undefined) {
-            const ownerCtx = ctx.lastTurnCtxByActor.get(intent.ownerId);
-            // Before the caster's first turn there is no ctx: its pre-buff attack sheet.
+            // A hand-built ctx without the live read falls back to the caster's last turn, then
+            // to its pre-buff attack sheet.
             const casterAttack =
-                ownerCtx?.effectiveAttack ?? leaderScaledAttack(owner.attack, owner.actor.preFight);
+                ctx.liveOwnAttackFor?.(owner.actor) ??
+                ctx.lastTurnCtxByActor.get(intent.ownerId)?.effectiveAttack ??
+                leaderScaledAttack(owner.attack, owner.actor.preFight);
             buffCfg = {
                 ...cfg,
                 parsedEffects: {
@@ -6076,12 +6085,14 @@ function resolveIntent(intent: Intent, rawCtx: IntentExecContext): void {
                 },
             };
         }
-        // Applier-defence snapshot (Terran Guard). This ctx carries no `selfBuffLookup`, so the
-        // applier's scheduled (manual) buffs are not read here; its timed and aura ones are.
+        // Applier-defence snapshot (Terran Guard), at the moment of the grant.
         buffCfg = {
             ...buffCfg,
-            parsedEffects: pinApplierDefence(buffCfg.parsedEffects, () =>
-                applierDefenceOf(ctx.statusEngine, owner.actor, new Map())
+            parsedEffects: pinApplierDefence(
+                buffCfg.parsedEffects,
+                () =>
+                    ctx.applierDefenceFor?.(owner.actor) ??
+                    applierDefenceOf(ctx.statusEngine, owner.actor, new Map(), 0)
             ),
         };
         // The status object is identical for every recipient — hoist it above the loop.

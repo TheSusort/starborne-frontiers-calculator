@@ -234,8 +234,9 @@ export function liveOwnDefenceOf(
 
 /**
  * An actor's live attack STAT, read at call time: the attack an out-of-turn hit carries
- * (`effectiveOutgoingStatsOf`). FOR a reactive repair's or shield's attack basis. NOT FOR the
- * turn loop, which folds the delta itself.
+ * (`effectiveOutgoingStatsOf`). FOR every reader of a ship's attack as a value outside its own
+ * cast: highest-attack targeting, an attack comparison (Giant Slayer), an attack-sized reactive
+ * repair, shield or bomb, the stat sheet. NOT FOR the turn loop, which folds the delta itself.
  */
 export function liveOwnAttackOf(
     statusEngine: StatusEngine,
@@ -339,9 +340,9 @@ export interface EffectiveOutgoingStats {
  *
  * NOT FOR THE TURN LOOP. `runPlayerTurn` folds the same delta itself, into the `extras` it hands
  * `effectiveDamageStatsOf` (see its `enemyAppliedDelta` block); calling this there
- * would double-count. It is also NOT a general replacement for `effectiveStatsOf` — the other
- * engine readers of `.attack`/`.defence` are not throwing an attack and must keep the status-mode
- * fold.
+ * would double-count. Every other reader of a ship's attack as a value reads `liveOwnAttackOf`,
+ * which delegates here: Attack Down lowers the attack stat whichever side applied it (owner ruling
+ * 2026-12-06), as Defense Down lowers defence (`liveOwnDefenceOf`).
  *
  * Team-agnostic for free, for the same reason `foldActorBuffTotals` is: the per-victim enemy store
  * is keyed by the holder's id regardless of side, and both call sites run for a player or an enemy
