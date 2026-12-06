@@ -53,7 +53,7 @@ function withinBudget<T>(battles: () => T): T {
 async function loadBoardData(board: BoardInput, ctx: McpToolContext): Promise<BoardData> {
     const profileId = await resolveProfileId(ctx, board.profile_id);
 
-    const templateNames = board.enemy.flatMap((cell) =>
+    const templateNames = (board.enemy ?? []).flatMap((cell) =>
         'template' in cell ? [cell.template] : []
     );
     const [ships, engineering, templates] = await Promise.all([
@@ -65,7 +65,7 @@ async function loadBoardData(board: BoardInput, ctx: McpToolContext): Promise<Bo
     ]);
 
     const placedIds = new Set(
-        [...board.player, ...board.enemy].flatMap((cell) =>
+        [...board.player, ...(board.enemy ?? [])].flatMap((cell) =>
             'ship_id' in cell ? [cell.ship_id] : []
         )
     );
@@ -138,7 +138,7 @@ const simulateBattleInput = z
 export const simulateBattle: McpTool<z.output<typeof simulateBattleInput>> = {
     name: 'simulate_battle',
     description:
-        "Fight your ships against enemies in the planner's combat simulator, with gear, implants, refits and engineering applied as the Simulator page does. Enemies are your own ships or reference ships by name (level 60, r0 or fully refitted, no gear); your engineering applies to both sides. Returns win/loss counts (every fight has a winner: one still going at the round limit is an enemy win, and when both teams are wiped in the same round the side that dealt the final killing blow wins), rounds, and each ship's mean damage dealt, taken and healing done, plus each individual fight's seed, winner and length — pick one from there to replay in full with battle_log." +
+        "Fight your ships against enemies in the planner's combat simulator, with gear, implants, refits and engineering applied as the Simulator page does. Enemies are your own ships, reference ships by name (level 60, r0 or fully refitted, no gear) or a bounty boss encounter (`enemy_boss`: the boss and its adds at their in-game stats). Your engineering applies to your ships and reference ships on both sides, never to a boss or its adds. Returns win/loss counts (every fight has a winner: one still going at the round limit is an enemy win, and when both teams are wiped in the same round the side that dealt the final killing blow wins), rounds, and each ship's mean damage dealt, taken and healing done, plus each individual fight's seed, winner and length — pick one from there to replay in full with battle_log." +
         CAVEATS,
     input: simulateBattleInput,
     run: async (board, ctx) => {
@@ -175,7 +175,7 @@ const battleLogInput = z.object(boardInputShape).strict().superRefine(refineBoar
 export const battleLog: McpTool<z.output<typeof battleLogInput>> = {
     name: 'battle_log',
     description:
-        "Replay one simulated fight and return its full turn-by-turn log: every turn, attack, heal, shield, buff, debuff, resist, charge change and death, with each reaction indented under the latest action of the turn it fired in (nesting is positional, not necessarily the entry that caused it). Ships are labelled P.<name>@<position> (yours) and E.<name>@<position> (enemy). Pick a seed from simulate_battle's per-seed seeds list and replay it here with the same board — the same board and seed always give the same fight. Legend: a target's number is what actually landed (damage, repair or shield), \"converted to DoT\" marks a hit that Voron, Orel or Hit Mitigation turned into a damage-over-time effect (no number: the later ticks carry the damage), {Protection} marks a protector's share of a hit that Protection moved off another ship (nested under that hit), crit/miss is the hit result, overheal/overshield is what was wasted, [N%] is that target's HP right after the entry (rows that land on one ship together, such as several DoT ticks, show it on the last of them), and a death line names the killer (for a Bomb, the ship that planted it) unless a DoT tick or a DoT detonation dealt the blow (those deaths name no one). No cap on size: expect roughly 1-4k tokens per round, and a long fight can pass 20k tokens. Also returns the outcome and each ship's damage dealt, taken and healing done in this fight." +
+        "Replay one simulated fight and return its full turn-by-turn log: every turn, attack, heal, shield, buff, debuff, resist, charge change and death, with each reaction indented under the latest action of the turn it fired in (nesting is positional, not necessarily the entry that caused it). Ships are labelled P.<name>@<position> (yours) and E.<name>@<position> (enemy). Pick a seed from simulate_battle's per-seed seeds list and replay it here with the same board (`enemy` or `enemy_boss`) — the same board and seed always give the same fight. Legend: a target's number is what actually landed (damage, repair or shield), \"converted to DoT\" marks a hit that Voron, Orel or Hit Mitigation turned into a damage-over-time effect (no number: the later ticks carry the damage), {Protection} marks a protector's share of a hit that Protection moved off another ship (nested under that hit), crit/miss is the hit result, overheal/overshield is what was wasted, [N%] is that target's HP right after the entry (rows that land on one ship together, such as several DoT ticks, show it on the last of them), and a death line names the killer (for a Bomb, the ship that planted it) unless a DoT tick or a DoT detonation dealt the blow (those deaths name no one). No cap on size: expect roughly 1-4k tokens per round, and a long fight can pass 20k tokens. Also returns the outcome and each ship's damage dealt, taken and healing done in this fight." +
         DATA_CAVEATS,
     input: battleLogInput,
     run: async (board, ctx) => {

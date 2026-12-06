@@ -1,6 +1,9 @@
 import { z } from 'zod';
 import type { FactionName } from '../constants/factions';
 import { SQUAD_LEADERS } from '../constants/squadLeaders';
+import { BOUNTIES, type BountyId } from '../constants/bounties';
+import { BOUNTY_ENCOUNTERS } from '../constants/bountyBosses';
+import { encounterBoard } from '../utils/simulator/bossBoard';
 import type { BoardState } from '../components/simulator/PlacementBoard';
 import { engineeringStatForShipType } from '../services/fleetReads';
 import type { GearPiece } from '../types/gear';
@@ -97,6 +100,25 @@ const leader = z
 
 type Cell = z.output<typeof ownCell> | z.output<typeof templateCell>;
 
+const BOUNTY_IDS = BOUNTIES.map((bounty) => bounty.id) as [BountyId, ...BountyId[]];
+
+/** Every encounter the Simulator page's boss picker offers, as `id level` pairs. */
+const ENCOUNTER_LIST = BOUNTY_ENCOUNTERS.map(
+    (encounter) =>
+        `${encounter.bountyId} ${encounter.level} (${
+            BOUNTIES.find((bounty) => bounty.id === encounter.bountyId)!.name
+        })`
+).join(', ');
+
+const enemyBoss = z
+    .strictObject({
+        bounty: z.enum(BOUNTY_IDS),
+        level: z.number().int(),
+    })
+    .describe(
+        `A bounty boss with its adds, on the board the game uses, at its in-game stats (your engineering does not apply). In place of \`enemy\`. One of: ${ENCOUNTER_LIST}. Bosses and adds sit at fixed cells; a boss covering several cells is addressed at its first (anchor) cell, as battle_log labels it.`
+    );
+
 /** The input both simulator tools share. Combine with `refineBoards` via `superRefine`. */
 export const boardInputShape = {
     profile_id: profileIdField,
@@ -109,7 +131,9 @@ export const boardInputShape = {
         .array(z.union([ownCell, templateCell]))
         .min(1)
         .max(POSITIONS.length)
-        .describe('Your own ships, or reference ships by name.'),
+        .optional()
+        .describe('Your own ships, or reference ships by name. Give this or `enemy_boss`.'),
+    enemy_boss: enemyBoss.optional(),
     player_leader: leader.optional(),
     enemy_leader: leader.optional(),
     // The engine reads a seed's low 32 bits; the ceiling keeps every `seed + i` of a run set a
@@ -125,10 +149,29 @@ export const boardInputShape = {
 
 export type BoardInput = z.output<z.ZodObject<typeof boardInputShape>>;
 
-/** One ship per position, and each own ship at most once, per board. */
+/** One ship per position, and each own ship at most once, per board; exactly one of `enemy` and
+ *  `enemy_boss`, and a boss only at a level it has an encounter for. */
 export const refineBoards = (value: BoardInput, ctx: z.RefinementCtx): void => {
+    if ((value.enemy === undefined) === (value.enemy_boss === undefined)) {
+        ctx.addIssue({
+            code: 'custom',
+            path: ['enemy'],
+            message: 'give exactly one of enemy and enemy_boss',
+        });
+    }
+    const boss = value.enemy_boss;
+    if (
+        boss &&
+        !BOUNTY_ENCOUNTERS.some((e) => e.bountyId === boss.bounty && e.level === boss.level)
+    ) {
+        ctx.addIssue({
+            code: 'custom',
+            path: ['enemy_boss', 'level'],
+            message: `no ${boss.bounty} encounter at level ${boss.level}; encounters: ${ENCOUNTER_LIST}`,
+        });
+    }
     for (const side of ['player', 'enemy'] as const) {
-        const cells: Cell[] = value[side];
+        const cells: Cell[] = value[side] ?? [];
         const positions = cells.map((cell) => cell.position);
         if (new Set(positions).size !== positions.length) {
             ctx.addIssue({ code: 'custom', path: [side], message: 'two ships on one position' });
@@ -198,6 +241,18 @@ const resolveLeader = (
  * stats match the page; one set of deps serves both sides, so the caller's engineering reaches
  * enemies too, as it does on the page.
  */
+/** The enemy board: a boss encounter's fixed layout, or the caller's cells. */
+const enemyBoard = (board: BoardInput, side: (cells: Cell[]) => BoardState): BoardState => {
+    if (!board.enemy_boss) return side(board.enemy ?? []);
+    const loaded = encounterBoard(board.enemy_boss.bounty, board.enemy_boss.level);
+    if (!loaded) {
+        throw new McpToolError(
+            `No ${board.enemy_boss.bounty} encounter at level ${board.enemy_boss.level}. Encounters: ${ENCOUNTER_LIST}`
+        );
+    }
+    return loaded;
+};
+
 export function buildBattleInput(board: BoardInput, data: BoardData): BuiltBattle {
     const getGearPiece = (id: string) => data.gearById.get(id);
     const deps = {
@@ -216,7 +271,7 @@ export function buildBattleInput(board: BoardInput, data: BoardData): BuiltBattl
     return {
         input: {
             playerTeam: buildTeam(side(board.player), deps),
-            enemyTeam: buildTeam(side(board.enemy), deps),
+            enemyTeam: buildTeam(enemyBoard(board, side), deps),
             playerSquadLeader: resolveLeader(board.player_leader),
             enemySquadLeader: resolveLeader(board.enemy_leader),
         },

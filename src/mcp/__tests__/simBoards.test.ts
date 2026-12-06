@@ -5,6 +5,9 @@ import type { GearPiece } from '../../types/gear';
 import { SQUAD_LEADERS } from '../../constants/squadLeaders';
 import { buildBattleInput, boardInputShape, refineBoards, type BoardData } from '../simBoards';
 import { McpToolError } from '../types';
+import { buildTeam } from '../../utils/simulator/buildTeam';
+import { encounterBoard } from '../../utils/simulator/bossBoard';
+import { bossShip } from '../../constants/bountyBosses';
 
 const LEADER_NAME = SQUAD_LEADERS.MARAUDERS[0].name;
 
@@ -128,6 +131,26 @@ describe('board schema', () => {
         expect(schema.safeParse(raw).success).toBe(false);
     });
 
+    it('accepts a boss encounter in place of enemy cells', () => {
+        const parsed = schema.safeParse({
+            player: ok.player,
+            enemy_boss: { bounty: 'colosso', level: 33 },
+        });
+        expect(parsed.success).toBe(true);
+    });
+
+    it.each([
+        ['both enemy and enemy_boss', { ...ok, enemy_boss: { bounty: 'colosso', level: 33 } }],
+        ['neither enemy nor enemy_boss', { player: ok.player }],
+        [
+            'a level with no encounter',
+            { player: ok.player, enemy_boss: { bounty: 'colosso', level: 31 } },
+        ],
+        ['an unknown bounty', { player: ok.player, enemy_boss: { bounty: 'nobody', level: 33 } }],
+    ])('rejects %s', (_label, raw) => {
+        expect(schema.safeParse(raw).success).toBe(false);
+    });
+
     it('bounds a side at the number of board positions', () => {
         // 13 cells has a duplicate position too (only 12 positions exist), so this checks for
         // the array's own too_big issue rather than relying on that duplicate check.
@@ -205,6 +228,33 @@ describe('buildBattleInput', () => {
         });
 
         expect(stats(raw, 'enemyTeam', engineered).hp).toBeGreaterThan(stats(raw, 'enemyTeam').hp!);
+    });
+
+    it('loads a boss encounter as the Simulator page does, without the caller engineering', () => {
+        const engineered = data({
+            engineering: {
+                stats: ['DEFENDER', 'DEBUFFER'].map((shipType) => ({
+                    shipType,
+                    stats: [{ name: 'defence', value: 10, type: 'percentage' }],
+                })),
+            } as unknown as BoardData['engineering'],
+        });
+        const { input } = buildBattleInput(
+            board({
+                player: [{ position: 'T1', ship_id: 's1' }],
+                enemy_boss: { bounty: 'colosso', level: 33 },
+            }),
+            engineered
+        );
+        expect(input.enemyTeam).toEqual(
+            buildTeam(encounterBoard('colosso', 33)!, {
+                getGearPiece: () => undefined,
+                getEngineeringStatsForShipType: () => undefined,
+            })
+        );
+        const boss = input.enemyTeam.find((p) => p.isBoss)!;
+        expect(boss.position).toBe('T3');
+        expect(boss.statOverrides!.defence).toBe(bossShip('colosso', 33)!.baseStats.defence);
     });
 
     it('puts user overrides on top of the resolved stats', () => {
