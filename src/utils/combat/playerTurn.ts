@@ -5190,6 +5190,8 @@ export function runPlayerTurn(args: PlayerTurnArgs): PlayerTurnResult {
         extras.critBuff += delta.crit ?? 0;
         extras.critDamageBuff += delta.critDamage ?? 0;
         extras.securityBuff += delta.security ?? 0;
+        // The actor's own defence is the basis of defence-scaled damage and heals.
+        extras.defenceBuff += delta.defense ?? 0;
         // The EFFECTIVE enemy-applied contribution, published below so a cross-actor reader can
         // subtract exactly what this ctx contains (`liveHealChannelPct`, #367's staleness fence).
         // It is the DELTA, not the raw applied value: under shadowing those differ whenever the

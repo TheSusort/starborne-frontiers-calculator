@@ -1443,10 +1443,14 @@ describe('replay: the owner team against Abyssal General Colosso Lv33 and his Ma
         ).toEqual(['Grif']);
     });
 
-    // The sim's five hits read 1/0.55 of these in every case, crit or not: the measured hits fit
-    // 200% of his defence with Zeolite's Defense Down III lowering that defence, which the sim
-    // does not apply to a defence-scaled hit.
-    it.todo(
-        "Colosso's hits: Judge 18,254, Zeolite 20,092, Graphite 23,736, Thresh 24,452, Grif 27,105"
-    );
+    // Zeolite's Defense Down III lowers the defence his 200%-of-defence hit scales from.
+    it.each([
+        ['Judge', 18_254],
+        ['Zeolite', 20_092],
+        ['Graphite', 23_736],
+        ['Thresh', 24_452],
+        ['Grif', 27_105],
+    ])("Colosso's hit on %s is %i", (name, measured) => {
+        expectMeasured(hitOn(castBy('Abyssal General Colosso'), name)?.amount, measured, TIGHT);
+    });
 });

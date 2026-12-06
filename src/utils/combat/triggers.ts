@@ -4213,9 +4213,13 @@ export function victimOwnEnemyHealModifiers(
  *  through `liveDebuffLandingChance`. Both fold via `foldActorBuffTotals` instead
  *  (`FOLD_SHADOW_CHANNELS`); adding them here would be inert at best and a double-count at worst.
  *
- *  The remaining two members of `SHADOW_CHANNELS` (`defense`, `incomingDamage`) meet on the
- *  per-VICTIM path in engine.ts's `victimIncomingModifiers`, not here — a victim's incoming-damage
- *  debuff is not something the acting actor's own turn fold consumes. */
+ *  WHY `defense` IS HERE. The actor's own defence is the basis of defence-scaled damage and
+ *  heals (`dmgStats.defence`). A Defense Down an opponent landed sits in the actor's enemy-side
+ *  store, which the own-side fold never reads. As a VICTIM the same debuff is read separately on
+ *  the per-victim path (`victimIncomingModifiers`) — a different quantity (mitigation).
+ *
+ *  `incomingDamage` meets only on that per-victim path — a victim's incoming-damage debuff is
+ *  not something the acting actor's own turn fold consumes. */
 export const TURN_SHADOW_CHANNELS = [
     'attack',
     'outgoingDamage',
@@ -4224,6 +4228,7 @@ export const TURN_SHADOW_CHANNELS = [
     'crit',
     'critDamage',
     'security',
+    'defense',
 ] as const satisfies readonly ShadowChannel[];
 
 /** Enemy-APPLIED statuses carried by `victimId` in its OWN per-victim enemy store, reduced to the

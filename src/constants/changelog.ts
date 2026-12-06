@@ -7,6 +7,7 @@ import { ChangelogEntry } from '../types/changelog';
 export const UNRELEASED_CHANGES: string[] = [
     'Combat simulator: Nemesis now gains Warding Screen and her shield after each turn.',
     'Combat simulator: Abyssal General Colosso and his Major Grands are now fightable.',
+    'Combat simulator: Defense Down now lowers the damage a unit deals from its defence.',
 ];
 
 export const CHANGELOG: ChangelogEntry[] = [
