@@ -81,8 +81,46 @@ const SUPPORT_FIGURE_EFFECTS = [
     'incomingHeal',
 ] as const satisfies readonly (keyof ParsedBuffEffects)[];
 
-/** Whether a buff moves a repair or shield figure, so a later-written one waits for that cast's
- *  support clause (`afterSupportClause`). A buff that moves none (a Repair Over Time, Cheat
- *  Death, a hacking gain) lands inline as before. */
+/** Whether a buff moves a repair or shield figure. A buff that moves none (a Repair Over Time,
+ *  Cheat Death, a hacking gain) never waits for a support clause. */
 export const movesSupportFigure = (effects: ParsedBuffEffects): boolean =>
     SUPPORT_FIGURE_EFFECTS.some((k) => (effects[k] ?? 0) !== 0);
+
+/** A firing-slot buff that moves a support figure, written after a repair or shield clause. */
+const followsSupportClause = (slotAbilities: readonly Ability[], ability: Ability): boolean => {
+    const at = slotAbilities.indexOf(ability);
+    return (
+        at > 0 &&
+        ability.config.type === 'buff' &&
+        movesSupportFigure(ability.config.parsedEffects) &&
+        slotAbilities.slice(0, at).some(isSupportClause)
+    );
+};
+
+/** A later damage or support clause reads the buff, so holding it to the end of the turn would
+ *  hide it from that clause too. */
+const readByLaterClause = (slotAbilities: readonly Ability[], ability: Ability): boolean =>
+    slotAbilities
+        .slice(slotAbilities.indexOf(ability) + 1)
+        .some((a) => isDamageClause(a) || isSupportClause(a));
+
+/**
+ * Whether a firing-slot buff lands after its slot's repairs and shields (`afterSupportClause`):
+ * written after a repair or shield clause, it moves one of their figures, and no damage or
+ * support clause follows it. A buff that a later clause reads keeps landing inline: holding it
+ * for the earlier repair would hide it from that later clause, and the turn has no per-clause
+ * stat fold. `supportClauseOrderCorpus.test.ts` fails if a shipped kit writes such a buff.
+ */
+export const landsAfterSupportClauses = (
+    slotAbilities: readonly Ability[],
+    ability: Ability
+): boolean =>
+    followsSupportClause(slotAbilities, ability) && !readByLaterClause(slotAbilities, ability);
+
+/** A buff written between a support clause and a later clause that reads it — the shape
+ *  `landsAfterSupportClauses` leaves inline. */
+export const isBetweenSupportAndReader = (
+    slotAbilities: readonly Ability[],
+    ability: Ability
+): boolean =>
+    followsSupportClause(slotAbilities, ability) && readByLaterClause(slotAbilities, ability);

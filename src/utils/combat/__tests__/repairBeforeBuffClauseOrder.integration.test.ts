@@ -45,13 +45,15 @@ const defenseUp = (): Ability =>
 const hit = (): Ability =>
     ab({ type: 'damage', target: 'enemy', config: { type: 'damage', multiplier: 100 } });
 
-type Kit = 'repair-then-buff' | 'buff-then-repair' | 'repair-only';
+type Kit = 'repair-then-buff' | 'buff-then-repair' | 'repair-only' | 'repair-buff-repair';
 const kit = (k: Kit): Ability[] =>
     k === 'repair-then-buff'
         ? [repair(), defenseUp()]
         : k === 'buff-then-repair'
           ? [defenseUp(), repair()]
-          : [repair()];
+          : k === 'repair-buff-repair'
+            ? [repair(), defenseUp(), repair()]
+            : [repair()];
 
 const stats = (speed: number, attack = 0) => ({
     attack,
@@ -169,6 +171,13 @@ describe.each([
 
     it('written before the repair, it boosts that same repair', () => {
         expect(repairs('buff-then-repair')[0]).toBeCloseTo(DEFENCE * 1.3, 6);
+    });
+
+    it('a buff a later repair reads lands inline, so the later repair has it', () => {
+        // No per-clause stat fold: both repairs of the cast read the same defence
+        // (`landsAfterSupportClauses`; supportClauseOrderCorpus keeps the shape off shipped kits).
+        // The cast's two repairs report as one amount.
+        expect(repairs('repair-buff-repair')[0]).toBeCloseTo(2 * DEFENCE * 1.3, 6);
     });
 
     it('still protects the caster against the next hit that round', () => {

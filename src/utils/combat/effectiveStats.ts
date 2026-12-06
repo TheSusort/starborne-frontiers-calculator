@@ -229,6 +229,21 @@ export function liveOwnDefenceOf(
     return s.defence * (1 + pct / 100) + flatDefence(t, (s.security ?? 0) + t.securityBuff);
 }
 
+/**
+ * An actor's live attack STAT, read at call time: the attack an out-of-turn hit carries
+ * (`effectiveOutgoingStatsOf`) — base x (1 + every self-sourced attack buff + the shadowed
+ * opponent-applied Attack Down + the squad-leader %) + flat attack. FOR a reactive repair's or
+ * shield's attack basis. NOT FOR the turn loop, which folds the delta itself. The ship's own
+ * `attack` modifier abilities are not folded (the turn loop's layer 4), as in `liveOwnDefenceOf`.
+ */
+export function liveOwnAttackOf(
+    statusEngine: StatusEngine,
+    selfBuffLookup: Map<string, SelectedGameBuff[]>,
+    actor: CombatActor
+): number {
+    return effectiveOutgoingStatsOf(statusEngine, selfBuffLookup, actor, []).attack;
+}
+
 /** What an attack THROWN OUTSIDE THE TURN LOOP needs from its owner. */
 export interface EffectiveOutgoingStats {
     /** Effective attack — base × (1 + attackBuff%) + attackFlat, with the shadowed enemy-applied

@@ -210,8 +210,8 @@ export type RegisteredAbilityStatus =
            *  (`buildShipAbilities` sorts each slot by text position). Absent → applies inline. A
            *  `perHit` passive status always carries it: it reacts to damage the cast dealt. */
           afterDamageClause?: boolean;
-          /** A SELF-side status whose clause follows a repair or shield clause in the same firing
-           *  slot and that moves a repair or shield figure (`movesSupportFigure`) — written order:
+          /** A SELF-side buff that lands after its firing slot's repairs and shields
+           *  (`landsAfterSupportClauses`, castClauseOrder.ts) — written order:
            *  it does not exist yet while that cast's repair or shield is sized, so Makoli's
            *  "repairs … 120% of its defense, grants Defense Up II" repairs off her defence without
            *  the Defense Up II. playerTurn lands it at the end of the turn, with the

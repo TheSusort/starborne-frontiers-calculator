@@ -2912,6 +2912,10 @@ export interface IntentExecContext {
      *  this ctx does not carry. Absent (unit fixtures) → the owner's last turn ctx, then its base
      *  defence. */
     liveOwnDefenceFor?: (actor: CombatActor) => number;
+    /** An actor's live attack stat (`liveOwnAttackOf`) — the attack basis of a reactive repair
+     *  or shield, read when it resolves. Engine-populated, for the same reason. Absent (unit
+     *  fixtures) → the owner's last turn ctx, then its pre-buff attack sheet. */
+    liveOwnAttackFor?: (actor: CombatActor) => number;
     /** Last reactive-damage amount each owner dealt this drain cycle. A reactive shield
      *  on the same trigger with basis 'damage-dealt' but no eventCtx.triggerDamage (on-enemy-
      *  charged-cast stamps only counterTargetId) falls back to this owner-keyed amount. */
@@ -7020,7 +7024,10 @@ function resolveIntent(intent: Intent, rawCtx: IntentExecContext): void {
         // for the target-hp case.
         const nonTargetHpBasis =
             cfg.basis === 'attack'
-                ? (ownerCtx?.effectiveAttack ??
+                ? // Live at resolve time, like the defence basis below: an Attack Up or Down that
+                  // landed or expired since the owner's turn moves this repair (`liveOwnAttackOf`).
+                  (ctx.liveOwnAttackFor?.(owner.actor) ??
+                  ownerCtx?.effectiveAttack ??
                   leaderScaledAttack(owner.attack, owner.actor.preFight))
                 : cfg.basis === 'defense'
                   ? // Live at resolve time, not the owner's cached turn ctx: a Defense Down that
