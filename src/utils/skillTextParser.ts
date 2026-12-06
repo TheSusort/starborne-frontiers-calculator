@@ -5048,6 +5048,9 @@ export function detectExtraActionCoTrigger(
 
 export interface ParsedHealAbility {
     kind: 'heal' | 'shield';
+    /** The one ally a shield is granted to by name (the caster's death passive); the amount is
+     *  sized from that ally's max HP. */
+    namedAlly?: string;
     pct: number;
     basis: 'hp' | 'attack' | 'defense' | 'target-hp' | 'damage-dealt' | 'damage-taken';
     target: 'self' | 'ally' | 'all-allies' | 'lowest-hp-ally';
@@ -5454,6 +5457,27 @@ function parseHealEventCountScaling(
     return null;
 }
 
+// "grants General Colosso a shield equal to 10% of General Colosso's max HP": a shield on one NAMED
+// ally, sized from that ally's own max HP. The two names must be the same unit.
+const NAMED_ALLY_SHIELD_RE =
+    /\bgrants?\s+([^.;]+?)\s+an?\s+shield\s+equal\s+to\s+\d+(?:\.\d+)?\s*%\s+of\s+([^.;]+?)(?:'s|\u2019s)\s+max(?:imum)?\s*hp\b/gi;
+const NAMED_ALLY_PRONOUN_RE = /^(?:this|the|that|all|an?|its?|their|them)\b/i;
+
+/** The ally a shield match at `index` is granted to by name, when the sentence is the caster's own
+ *  death passive; otherwise undefined. */
+function namedAllyShieldAt(plain: string, index: number, sentence: string): string | undefined {
+    if (!SELF_DEATH_RE.test(sentence)) return undefined;
+    NAMED_ALLY_SHIELD_RE.lastIndex = 0;
+    let m: RegExpExecArray | null;
+    while ((m = NAMED_ALLY_SHIELD_RE.exec(plain)) !== null) {
+        if (index < m.index || index >= m.index + m[0].length) continue;
+        const name = m[1].trim();
+        if (NAMED_ALLY_PRONOUN_RE.test(name) || !sameUnitName(name, m[2])) return undefined;
+        return name;
+    }
+    return undefined;
+}
+
 export function parseHealAbilities(text: string | null | undefined): ParsedHealAbility[] {
     if (!text) return [];
     // Mask repair-bearing STATUS NAMES before the tags are stripped — see maskStatusNameRepairs
@@ -5497,6 +5521,19 @@ export function parseHealAbilities(text: string | null | undefined): ParsedHealA
             )
                 continue;
             const { start: sentenceStart, text: sentence } = sentenceBoundsAround(plain, m.index);
+            const namedAlly =
+                kind === 'shield' ? namedAllyShieldAt(plain, m.index, sentence) : undefined;
+            if (namedAlly !== undefined) {
+                results.push({
+                    kind,
+                    pct,
+                    basis: 'target-hp',
+                    target: 'all-allies',
+                    explicitTarget: true,
+                    namedAlly,
+                });
+                continue;
+            }
             if (HEAL_DISQUALIFY_RE.test(sentence)) continue;
             // Basis resolution and the continuation scan are scoped to the match's own
             // sentence, so a stat phrase or "additional repair" in a LATER sentence never
@@ -6037,6 +6074,8 @@ export function parseCleanse(text: string | null | undefined): {
     debuffType?: 'bomb' | 'dot';
     countScaling?: { stat: 'critDamage'; per: number };
     keep?: number;
+    /** "from all allies except <Name>": the named ally keeps its debuffs. */
+    exceptName?: string;
 }[] {
     if (!text) return [];
     const plain = stripUnitTags(text).replace(/<br\s*\/?>/gi, '. ');
@@ -6047,6 +6086,7 @@ export function parseCleanse(text: string | null | undefined): {
         debuffType?: 'bomb' | 'dot';
         countScaling?: { stat: 'critDamage'; per: number };
         keep?: number;
+        exceptName?: string;
     }[] = [];
     CLEANSE_RE.lastIndex = 0;
     let m: RegExpExecArray | null;
@@ -6082,10 +6122,15 @@ export function parseCleanse(text: string | null | undefined): {
         // "cleanses all but 5 debuffs": the cleanse leaves that many held rather than removing a
         // fixed number.
         const keepMatch = count === 'all' ? CLEANSE_KEEP_RE.exec(afterCount) : null;
+        const exceptMatch =
+            target === 'all-allies'
+                ? CLEANSE_EXCEPT_ALLY_RE.exec(sentenceAround(plain, m.index))
+                : null;
         results.push({
             count,
             target,
             explicitTarget,
+            ...(exceptMatch ? { exceptName: exceptMatch[1].trim() } : {}),
             ...(debuffType ? { debuffType } : {}),
             ...(countScaling ? { countScaling } : {}),
             ...(keepMatch ? { keep: parseInt(keepMatch[1], 10) } : {}),
@@ -6093,6 +6138,9 @@ export function parseCleanse(text: string | null | undefined): {
     }
     return results;
 }
+
+// "all allies except General Colosso": the exempt ally's name runs to the next clause.
+const CLEANSE_EXCEPT_ALLY_RE = /\ball\s+allies\s+except\s+([^,.;]+?)(?=\s+and\b|[,.;]|$)/i;
 
 // The "but N" that follows "cleanses all" (matched against the text after the count word).
 const CLEANSE_KEEP_RE = /^\s+but\s+(\d+)\b/i;
@@ -6468,6 +6516,16 @@ export function canonicaliseStatusNames(text: string): string {
     });
 }
 
+/** A unit's display name minus an "Abyssal " prefix: the form a bounty skill text names it by. */
+export function unitBaseName(name: string): string {
+    return name.replace(/^Abyssal\s+/i, '').trim();
+}
+
+/** Whether two display names name the same unit, ignoring an "Abyssal " prefix and case. */
+export function sameUnitName(a: string, b: string): boolean {
+    return unitBaseName(a).toLowerCase() === unitBaseName(b).toLowerCase();
+}
+
 const SHIP_SKILL_TEXT_FIELDS = [
     'activeSkillText',
     'chargeSkillText',
@@ -6488,7 +6546,7 @@ export function canonicaliseSkillSubject(text: string, ownName?: string): string
     let out = text.replace(/\b(t)he boss\b/gi, (_, t: string) =>
         t === 'T' ? 'This Unit' : 'this Unit'
     );
-    const name = ownName?.replace(/^Abyssal\s+/i, '').trim();
+    const name = ownName ? unitBaseName(ownName) : undefined;
     if (!name) return out;
     out = out.replace(
         new RegExp(`(^|[.!?>]\\s*|<br\\s*/?>\\s*)${escapeRegExp(name)}(?![\\w])`, 'g'),

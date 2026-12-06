@@ -174,6 +174,13 @@ export interface RecipientFilter {
      *  A recipient whose HP cannot be read does NOT match (same conservative direction as
      *  `notRole`). */
     hpBelowPct?: number;
+    /** Recipient must NOT be the unit with this display name ("all allies except General
+     *  Colosso"). Names match through `sameUnitName` (an "Abyssal " prefix and case are ignored).
+     *  A recipient whose name is unknown is admitted: it cannot be shown to be the named unit. */
+    exceptName?: string;
+    /** Recipient must be the unit with this display name ("grants General Colosso a shield").
+     *  Matched like `exceptName`; a recipient whose name is unknown is excluded. */
+    onlyName?: string;
 }
 
 // NOTE on the live subset: `round-started` is the engine event key for the

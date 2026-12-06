@@ -1,6 +1,7 @@
 import type { AbilityTarget, RecipientFilter } from '../../types/abilities';
 import type { FactionName } from '../../constants/factions';
 import { matchesRoleCategory, type ShipTypeName } from '../../constants/shipTypes';
+import { sameUnitName } from '../skillTextParser';
 import type { CombatActor } from './state';
 
 /**
@@ -117,14 +118,30 @@ export function narrowByRecipientFilter(
         /** Live per-recipient HP fraction (0..1) for `hpBelowPct`. Absent → the axis matches
          *  nobody; an unreadable id (dead / unknown) is likewise excluded. */
         hpFractionOf?: (id: string) => number | undefined;
+        /** Live per-recipient display name for `exceptName` / `onlyName`. */
+        nameOf?: (id: string) => string | undefined;
     }
 ): string[] {
     if (filter === undefined) return ids;
-    const { hasStatus, notRole, hpBelowPct } = filter;
+    const { hasStatus, notRole, hpBelowPct, exceptName, onlyName } = filter;
     // A filter object carrying no axis narrows nothing — same normalization as an empty
     // factionFilter array, so a stale/authored `{}` cannot silently mute a grant.
-    if (hasStatus === undefined && notRole === undefined && hpBelowPct === undefined) return ids;
+    if (
+        hasStatus === undefined &&
+        notRole === undefined &&
+        hpBelowPct === undefined &&
+        exceptName === undefined &&
+        onlyName === undefined
+    )
+        return ids;
     return ids.filter((id) => {
+        if (exceptName !== undefined || onlyName !== undefined) {
+            const name = readers.nameOf?.(id);
+            if (exceptName !== undefined && name !== undefined && sameUnitName(name, exceptName))
+                return false;
+            if (onlyName !== undefined && (name === undefined || !sameUnitName(name, onlyName)))
+                return false;
+        }
         if (hasStatus !== undefined && !(readers.holdsStatus?.(id, hasStatus) ?? false)) {
             return false;
         }

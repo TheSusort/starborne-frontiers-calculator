@@ -4681,6 +4681,7 @@ export function footprintFilteredRecipients(
         // Buff-aware max HP where the healing ctx supplies one (requirement (b) on
         // `lowestHpAllyRecipients`) — the shared reader, not a hand-rolled currentHp/stats.hp.
         hpFractionOf: (id) => allyHpFraction({ id, healing: ctx.healing }),
+        nameOf: (id) => ctx.nameByActorId?.get(id),
     });
     if (intent.ability.patternScoped !== true) {
         return narrowByFaction(stateFiltered, factionFilter, ctx.factionOf);

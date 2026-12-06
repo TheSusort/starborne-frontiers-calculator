@@ -2578,134 +2578,136 @@ function abilitiesFromText(
         // undefined → on-cast). APEX: a SHIELD whose anchor falls in the "when an enemy gets
         // debuffed" sentence rides on-debuff-inflicted (own inflictions; position-scoped). Both
         // are position-scoped so an unrelated heal/shield in another sentence is never co-triggered.
-        const reactiveTrigger = h.damageReaction
-            ? h.damageReaction.allySubject
-                ? ('on-ally-attacked' as const)
-                : ('on-attacked' as const)
-            : // Phase 3 PR-H: Cultivator ("when this Unit cleanses a Debuff, it also repairs that
-              // ally") / Morao ("upon Cleansing a Debuff, repairs an additional 5%") — the
-              // `ownCleanseReaction` parser annotation (match-position-relative, see its doc
-              // comment for why a position-scoped detector can't disambiguate Morao's two
-              // same-pct repairs) takes the SAME precedence as damageReaction above.
-              h.ownCleanseReaction
-              ? ('on-own-cleanse' as const)
-              : // A repair or shield whose anchor falls in an "at the start of (the|each|every)
-                // round" sentence rides start-of-round — it grants once per round, not on every
-                // cast (Chimei's round-start ally repair, Zenith's round-start self shield). The
-                // same phrase already resolves to start-of-round for buff grants
-                // (detectReactiveTrigger) and passive damage (detectStartOfRoundTrigger). The
-                // detector is sentence-scoped, so a per-TURN grant ("at the start of each turn",
-                // "every turn") falls through to detectEveryTurnTrigger below, and a
-                // start-of-COMBAT one to detectPreCombatShieldTrigger.
-                (detectStartOfRoundTrigger(text, healPos) ??
-                // A start-of-combat shield (Crucialis: "At the start of combat, this Unit gains a
-                // shield equal to 20% of its max HP …"; FrontLine: "At the start of combat this
-                // Unit gains a shield equal to 25% of its max HP …") is 'pre-combat', not on-cast —
-                // on-cast would re-grant the pool on every skill use instead of once at combat
-                // start. Position-scoped (no buff name to resolve a clause on), checked for shields
-                // only: Lionheart's start-of-combat "grants all adjacent allies 10% of its HP" is a
-                // HEAL, not a shield. The engine seeds the pool exactly once via
-                // seedPreCombatShields (round 1, before any turn); the cast path (runPlayerTurn)
-                // skips pre-combat abilities entirely.
-                // basis GUARD (#210 review): the engine's seedPreCombatShields only seeds
-                // hp-basis pools — tagging a non-hp pre-combat shield would strip it from the
-                // cast path (notPreCombat filter) AND skip it at the seed = silently dropped
-                // entirely. Gate here so a future non-hp phrasing keeps legacy on-cast behavior
-                // instead. Corpus today (Crucialis/FrontLine/IonScorp) is 100% hp-basis.
-                (h.kind === 'shield' && h.basis === 'hp'
-                    ? detectPreCombatShieldTrigger(text, healPos)
-                    : undefined) ??
-                // SP-G G1a: a self shield/heal whose anchor falls in an "every turn"/"each turn"
-                // sentence rides the start-of-turn LIVE trigger (Kinetik's per-turn Max-HP shield,
-                // Cinya's per-turn Max-HP repair). Position-scoped; mutually exclusive with the
-                // start-of-round / pre-combat phrases above (different phrasing). The healing
-                // calculator consumes start-of-turn self shields/heals; DPS is unaffected.
-                detectEveryTurnTrigger(text, healPos) ??
-                detectCritRepairTrigger(text, healPos) ??
-                // #2 (Sentinel): a repair anchored in a "when an ally critically hits an enemy …
-                // repairs the ally" sentence rides on-ally-crit — the crit-ing ally is routed via
-                // eventCtx.damagedAllyId (triggers.ts on-ally-crit listener; the same lane Howler's
-                // cleanse uses). Distinct from detectCritRepairTrigger above, which matches "when
-                // it critically REPAIRS an ally" (Hermes). Position-scoped; corpus:
-                // Sentinel alone carries an ally-crit HEAL clause (Hermes/Howler self-heal in
-                // active/charge slots, no ally-crit phrase there).
-                detectAllyCritTrigger(text, healPos) ??
-                // Yazid: a repair anchored in the "when Cheat Death activates" sentence rides the
-                // on-cheat-death-activated reactive trigger (self-scoped; position-scoped). Checked
-                // for heals AND shields (the follow-on is a repair, but keep the path symmetric).
-                detectCheatDeathActivatedTrigger(text, healPos) ??
-                // Salvation: a repair anchored in the "when this Unit is destroyed … repairs … to
-                // all allies" sentence rides the on-destroyed reactive trigger (self-death scoped;
-                // position-scoped). The parser only emits this all-allies heal when that shape is
-                // present (HEAL_DISQUALIFY_RE lookahead), so the trigger fires it ONLY on death.
-                detectDestroyedTrigger(text, healPos) ??
-                // Madax/Rikra: a self-repair anchored in an enemy-kill sentence (the phrasings
-                // detectEnemyDestroyedTrigger's regexes hold) rides the on-enemy-destroyed
-                // reactive trigger (position-scoped). The ENEMY-death counterpart to
-                // detectDestroyedTrigger's SELF-death case above.
-                detectEnemyDestroyedTrigger(text, healPos) ??
-                // Crocus (Phase 3 PR-C): a self-repair anchored in the "when another ally
-                // inflicts a Damage Over Time (DoT) effect with a critical hit" sentence rides
-                // the on-ally-crit-dot reactive trigger (self-target heal; position-scoped).
-                detectAllyCritDotTrigger(text, healPos) ??
-                // Valkyrie (#345): a self+lowest-HP-ally repair anchored in the "when an Echoing
-                // Burst explodes on an enemy" sentence rides the APPLIER-scoped
-                // on-own-echoing-burst-detonated trigger (position-scoped). Checked BEFORE the Bomb
-                // sibling below — and no longer reachable BY it, since an Echoing Burst is an
-                // accumulate-then-detonate container, not a Bomb DoT: sharing the Bomb trigger fired
-                // her repair on teammates' Bombs and never on her own burst.
-                detectEchoingBurstDetonatedTrigger(text, healPos) ??
-                // A repair anchored in a "when a Bomb explodes on an enemy" sentence rides the
-                // VICTIM-scoped on-bomb-detonated trigger (position-scoped). No corpus ship carries
-                // one today — Demolisher's readings of that phrasing are a charge removal
-                // (parseChargeRemoval) and a splash (the damage path above) — so this is the
-                // symmetric slot for a Bomb-worded repair, not a live route.
-                detectBombDetonatedTrigger(text, healPos) ??
-                // Sefuba p1/p2: a self-repair anchored in the "when this Unit purges … enemy"
-                // sentence rides the on-enemy-purged reactive trigger (position-scoped).
-                detectEnemyPurgedTrigger(text, healPos) ??
-                // Salvation p3: a repair anchored in the "when a buff is purged from an ally"
-                // sentence rides the on-ally-purged reactive trigger (position-scoped).
-                detectAllyPurgedTrigger(text, healPos) ??
-                // Hayyan p2: a repair anchored in the "when a debuff is inflicted on an ally"
-                // sentence rides the on-ally-debuffed reactive trigger (victim-scoped; position-
-                // scoped). Position-scoping keeps Hayyan's sibling on-own-cleanse repair (a
-                // different sentence) untouched.
-                detectAllyDebuffedTrigger(text, healPos) ??
-                // Sansi p2 (ship-kit W3): a self-repair anchored in the "when an enemy is directly
-                // repaired … repairs 5% for every enemy repaired" sentence rides the
-                // on-enemy-repaired reactive trigger (position-scoped) — the SAME live trigger
-                // Amartya's Defense Shred debuff rides (buildShipAbilities enemy-debuff path). The
-                // heal targets SELF; only the SCALING count reads the repaired-enemy ids
-                // (eventCtx.repairedEnemyIds.length) via the scaling wiring below. Enforced at most
-                // maxPerRound times per round (also wired below).
-                detectEnemyRepairedTrigger(text, healPos)?.trigger ??
-                // Anemone p2 (ship-kit W3, Task 6): a self-repair anchored in the "when an enemy
-                // takes damage from a Damage over Time effect" sentence rides the NEW
-                // on-enemy-dot-damage reactive trigger (position-scoped) — wired onto the
-                // already-existing dot-ticked bus event (triggers.ts). Heal-only (no corpus
-                // shield carries this phrase).
-                (h.kind === 'heal' ? detectEnemyDotDamageTrigger(text, healPos) : undefined) ??
-                // Hemlock p2 (ship-kit W3, Task 9): a self-repair anchored in the "when Corrosion
-                // spreads … repairs 5% … per enemy affected" sentence rides the NEW
-                // on-corrosion-spread reactive trigger (position-scoped) — wired onto the NEW
-                // corrosion-spread bus event (combat/events.ts), emitted by the engine's
-                // end-of-round Toxic Overflow spread mechanic (ledger #49). Heal-only (no corpus
-                // shield carries this phrase). The heal targets SELF; only the SCALING count reads
-                // the affected-ally ids (eventCtx.spreadAffectedIds.length) via the scaling wiring.
-                (h.kind === 'heal' ? detectCorrosionSpreadTrigger(text, healPos) : undefined) ??
-                (h.kind === 'shield'
-                    ? // Laika p1/p2 (ship-kit W3, Task 7): a self-shield anchored in the "upon
-                      // removing Shield from an enemy" sentence rides the NEW on-own-shield-strip
-                      // reactive trigger (position-scoped) — wired onto the NEW shield-stripped
-                      // bus event (combat/events.ts), self-scoped in triggers.ts (mirrors
-                      // on-own-cleanse). Shield-only (no corpus heal carries this phrase).
-                      (detectShieldStrippedTrigger(text, healPos) ??
-                      detectEnemyDebuffedTrigger(text, healPos) ??
-                      // Defiant: a SHIELD anchored in the "after it inflicts Stasis" clause rides the
-                      // on-stasis-applied reactive trigger (own-cast scoped; position-scoped).
-                      detectStasisAppliedTrigger(text, healPos))
-                    : undefined));
+        const reactiveTrigger = h.namedAlly
+            ? detectSelfDeathTrigger(text, healPos)
+            : h.damageReaction
+              ? h.damageReaction.allySubject
+                  ? ('on-ally-attacked' as const)
+                  : ('on-attacked' as const)
+              : // Phase 3 PR-H: Cultivator ("when this Unit cleanses a Debuff, it also repairs that
+                // ally") / Morao ("upon Cleansing a Debuff, repairs an additional 5%") — the
+                // `ownCleanseReaction` parser annotation (match-position-relative, see its doc
+                // comment for why a position-scoped detector can't disambiguate Morao's two
+                // same-pct repairs) takes the SAME precedence as damageReaction above.
+                h.ownCleanseReaction
+                ? ('on-own-cleanse' as const)
+                : // A repair or shield whose anchor falls in an "at the start of (the|each|every)
+                  // round" sentence rides start-of-round — it grants once per round, not on every
+                  // cast (Chimei's round-start ally repair, Zenith's round-start self shield). The
+                  // same phrase already resolves to start-of-round for buff grants
+                  // (detectReactiveTrigger) and passive damage (detectStartOfRoundTrigger). The
+                  // detector is sentence-scoped, so a per-TURN grant ("at the start of each turn",
+                  // "every turn") falls through to detectEveryTurnTrigger below, and a
+                  // start-of-COMBAT one to detectPreCombatShieldTrigger.
+                  (detectStartOfRoundTrigger(text, healPos) ??
+                  // A start-of-combat shield (Crucialis: "At the start of combat, this Unit gains a
+                  // shield equal to 20% of its max HP …"; FrontLine: "At the start of combat this
+                  // Unit gains a shield equal to 25% of its max HP …") is 'pre-combat', not on-cast —
+                  // on-cast would re-grant the pool on every skill use instead of once at combat
+                  // start. Position-scoped (no buff name to resolve a clause on), checked for shields
+                  // only: Lionheart's start-of-combat "grants all adjacent allies 10% of its HP" is a
+                  // HEAL, not a shield. The engine seeds the pool exactly once via
+                  // seedPreCombatShields (round 1, before any turn); the cast path (runPlayerTurn)
+                  // skips pre-combat abilities entirely.
+                  // basis GUARD (#210 review): the engine's seedPreCombatShields only seeds
+                  // hp-basis pools — tagging a non-hp pre-combat shield would strip it from the
+                  // cast path (notPreCombat filter) AND skip it at the seed = silently dropped
+                  // entirely. Gate here so a future non-hp phrasing keeps legacy on-cast behavior
+                  // instead. Corpus today (Crucialis/FrontLine/IonScorp) is 100% hp-basis.
+                  (h.kind === 'shield' && h.basis === 'hp'
+                      ? detectPreCombatShieldTrigger(text, healPos)
+                      : undefined) ??
+                  // SP-G G1a: a self shield/heal whose anchor falls in an "every turn"/"each turn"
+                  // sentence rides the start-of-turn LIVE trigger (Kinetik's per-turn Max-HP shield,
+                  // Cinya's per-turn Max-HP repair). Position-scoped; mutually exclusive with the
+                  // start-of-round / pre-combat phrases above (different phrasing). The healing
+                  // calculator consumes start-of-turn self shields/heals; DPS is unaffected.
+                  detectEveryTurnTrigger(text, healPos) ??
+                  detectCritRepairTrigger(text, healPos) ??
+                  // #2 (Sentinel): a repair anchored in a "when an ally critically hits an enemy …
+                  // repairs the ally" sentence rides on-ally-crit — the crit-ing ally is routed via
+                  // eventCtx.damagedAllyId (triggers.ts on-ally-crit listener; the same lane Howler's
+                  // cleanse uses). Distinct from detectCritRepairTrigger above, which matches "when
+                  // it critically REPAIRS an ally" (Hermes). Position-scoped; corpus:
+                  // Sentinel alone carries an ally-crit HEAL clause (Hermes/Howler self-heal in
+                  // active/charge slots, no ally-crit phrase there).
+                  detectAllyCritTrigger(text, healPos) ??
+                  // Yazid: a repair anchored in the "when Cheat Death activates" sentence rides the
+                  // on-cheat-death-activated reactive trigger (self-scoped; position-scoped). Checked
+                  // for heals AND shields (the follow-on is a repair, but keep the path symmetric).
+                  detectCheatDeathActivatedTrigger(text, healPos) ??
+                  // Salvation: a repair anchored in the "when this Unit is destroyed … repairs … to
+                  // all allies" sentence rides the on-destroyed reactive trigger (self-death scoped;
+                  // position-scoped). The parser only emits this all-allies heal when that shape is
+                  // present (HEAL_DISQUALIFY_RE lookahead), so the trigger fires it ONLY on death.
+                  detectDestroyedTrigger(text, healPos) ??
+                  // Madax/Rikra: a self-repair anchored in an enemy-kill sentence (the phrasings
+                  // detectEnemyDestroyedTrigger's regexes hold) rides the on-enemy-destroyed
+                  // reactive trigger (position-scoped). The ENEMY-death counterpart to
+                  // detectDestroyedTrigger's SELF-death case above.
+                  detectEnemyDestroyedTrigger(text, healPos) ??
+                  // Crocus (Phase 3 PR-C): a self-repair anchored in the "when another ally
+                  // inflicts a Damage Over Time (DoT) effect with a critical hit" sentence rides
+                  // the on-ally-crit-dot reactive trigger (self-target heal; position-scoped).
+                  detectAllyCritDotTrigger(text, healPos) ??
+                  // Valkyrie (#345): a self+lowest-HP-ally repair anchored in the "when an Echoing
+                  // Burst explodes on an enemy" sentence rides the APPLIER-scoped
+                  // on-own-echoing-burst-detonated trigger (position-scoped). Checked BEFORE the Bomb
+                  // sibling below — and no longer reachable BY it, since an Echoing Burst is an
+                  // accumulate-then-detonate container, not a Bomb DoT: sharing the Bomb trigger fired
+                  // her repair on teammates' Bombs and never on her own burst.
+                  detectEchoingBurstDetonatedTrigger(text, healPos) ??
+                  // A repair anchored in a "when a Bomb explodes on an enemy" sentence rides the
+                  // VICTIM-scoped on-bomb-detonated trigger (position-scoped). No corpus ship carries
+                  // one today — Demolisher's readings of that phrasing are a charge removal
+                  // (parseChargeRemoval) and a splash (the damage path above) — so this is the
+                  // symmetric slot for a Bomb-worded repair, not a live route.
+                  detectBombDetonatedTrigger(text, healPos) ??
+                  // Sefuba p1/p2: a self-repair anchored in the "when this Unit purges … enemy"
+                  // sentence rides the on-enemy-purged reactive trigger (position-scoped).
+                  detectEnemyPurgedTrigger(text, healPos) ??
+                  // Salvation p3: a repair anchored in the "when a buff is purged from an ally"
+                  // sentence rides the on-ally-purged reactive trigger (position-scoped).
+                  detectAllyPurgedTrigger(text, healPos) ??
+                  // Hayyan p2: a repair anchored in the "when a debuff is inflicted on an ally"
+                  // sentence rides the on-ally-debuffed reactive trigger (victim-scoped; position-
+                  // scoped). Position-scoping keeps Hayyan's sibling on-own-cleanse repair (a
+                  // different sentence) untouched.
+                  detectAllyDebuffedTrigger(text, healPos) ??
+                  // Sansi p2 (ship-kit W3): a self-repair anchored in the "when an enemy is directly
+                  // repaired … repairs 5% for every enemy repaired" sentence rides the
+                  // on-enemy-repaired reactive trigger (position-scoped) — the SAME live trigger
+                  // Amartya's Defense Shred debuff rides (buildShipAbilities enemy-debuff path). The
+                  // heal targets SELF; only the SCALING count reads the repaired-enemy ids
+                  // (eventCtx.repairedEnemyIds.length) via the scaling wiring below. Enforced at most
+                  // maxPerRound times per round (also wired below).
+                  detectEnemyRepairedTrigger(text, healPos)?.trigger ??
+                  // Anemone p2 (ship-kit W3, Task 6): a self-repair anchored in the "when an enemy
+                  // takes damage from a Damage over Time effect" sentence rides the NEW
+                  // on-enemy-dot-damage reactive trigger (position-scoped) — wired onto the
+                  // already-existing dot-ticked bus event (triggers.ts). Heal-only (no corpus
+                  // shield carries this phrase).
+                  (h.kind === 'heal' ? detectEnemyDotDamageTrigger(text, healPos) : undefined) ??
+                  // Hemlock p2 (ship-kit W3, Task 9): a self-repair anchored in the "when Corrosion
+                  // spreads … repairs 5% … per enemy affected" sentence rides the NEW
+                  // on-corrosion-spread reactive trigger (position-scoped) — wired onto the NEW
+                  // corrosion-spread bus event (combat/events.ts), emitted by the engine's
+                  // end-of-round Toxic Overflow spread mechanic (ledger #49). Heal-only (no corpus
+                  // shield carries this phrase). The heal targets SELF; only the SCALING count reads
+                  // the affected-ally ids (eventCtx.spreadAffectedIds.length) via the scaling wiring.
+                  (h.kind === 'heal' ? detectCorrosionSpreadTrigger(text, healPos) : undefined) ??
+                  (h.kind === 'shield'
+                      ? // Laika p1/p2 (ship-kit W3, Task 7): a self-shield anchored in the "upon
+                        // removing Shield from an enemy" sentence rides the NEW on-own-shield-strip
+                        // reactive trigger (position-scoped) — wired onto the NEW shield-stripped
+                        // bus event (combat/events.ts), self-scoped in triggers.ts (mirrors
+                        // on-own-cleanse). Shield-only (no corpus heal carries this phrase).
+                        (detectShieldStrippedTrigger(text, healPos) ??
+                        detectEnemyDebuffedTrigger(text, healPos) ??
+                        // Defiant: a SHIELD anchored in the "after it inflicts Stasis" clause rides the
+                        // on-stasis-applied reactive trigger (own-cast scoped; position-scoped).
+                        detectStasisAppliedTrigger(text, healPos))
+                      : undefined));
         // The "while below N% HP" gate is DERIVABLE: the executor evaluates the self
         // hp-threshold against live tank HP at drain time (Phase 4c Task 6).
         const damageReactionConditions: Condition[] =
@@ -2861,12 +2863,14 @@ function abilitiesFromText(
                 // Read from this heal's OWN sentence, and only for an ally-scoped target: a
                 // self-repair has no recipient set to narrow, and a `lowest-hp-ally` selector
                 // already names its single recipient by text.
-                ...(FACTION_FILTERABLE_TARGETS.has(healTarget) && healSentence
-                    ? (() => {
-                          const rf = detectRecipientFilter(healSentence);
-                          return rf ? { recipientFilter: rf } : {};
-                      })()
-                    : {}),
+                ...(h.namedAlly
+                    ? { recipientFilter: { onlyName: h.namedAlly } }
+                    : FACTION_FILTERABLE_TARGETS.has(healTarget) && healSentence
+                      ? (() => {
+                            const rf = detectRecipientFilter(healSentence);
+                            return rf ? { recipientFilter: rf } : {};
+                        })()
+                      : {}),
                 ...(healScaling ? { scaling: healScaling } : {}),
                 // ship-kit W3 (Sansi): numeric per-round cap ("limited to 3 times per Round").
                 ...(h.maxPerRound !== undefined ? { maxPerRound: h.maxPerRound } : {}),
@@ -2946,6 +2950,7 @@ function abilitiesFromText(
                     ...(c.countScaling ? { countScaling: c.countScaling } : {}),
                     ...(c.keep !== undefined ? { keep: c.keep } : {}),
                 },
+                ...(c.exceptName ? { recipientFilter: { exceptName: c.exceptName } } : {}),
                 ...(cleanseOncePerRound ? { oncePerRound: true } : {}),
                 autoFilled: true,
             },
