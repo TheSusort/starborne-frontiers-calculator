@@ -91,12 +91,14 @@ const selfBuff = (buffName: string): Ability => ({
     },
 });
 
-/** The holder's reactive hits on the opponent in a one-round fight. The holder acts first. */
+/** The holder's reactive hits on the opponent, in a one-round fight unless `rounds` says
+ *  otherwise. The holder acts first. */
 const reactiveHits = (
     placement: Placement,
     holderKit: ShipSkills,
     holderStats: Partial<BoardUnit>,
-    opponent: Partial<BoardUnit>
+    opponent: Partial<BoardUnit>,
+    rounds = 1
 ): Extract<CombatEvent, { type: 'reactive-damage-performed' }>[] => {
     const holder: BoardUnit = {
         id: 'holder',
@@ -116,7 +118,7 @@ const reactiveHits = (
         hp: 1e9,
         ...opponent,
     };
-    const { input, id } = boardInput(placement, holder, [], [foe], 1);
+    const { input, id } = boardInput(placement, holder, [], [foe], rounds);
     const bus = createEventBus();
     const hits: Extract<CombatEvent, { type: 'reactive-damage-performed' }>[] = [];
     bus.on('reactive-damage-performed', (e) => {
@@ -160,6 +162,59 @@ describe.each(['player', 'enemy'] as const)(
                 return hits[0].amount;
             };
             expect(amount('DEFENDER') / amount('SUPPORTER')).toBeCloseTo(2.1 / 2.0, 10);
+        });
+
+        it('a debuff-count gate counts the DoT stacks the owner carries', () => {
+            // "+10% crit power while this Unit has no debuffs": the opponent's round-1 Corrosion is
+            // still on the holder when its round-2 hit wakes the counter, so the gate is shut.
+            const noDebuffs: Ability = {
+                id: 'rcp-no-debuffs',
+                type: 'modifier',
+                target: 'self',
+                trigger: 'on-cast',
+                conditions: [
+                    {
+                        subject: 'self-debuff',
+                        derivable: true,
+                        countComparator: 'eq',
+                        countThreshold: 0,
+                    },
+                ],
+                config: {
+                    type: 'modifier',
+                    channel: 'critDamage',
+                    value: 10,
+                    isMultiplicative: true,
+                },
+            };
+            const corrosion: Ability = {
+                id: 'rcp-corrosion',
+                type: 'dot',
+                target: 'enemy',
+                trigger: 'on-cast',
+                conditions: [],
+                config: {
+                    type: 'dot',
+                    dotType: 'corrosion',
+                    tier: 3,
+                    stacks: 1,
+                    duration: 2,
+                    application: 'apply',
+                },
+            };
+            const amount = (opening: Ability[]) => {
+                const hits = reactiveHits(
+                    placement,
+                    kit([], [noDebuffs, counter]),
+                    crits,
+                    { kit: kit([...opening, ...hitKit(1).slots[0].abilities], []), hacking: 1e6 },
+                    2
+                );
+                expect(hits).toHaveLength(2);
+                expect(hits[1].didCrit).toBe(true);
+                return hits[1].amount;
+            };
+            expect(amount([corrosion]) / amount([])).toBeCloseTo(2.0 / 2.1, 10);
         });
 
         it('Thresh’s penetration counts the buffs he holds when the counter lands', () => {

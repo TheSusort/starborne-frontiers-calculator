@@ -3847,6 +3847,7 @@ export function runCombat(rawInput: CombatEngineInput): {
             selfBuffNames: selfBuffNamesForOwners(statusEngine, [owner.id]),
             selfBuffCount: actorBuffCount(statusEngine, owner.id),
             selfDebuffNames: ownerDebuffNames(owner.id),
+            selfDebuffCount: actorDebuffCount(statusEngine, owner),
             landedEnemyDebuffCount: 0,
             corrosionStacks: 0,
             infernoStacks: 0,
@@ -8757,6 +8758,9 @@ export function runCombat(rawInput: CombatEngineInput): {
             if (owner.destroyedRound !== undefined && !allowDeadOwner) return;
             if (attacker.destroyedRound !== undefined || attacker.id === owner.id) return;
 
+            // The reductions earlier hits queued land first, so this hit's damage and passive
+            // gates meet the Stasis as it now stands (a Stasis an earlier hit took to 0 is gone).
+            spendStasisHits(attacker.id);
             const { ownerOutgoing, profile, forceAffinityAdvantage, critRate } = reactiveHitInputs(
                 owner,
                 attacker
@@ -8821,9 +8825,6 @@ export function runCombat(rawInput: CombatEngineInput): {
             // non-optional: the `?? 0` below then covers only the (unreachable) case of the throw
             // that skips the assignment, not a silently absent field.
             let counterOutcome: AppliedVictimDamage | undefined;
-            // The reductions earlier hits queued land first, so this hit meets the Stasis as it
-            // now stands (a Stasis an earlier hit took to 0 is gone).
-            spendStasisHits(attacker.id);
             const counterStasisAtImpact = attackBreaksStasis(owner) && isStasised(attacker.id);
             const counterAim = aimReactiveHit(attacker.id);
             try {
@@ -8948,12 +8949,14 @@ export function runCombat(rawInput: CombatEngineInput): {
             // Only the ATTACK-basis arm of `basisStat` below consumes `ownerOutgoing.attack`; an
             // hp-basis or shield-basis proc is not attack-scaled, so an `Attack Down` must not
             // touch its basis, while `Out. Damage Down` still reduces the resulting damage.
+            /** Demolisher's Bomb splash: a flat copy of a Bomb burst, not a direct hit. */
+            const splashCopy = opts?.flatBasis !== undefined;
+            // See applyCounterAttack: the reductions earlier hits queued land first.
+            if (!splashCopy) spendStasisHits(victim.id);
             const { ownerOutgoing, profile, forceAffinityAdvantage, critRate } = reactiveHitInputs(
                 owner,
                 victim
             );
-            /** Demolisher's Bomb splash: a flat copy of a Bomb burst, not a direct hit. */
-            const splashCopy = opts?.flatBasis !== undefined;
             /** The defence factor folded into `raw` (1 for a flat copy, which folds none). */
             let rawMitigation = 1;
             /** The incoming factor folded into `raw` (1 for a flat copy, which folds none). */
@@ -9096,8 +9099,6 @@ export function runCombat(rawInput: CombatEngineInput): {
             deferConsequenceLogs = true;
             // Annotated for the same reason as applyCounterAttack's `counterOutcome`.
             let procOutcome: AppliedVictimDamage | undefined;
-            // See applyCounterAttack: the reductions earlier hits queued land first.
-            if (!splashCopy) spendStasisHits(victim.id);
             const procStasisAtImpact =
                 !splashCopy && attackBreaksStasis(owner) && isStasised(victim.id);
             // A Bomb splash copy is not a direct hit, so it is aimed at no one.
