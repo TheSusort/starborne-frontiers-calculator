@@ -32,6 +32,11 @@ export interface ParsedTarget {
      *  stealth visibility filter. Set by battleSimulator from the per-slot config.ignoresStealth.
      *  Absent → normal stealth filtering. */
     ignoresStealth?: boolean;
+    /** This cast ignores Taunt / Provoke / Concentrate Fire ("ignores all targeting changing
+     *  effects"), whatever the attacker's own bypasses are. */
+    ignoresTaunt?: boolean;
+    ignoresProvoke?: boolean;
+    ignoresConcentrateFire?: boolean;
 }
 
 export type PatternShape =

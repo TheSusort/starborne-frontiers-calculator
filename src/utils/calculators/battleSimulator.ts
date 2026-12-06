@@ -1090,6 +1090,18 @@ function planPlacement(
             ?.abilities.some(
                 (a) => a.config.type === 'damage' && a.config.ignoresStealth === true
             ) ?? false;
+    // "Ignores all targeting changing effects": the slot's damage config carries Taunt, Provoke
+    // and Concentrate Fire bypasses, stamped onto that slot's ParsedTarget below.
+    const slotForcedBypass = (slot: 'active' | 'charged'): boolean =>
+        shipSkills.slots
+            .find((s) => s.slot === slot)
+            ?.abilities.some(
+                (a) =>
+                    a.config.type === 'damage' &&
+                    a.config.ignoresTaunt === true &&
+                    a.config.ignoresProvoke === true &&
+                    a.config.ignoresConcentrateFire === true
+            ) ?? false;
     // Use the ACTIVE targeting (target + pattern) as the default axes. Charged targeting is
     // threaded separately (`chargedTargeting`) — SP-F F5: it now drives the damage footprint
     // AND the target selection on a charge-firing turn (not just support-footprint resolution),
@@ -1106,8 +1118,11 @@ function planPlacement(
         stats: resolveStats(p),
         shipSkills,
         affinity: p.ship.affinity,
-        targeting: targeting.active,
-        chargedTargeting: targeting.charged ?? targeting.active,
+        targeting: withForcedTargetingBypass(targeting.active, slotForcedBypass('active')),
+        chargedTargeting: withForcedTargetingBypass(
+            targeting.charged ?? targeting.active,
+            slotForcedBypass('charged')
+        ),
         chargeCount: p.ship.chargeSkillCharge ?? 0,
         // Chimei "starts combat fully charged": detected over the REFIT-RESOLVED skill rows
         // (getShipSkillRows returns only the refit-active passive), so a below-threshold
@@ -1117,6 +1132,24 @@ function planPlacement(
         chargedIgnoresStealth: slotBypass('charged'),
     };
 }
+
+/** Stamp the per-cast Taunt / Provoke / Concentrate Fire bypasses onto a slot's targeting as a
+ *  FRESH object (`charged` may be the same reference as `active`); unchanged when `on` is false. */
+const withForcedTargetingBypass = (
+    s: SkillTargeting | undefined,
+    on: boolean
+): SkillTargeting | undefined =>
+    s && on
+        ? {
+              ...s,
+              target: {
+                  ...s.target,
+                  ignoresTaunt: true,
+                  ignoresProvoke: true,
+                  ignoresConcentrateFire: true,
+              },
+          }
+        : s;
 
 /** W6: stamp `ignoresStealth` onto a ParsedTarget when this slot's bypass flag is on — a FRESH
  *  object, never a mutation, because `parseShipTargeting` returns `charged === active` (the SAME
