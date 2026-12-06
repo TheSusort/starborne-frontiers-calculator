@@ -336,9 +336,10 @@ export function standingAttackModifiersOf(skills: ShipSkills | undefined): Abili
 }
 
 /** The gate ctx for a modifier read outside the turn loop: no cast, no victim, nothing landed;
- *  only the owner's live shield state is real. */
+ *  only the owner's live HP and shield state are real. */
 function outOfTurnModifierCtx(actor: CombatActor): ConditionContext {
     return buildRoundContext({
+        selfHpPct: actor.stats.hp > 0 ? (100 * actor.currentHp) / actor.stats.hp : 100,
         selfBuffNames: [],
         landedEnemyDebuffCount: 0,
         corrosionStacks: 0,

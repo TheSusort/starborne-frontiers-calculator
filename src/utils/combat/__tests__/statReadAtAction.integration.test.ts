@@ -252,3 +252,95 @@ describe.each(['player', 'enemy'] as const)('grants sized from the caster (%s si
         expect(withStanding[1]).toBe(STAT * 1.5 * 2);
     });
 });
+
+describe.each(['player', 'enemy'] as const)(
+    'an out-of-turn read gates a passive on the holder’s live HP (%s side)',
+    (side) => {
+        // The holder (100,000 HP) has a standing "+50% attack while above 50% HP". Its
+        // start-of-round shield is 100% of its attack: round 1 at full HP reads 15,000. The
+        // opponent's round-1 hit (`opponentAttack`) takes it below half or leaves it above, and
+        // round 2's shield reads 10,000 or 15,000.
+        const roundTwoShield = (opponentAttack: number): number | undefined => {
+            const bus = createEventBus();
+            const holderId = side === 'player' ? 'attacker' : 'e1';
+            const amounts: number[] = [];
+            bus.on('shield-applied', (e) => {
+                if (e.granterId === holderId) amounts.push(e.amount);
+            });
+            const holderSkills: ShipSkills = {
+                slots: [
+                    { slot: 'active', abilities: [] },
+                    {
+                        slot: 'passive',
+                        abilities: [
+                            roundShield('attack'),
+                            ab({
+                                type: 'modifier',
+                                target: 'self',
+                                conditions: [
+                                    {
+                                        subject: 'hp-threshold',
+                                        derivable: true,
+                                        hpSubject: 'self',
+                                        hpComparator: 'above',
+                                        hpPercent: 50,
+                                    },
+                                ],
+                                config: {
+                                    type: 'modifier',
+                                    channel: 'attack',
+                                    value: 50,
+                                    isMultiplicative: false,
+                                },
+                            }),
+                        ],
+                    },
+                ],
+            };
+            const opponentSkills: ShipSkills = {
+                slots: [
+                    {
+                        slot: 'active',
+                        abilities: [
+                            ab({ type: 'damage', config: { type: 'damage', multiplier: 100 } }),
+                        ],
+                    },
+                ],
+            };
+            const holder = { ...stats(200, STAT, 0), hp: 100_000 };
+            const opponent = stats(50, opponentAttack, 0);
+            const common = { ...BASE, chargeCount: 0, hasChargedSkill: false, numRounds: 2, bus };
+            if (side === 'player') {
+                runCombat({
+                    ...common,
+                    ...holder,
+                    shipSkills: holderSkills,
+                    enemyAttackers: bareEnemy({ stats: opponent, shipSkills: opponentSkills }),
+                });
+            } else {
+                runCombat({
+                    ...common,
+                    ...opponent,
+                    shipSkills: opponentSkills,
+                    enemyAttackers: [
+                        {
+                            id: 'e1',
+                            stats: holder,
+                            chargeCount: 0,
+                            startCharged: false,
+                            shipSkills: holderSkills,
+                        },
+                    ],
+                });
+            }
+            expect(amounts[0]).toBeCloseTo(STAT * 1.5, 6);
+            return amounts[1];
+        };
+
+        it('the passive counts above the threshold and not below it', () => {
+            // 15,000 of shield absorbs first: a 30,000 hit leaves 85% HP, a 100,000 hit 15%.
+            expect(roundTwoShield(30_000)).toBeCloseTo(STAT * 1.5, 6);
+            expect(roundTwoShield(100_000)).toBeCloseTo(STAT, 6);
+        });
+    }
+);
