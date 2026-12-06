@@ -846,9 +846,11 @@ const VICTIM_CONTEXT_KEYS = (
 ).filter((k) => CONDITION_CONTEXT_SUBJECT[k] === 'victim');
 
 /** Condition subjects a firing-slot hacking gain's gate may read and still land before the cast's
- *  landing rolls: the caster's own at-cast state, known before anything in the cast resolves. */
+ *  landing rolls: the at-cast state (the caster's own debuffs, the board's debuff-holder counts),
+ *  known before anything in the cast resolves. */
 const PRE_ROLL_GATE_SUBJECTS: ReadonlySet<ConditionSubject> = new Set<ConditionSubject>([
     'self-debuff',
+    'enemy-debuff-holder-count',
 ]);
 
 /** Condition subjects that ask about the enemy a cast strikes ("If the target has a shield", "If
@@ -3227,6 +3229,7 @@ export function runPlayerTurn(args: PlayerTurnArgs): PlayerTurnResult {
         effectiveCritRate: 0,
         selfDebuffNames: selfDebuffNamesArg,
         selfDebuffCount: selfDebuffCountArg,
+        enemyDebuffHolderCounts: enemyDebuffHolderCountsArg,
     });
     const decidableBeforeRolls = (conditions: TimedStatus['conditions']): boolean =>
         conditions.every((c) => PRE_ROLL_GATE_SUBJECTS.has(c.subject)) &&

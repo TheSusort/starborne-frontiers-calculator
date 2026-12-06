@@ -1188,6 +1188,27 @@ function markBoardWide(positioned: PositionedAbility[], text: string): void {
 }
 
 /**
+ * Anchor position of a buff name. The auto-fill dedupes a name written in several branches of one
+ * skill ("... inflicts Kill Command. If no enemies are Marked, ... grants Hacking Up III ... Then
+ * inflicts Kill Command.") into one ability that serves every branch. When an "If ..." branch
+ * sentence sits between the mentions, that ability anchors on the LAST mention, so it resolves
+ * after the earlier branch's grants (written order). Otherwise: the first mention.
+ */
+function branchedBuffNamePos(text: string, buffName: string): number {
+    const first = findBuffNamePos(text, buffName);
+    if (first === -1) return -1;
+    let last = first;
+    for (;;) {
+        const i = findBuffNamePos(text.slice(last + buffName.length), buffName);
+        if (i === -1) break;
+        last = last + buffName.length + i;
+    }
+    if (last === first) return first;
+    const between = text.slice(first + buffName.length, last);
+    return /[.;]\s*(?:<[^>]*>\s*)*if\b/i.test(between) ? last : first;
+}
+
+/**
  * Gates every on-cast ability of an either/or count-gate sentence pair on its own sentence's
  * branch (`detectCountGateBranches`), so the two branches are exclusive: an effect the gate is
  * not written on (the Major Grand's 60% hit, its self cleanse) still belongs to one branch. An
@@ -4032,7 +4053,7 @@ export function buildShipAbilities(rawShip: Ship): ShipSkills {
         // buff/debuff abilities, but placed consistently so ties resolve by insertion order).
         // Word-boundary-aware (Finding B4) so a short buff name isn't mistaken for a substring
         // of a longer word (Panguan's "Stealth" inside "Stealthed").
-        const pos = rowText ? findBuffNamePos(rowText, buff.buffName) : -1;
+        const pos = rowText ? branchedBuffNamePos(rowText, buff.buffName) : -1;
         // "for N hit(s)" — a hit-counted lifecycle (see the buff config's `hits`). Position-
         // scoped on this buff's own name so a sibling clause's turn duration is unaffected, and
         // vice versa: Sansi's charge grants Taunt for 1 turn AND Barrier for 1 hit in one sentence.

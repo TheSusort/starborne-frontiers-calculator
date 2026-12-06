@@ -26,6 +26,8 @@ import type { Position } from '../../../types/encounters';
 
 beforeEach(() => setupKeyedRng(519));
 
+/** A seed whose Kill Command roll at the Hacking Up III grant's 60% landing chance lands. */
+const LANDING_SEED = 3;
 const SIDES: Placement[] = ['player', 'enemy'];
 /** 160% of a Major Grand's 1000 attack against a 0-defence holder. */
 const MAJOR_HIT = 1600;
@@ -229,6 +231,61 @@ describe.each(SIDES)('Kill Command target, Colosso on the %s side', (placement) 
         expect(trace.strikes.filter((s) => s.attacker === 'maj')).toEqual([]);
     });
 });
+
+describe.each(SIDES)(
+    'Kill Command lands after the Hacking Up III grant, Colosso on the %s side',
+    (placement) => {
+        const hackingUp = () => {
+            const grant = colosso('M1')
+                .kit.slots.find((s) => s.slot === 'charged')!
+                .abilities.find(
+                    (a) => a.config.type === 'buff' && a.config.buffName === 'Hacking Up III'
+                )!;
+            return grant.config.type === 'buff' ? (grant.config.parsedEffects.hacking ?? 0) : 0;
+        };
+
+        it('no-Marked branch: the landing roll reads hacking including Hacking Up III', () => {
+            const bonus = hackingUp();
+            expect(bonus).toBeGreaterThan(0);
+            // Base hacking equals the target's security: it lands only on the grant's bonus.
+            setupKeyedRng(LANDING_SEED);
+            const top = dummy('top', 'M2', { attack: 500, security: 40 });
+            const { trace, id } = run(placement, colosso('M1', { hacking: 40 }), [], [top], 1);
+            expect(trace.resisted).toEqual([]);
+            expect(trace.landed).toEqual([{ victim: id(top), round: 1 }]);
+        });
+
+        it('validity: without the grant the same board resists', () => {
+            setupKeyedRng(LANDING_SEED);
+            const top = dummy('top', 'M2', { attack: 500, security: 40 });
+            const noGrant = colosso('M1', { hacking: 40 });
+            noGrant.kit = {
+                slots: noGrant.kit.slots.map((sl) => ({
+                    ...sl,
+                    abilities: sl.abilities.filter(
+                        (a) => !(a.config.type === 'buff' && a.config.buffName === 'Hacking Up III')
+                    ),
+                })),
+            };
+            const { trace } = run(placement, noGrant, [], [top], 1);
+            expect(trace.landed).toEqual([]);
+            expect(trace.resisted).toHaveLength(1);
+        });
+
+        it('Marked branch: no grant, hits then Kill Command', () => {
+            const top = dummy('top', 'M2', { attack: 500 });
+            const markerUnit: BoardUnit = {
+                id: 'marker',
+                kit: kitOf(markAbility()),
+                position: 'T1',
+                speed: 400,
+                hacking: 100_000,
+            };
+            const { trace, id } = run(placement, colosso('M1'), [markerUnit], [top], 1);
+            expect(trace.landed).toEqual([{ victim: id(top), round: 1 }]);
+        });
+    }
+);
 
 describe.each(SIDES)(
     'Major Grand end-of-round strike, Colosso side on the %s side',
