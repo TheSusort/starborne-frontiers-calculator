@@ -3220,6 +3220,20 @@ export function detectEveryTurnTrigger(
 }
 
 /**
+ * 'end-of-turn' when `anchorPos` falls in a sentence of the "Every turn, this Unit gains N
+ * stack(s) of <X> and a shield ..." shape: one sentence has one trigger, so a shield or repair
+ * riding that sentence lands with the stack at the end of the owner's own turn
+ * (`EVERY_TURN_STACK_GAIN_RE`). Any other "every turn" sentence is `detectEveryTurnTrigger`'s.
+ */
+export function detectEveryTurnStackGainTrigger(
+    text: string,
+    anchorPos: number
+): 'end-of-turn' | undefined {
+    return phrasePosTrigger(text, EVERY_TURN_STACK_GAIN_RE, anchorPos, 'end-of-turn') as
+        'end-of-turn' | undefined;
+}
+
+/**
  * Epic PR4: returns 'end-of-round' when `anchorPos` falls inside the sentence carrying the
  * "at the end of the round" phrase; otherwise undefined. Position-scoped on the RAW text
  * (shares END_OF_ROUND_RE with detectEndOfRoundPurgeTrigger — same phrase, DAMAGE-ability call

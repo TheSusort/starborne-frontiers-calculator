@@ -5,7 +5,7 @@ import { ChangelogEntry } from '../types/changelog';
 // together, because a bumped version whose entries are still unreleased shows users a what's-new
 // dialog listing nothing. Do it by hand only if that script cannot.
 export const UNRELEASED_CHANGES: string[] = [
-    'Combat simulator: Nemesis now gains her Warding Screen stack after each turn.',
+    'Combat simulator: Nemesis now gains Warding Screen and her shield after each turn.',
 ];
 
 export const CHANGELOG: ChangelogEntry[] = [

@@ -85,6 +85,7 @@ import {
     detectAllyDebuffedTrigger,
     detectEndOfRoundPurgeTrigger,
     detectStartOfRoundTrigger,
+    detectEveryTurnStackGainTrigger,
     detectEveryTurnTrigger,
     detectEndOfRoundDamageTrigger,
     detectRoundStartContinuationTrigger,
@@ -2634,6 +2635,7 @@ function abilitiesFromText(
                   // Cinya's per-turn Max-HP repair). Position-scoped; mutually exclusive with the
                   // start-of-round / pre-combat phrases above (different phrasing). The healing
                   // calculator consumes start-of-turn self shields/heals; DPS is unaffected.
+                  detectEveryTurnStackGainTrigger(text, healPos) ??
                   detectEveryTurnTrigger(text, healPos) ??
                   detectCritRepairTrigger(text, healPos) ??
                   // #2 (Sentinel): a repair anchored in a "when an ally critically hits an enemy …

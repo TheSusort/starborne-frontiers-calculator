@@ -65,6 +65,8 @@ interface Trace {
     hits: { attacker: string; victim: string; round: number; taken: number }[];
     ticks: { target: string; round: number; type: string; damage: number }[];
     grants: { actor: string; name: string; round: number; turnsStarted: number }[];
+    /** Shield grants, with how many casts the granter had fired when each landed. */
+    shields: { granter: string; round: number; castsBefore: number }[];
 }
 
 const run = (
@@ -76,9 +78,18 @@ const run = (
 ) => {
     const { input, id } = boardInput(placement, carrier, allies, opponents, rounds);
     const bus = createEventBus();
-    const t: Trace = { hits: [], ticks: [], grants: [] };
+    const t: Trace = { hits: [], ticks: [], grants: [], shields: [] };
     const started = new Map<string, number>();
     bus.on('turn-started', (e) => started.set(e.actorId, (started.get(e.actorId) ?? 0) + 1));
+    const casts = new Map<string, number>();
+    bus.on('skill-fired', (e) => casts.set(e.actorId, (casts.get(e.actorId) ?? 0) + 1));
+    bus.on('shield-applied', (e) =>
+        t.shields.push({
+            granter: e.granterId,
+            round: e.round,
+            castsBefore: casts.get(e.granterId) ?? 0,
+        })
+    );
     bus.on('buff-applied', (e) =>
         t.grants.push({
             actor: e.actorId,
@@ -118,6 +129,14 @@ describe('parse', () => {
         expect(found.map((a) => a.config)).toEqual([
             expect.objectContaining({ scope: 'dot', condition: 'dot-corrosion', pct: 50 }),
         ]);
+    });
+
+    it("Nemesis's per-turn shield rides her stack sentence; Kinetik's keeps start-of-turn", () => {
+        const shield = abilitiesOf(realKit('Nemesis')).find((a) => a.config.type === 'shield')!;
+        expect(shield.trigger).toBe('end-of-turn');
+        const kinetik = abilitiesOf(realKit('Kinetik')).filter((a) => a.config.type === 'shield');
+        expect(kinetik.map((a) => a.trigger)).toContain('start-of-turn');
+        expect(kinetik.map((a) => a.trigger)).not.toContain('end-of-turn');
     });
 
     it('the "1 stack of" grants fire at the end of the owner turn, with no round accumulator', () => {
@@ -241,6 +260,9 @@ describe.each(SIDES)('Nemesis Warding Screen timing, on the %s side', (placement
             [1, 1],
             [2, 2],
         ]);
+        const shields = t.shields.filter((x) => x.granter === id(nemesis));
+        expect(shields.length).toBeGreaterThan(0);
+        expect(shields[0]).toMatchObject({ round: 1, castsBefore: 1 });
         const r1 = hitOn(t, id(striker), id(nemesis), 1)!;
         const r2 = hitOn(t, id(striker), id(nemesis), 2)!;
         expect(r2).toBeLessThan(r1);
