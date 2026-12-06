@@ -4,14 +4,19 @@ import { ChangelogEntry } from '../types/changelog';
 // top of CHANGELOG, bumps CURRENT_VERSION in `version.ts` and empties this array — all three
 // together, because a bumped version whose entries are still unreleased shows users a what's-new
 // dialog listing nothing. Do it by hand only if that script cannot.
-export const UNRELEASED_CHANGES: string[] = [
-    'Arcade: Valentine and Nifo now show their official 3D ship models.',
-    'Bounty bosses: Fenri, Colosso, Eelun and escorts now use their in-game stats.',
-    'Bounty bosses: Abyssal Mamma Maglienza (level 33) and her Capos can now be fought.',
-    "Bounty bosses: Mamma Maglienza's purges now spare ships with the affinity advantage.",
-];
+export const UNRELEASED_CHANGES: string[] = [];
 
 export const CHANGELOG: ChangelogEntry[] = [
+    {
+        version: '1.94.0',
+        date: '2026-12-06',
+        changes: [
+            'Arcade: Valentine and Nifo now show their official 3D ship models.',
+            'Bounty bosses: Fenri, Colosso, Eelun and escorts now use their in-game stats.',
+            'Bounty bosses: Abyssal Mamma Maglienza (level 33) and her Capos can now be fought.',
+            "Bounty bosses: Mamma Maglienza's purges now spare ships with the affinity advantage.",
+        ],
+    },
     {
         version: '1.93.0',
         date: '2026-12-03',
