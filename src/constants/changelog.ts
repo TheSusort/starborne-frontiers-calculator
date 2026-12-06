@@ -5,6 +5,11 @@ import { ChangelogEntry } from '../types/changelog';
 // together, because a bumped version whose entries are still unreleased shows users a what's-new
 // dialog listing nothing. Do it by hand only if that script cannot.
 export const UNRELEASED_CHANGES: string[] = [
+    'Combat simulator: Attack Down now lowers highest-attack targeting and attack comparisons.',
+    'Combat simulator: reactive attack-based grants now read the caster’s attack at that moment.',
+    'Combat simulator: Terran Guard now counts custom passive Defense modifiers on its caster.',
+    'Combat simulator: DoTs now keep their applier’s stats from when they were inflicted.',
+    'Combat simulator: reactive Bombs now use their applier’s attack and detonation bonuses when inflicted.',
     'Combat simulator: Custom passive Attack and Defense modifiers now apply outside the ship’s turn.',
     'Combat simulator: your engineering no longer boosts bounty bosses and their escorts.',
     'AI assistants: the simulator tools can now fight bounty boss encounters.',

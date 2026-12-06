@@ -4,6 +4,10 @@
  * order them against named debuffs by that stamp (newest first, owner ruling 2026-10-04); an
  * unstamped entry would read as older than every named debuff and be cleansed last, silently.
  *
+ * A second arm: every Corrosion or Inferno literal also carries `appliedStats`, the applier's
+ * figures frozen at infliction (owner ruling 2026-12-06). A stack without them silently ticks
+ * with the applier's latest turn instead.
+ *
  * Static, over the non-test sources under `src/utils`. What it covers:
  *  - `.push({ … })` of an object literal onto a container NAMED `corrosionEntries`,
  *    `infernoEntries`, `genericDoTEntries`, `pendingBombs` or `pendingAccumulators` (directly or as
@@ -38,9 +42,9 @@ const sourceFiles = (dir: string): string[] =>
         return name.endsWith('.ts') && !name.endsWith('.test.ts') ? [full] : [];
     });
 
-/** Every DoT-container push literal in `source`, as `{ at, literal }`. */
-const pushLiterals = (source: string): { at: number; literal: string }[] => {
-    const out: { at: number; literal: string }[] = [];
+/** Every DoT-container push literal in `source`, as `{ at, container, literal }`. */
+const pushLiterals = (source: string): { at: number; container: string; literal: string }[] => {
+    const out: { at: number; container: string; literal: string }[] = [];
     for (const m of source.matchAll(LITERAL_PUSH)) {
         const start = (m.index ?? 0) + m[0].length - 1;
         let depth = 0;
@@ -57,6 +61,7 @@ const pushLiterals = (source: string): { at: number; literal: string }[] => {
         }
         out.push({
             at: source.slice(0, start).split('\n').length,
+            container: m[1],
             literal: source.slice(start, end + 1),
         });
     }
@@ -71,6 +76,9 @@ const otherPushes = (source: string): string[] =>
         const nl = source.indexOf('\n', from);
         return source.slice(from, nl < 0 ? undefined : nl).trim();
     });
+
+/** The containers whose entries tick from frozen applier figures. */
+const FROZEN = new Set(['corrosionEntries', 'infernoEntries']);
 
 const files = sourceFiles(UTILS_DIR);
 const rel = (f: string): string => relative(UTILS_DIR, f);
@@ -95,6 +103,27 @@ describe('every DoT entry the engine creates is stamped with appliedSeq', () => 
                 .map((p) => `${rel(f)}:${p.at}`)
         );
         expect(unstamped).toEqual([]);
+    });
+
+    it('every Corrosion and Inferno push literal carries appliedStats', () => {
+        const unfrozen = files.flatMap((f) =>
+            pushLiterals(readFileSync(f, 'utf8'))
+                .filter((p) => FROZEN.has(p.container) && !p.literal.includes('appliedStats'))
+                .map((p) => `${rel(f)}:${p.at}`)
+        );
+        expect(unfrozen).toEqual([]);
+    });
+
+    it('NON-VACUITY: a Corrosion literal without appliedStats is caught, a Bomb is not', () => {
+        const src = [
+            'x.corrosionEntries.push({ stacks: 1, appliedSeq: 1 });',
+            'x.pendingBombs.push({ stacks: 1, appliedSeq: 1 });',
+        ].join('\n');
+        expect(
+            pushLiterals(src).filter(
+                (p) => FROZEN.has(p.container) && !p.literal.includes('appliedStats')
+            )
+        ).toHaveLength(1);
     });
 
     it('NON-VACUITY: a pushed variable, a spread and an unshift are each caught', () => {

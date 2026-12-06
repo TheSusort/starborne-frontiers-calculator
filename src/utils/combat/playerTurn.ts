@@ -48,6 +48,7 @@ import {
 } from '../calculators/affinityUtils';
 import {
     ActiveDoTStack,
+    AppliedDotStats,
     ActorHealing,
     PendingAccumulator,
     PendingBomb,
@@ -117,6 +118,7 @@ import {
     foldActorBuffTotals,
     landsDespiteAffinity,
     liveDebuffLandingChance,
+    type InflictionStats,
 } from './effectiveStats';
 import {
     targetCarriesBlockDebuff,
@@ -1079,6 +1081,13 @@ export interface PlayerTurnArgs {
      *  above, that 0 is NOT a faithful DPS answer, so the engine supplies a real count in every
      *  mode: a DPS-mode focus holds a real pool the moment its own kit grants one. */
     shieldedAllyCount?: number;
+    /** The caster's standing passive "+N% defense" (engine.ts `standingDefencePctOf`), read by an
+     *  "N% of the applying unit's Defense" grant (`applierDefenceOf`). Absent reads as 0. */
+    standingDefencePct?: number;
+    /** Receives the cast's DoT and Bomb figures once they are folded, before any hit lands, so a
+     *  reaction to this cast (one drained between the hits of a multi-hit attack included)
+     *  inflicts with them (engine.ts `inflictionStatsFor`). */
+    publishCastInfliction?: (stats: InflictionStats) => void;
     /** NAMES on the opposing (primary) target for this actor's
      *  name-specific `enemy-debuff` condition gates (Tygr's "to enemies with Stasis or
      *  Disable", Incinerator's "to enemies afflicted with Inferno"). SENTINEL: `undefined`
@@ -1958,6 +1967,8 @@ function withDotExtension(dots: DoTApplicationConfig, extension: number): DoTApp
 function applyNewDoTs(args: {
     dotsConfig: DoTApplicationConfig;
     effectiveAttack: number;
+    /** The caster's DoT figures at this cast, frozen on every Corrosion and Inferno stack. */
+    appliedStats: AppliedDotStats;
     detonationDamageModifier: number;
     splashModifier: number;
     sourceId: string;
@@ -1995,6 +2006,7 @@ function applyNewDoTs(args: {
                 remainingRounds: dot.duration + args.durationExtension,
                 sourceId: args.sourceId,
                 appliedSeq,
+                appliedStats: args.appliedStats,
                 ...dotFlagsOf(dot),
             });
             args.emitDotApplied('corrosion', dot.stacks, dot.tier, appliedSeq, procs);
@@ -2006,6 +2018,7 @@ function applyNewDoTs(args: {
                 sourceId: args.sourceId,
                 appliedSeq,
                 appliedAttack: args.effectiveAttack,
+                appliedStats: args.appliedStats,
                 ...dotFlagsOf(dot),
             });
             args.emitDotApplied('inferno', dot.stacks, dot.tier, appliedSeq, procs);
@@ -2297,6 +2310,8 @@ export function runPlayerTurn(args: PlayerTurnArgs): PlayerTurnResult {
         enemyDebuffHolderCounts: enemyDebuffHolderCountsArg,
         stealthedEnemyCount: stealthedEnemyCountArg = 0,
         shieldedAllyCount: shieldedAllyCountArg = 0,
+        standingDefencePct = 0,
+        publishCastInfliction,
         // No default — undefined is the DPS-parity sentinel (see PlayerTurnArgs doc).
         enemyDebuffNames: enemyDebuffNamesArg,
         selfDebuffNames: selfDebuffNamesIn = [],
@@ -2876,7 +2891,12 @@ export function runPlayerTurn(args: PlayerTurnArgs): PlayerTurnResult {
                       payload: {
                           ...status.payload,
                           parsedEffects: pinApplierDefence(status.payload.parsedEffects, () =>
-                              applierDefenceOf(statusEngine, actor, selfBuffLookup)
+                              applierDefenceOf(
+                                  statusEngine,
+                                  actor,
+                                  selfBuffLookup,
+                                  standingDefencePct
+                              )
                           ),
                       },
                   };
@@ -5408,6 +5428,19 @@ export function runPlayerTurn(args: PlayerTurnArgs): PlayerTurnResult {
         ...landedRecurringAbilityEnemy,
     ]);
     const outgoingDotPct = dmgStats.selfDotDamageModifier;
+    // What every Corrosion and Inferno stack this cast inflicts freezes for its whole duration
+    // (`ActiveDoTStack.appliedStats`). The turn ctx publishes the same figures.
+    const castDotStats: AppliedDotStats = {
+        effectiveAttack,
+        outgoingDotPct,
+        incomingDotPct,
+        ...(victimGatedDotDamage.length > 0 ? { victimGatedDotDamage } : {}),
+    };
+    publishCastInfliction?.({
+        ...castDotStats,
+        detonationDamageModifier: dmgStats.detonationDamageModifier,
+        splashModifier: dmgStats.bombSplashModifier,
+    });
     // The direct-hit affinity mult; it honours the forced-affinity override (equals the runtime
     // scalar when no override). DoTs, Bombs and detonations never read it.
     const affinityMult = 1 + effAffinityDamageModifier / 100;
@@ -6358,6 +6391,7 @@ export function runPlayerTurn(args: PlayerTurnArgs): PlayerTurnResult {
             applyNewDoTs({
                 dotsConfig: dots,
                 effectiveAttack,
+                appliedStats: castDotStats,
                 detonationDamageModifier: dmgStats.detonationDamageModifier,
                 splashModifier: dmgStats.bombSplashModifier,
                 sourceId: actor.id,
@@ -6593,6 +6627,7 @@ export function runPlayerTurn(args: PlayerTurnArgs): PlayerTurnResult {
                     applyNewDoTs({
                         dotsConfig: dots,
                         effectiveAttack,
+                        appliedStats: castDotStats,
                         detonationDamageModifier: dmgStats.detonationDamageModifier,
                         splashModifier: dmgStats.bombSplashModifier,
                         sourceId: actor.id,
