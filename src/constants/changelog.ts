@@ -4,19 +4,19 @@ import { ChangelogEntry } from '../types/changelog';
 // top of CHANGELOG, bumps CURRENT_VERSION in `version.ts` and empties this array — all three
 // together, because a bumped version whose entries are still unreleased shows users a what's-new
 // dialog listing nothing. Do it by hand only if that script cannot.
-export const UNRELEASED_CHANGES: string[] = [
-    "Combat simulator: Zenith's round-start shield now scales from its current attack.",
-    'Combat simulator: Buffs listed after a repair no longer boost that same repair.',
-    'Combat simulator: Nemesis now gains Warding Screen and her shield after each turn.',
-    'Bounty bosses: Abyssal General Colosso and his Major Grands can now be fought.',
-    'Combat simulator: Defense Down now lowers defence-based damage and repairs.',
-    'Combat simulator: Ties for highest attack, speed or most buffs now go by board position.',
-    'Combat simulator: Defense Down now also lowers Terran Guard, Protection and highest-Defense targeting.',
-    'Bounty bosses: Abyssal Eelun Naphula (level 33) and her escorts can now be fought.',
-    'Bounty bosses: Eelun gains one charge per killing attack, however many allies die.',
-];
+export const UNRELEASED_CHANGES: string[] = [];
 
 export const CHANGELOG: ChangelogEntry[] = [
+    {
+        version: '1.95.0',
+        date: '2026-12-06',
+        changes: [
+            '6 combat simulator fixes and adjustments.',
+            'Bounty bosses: Abyssal General Colosso and his Major Grands can now be fought.',
+            'Bounty bosses: Abyssal Eelun Naphula (level 33) and her escorts can now be fought.',
+            'Bounty bosses: Eelun gains one charge per killing attack, however many allies die.',
+        ],
+    },
     {
         version: '1.94.0',
         date: '2026-12-06',
