@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { buildTeam } from '../buildTeam';
 import type { BoardState } from '../../../components/simulator/PlacementBoard';
 import type { Ship } from '../../../types/ship';
-import { bossShip } from '../../../constants/bountyBosses';
+import { bossShip, npcShip } from '../../../constants/bountyBosses';
 
 // `type` is set so the engineering lookup takes its real branch; `deps` returns undefined for it,
 // which is the un-engineered case. `calculateTotalStats` defaults refits/implants, so a hollow
@@ -75,5 +75,29 @@ describe('buildTeam — bounty boss footprint', () => {
     it('a boss placed anywhere but its anchor cell is rejected', () => {
         const board: BoardState = { T3: { ship: bossShip('fenri', 32)! } };
         expect(() => buildTeam(board, deps)).toThrow(/must be placed at its anchor M1, not T3/);
+    });
+
+    // A boss's and an add's stats are their in-game stat screen: the player's engineering is
+    // never added to them.
+    it("does not apply the player's engineering to a boss or an encounter add", () => {
+        const engineered = {
+            getGearPiece: () => undefined,
+            getEngineeringStatsForShipType: (shipType: string) => ({
+                shipType,
+                stats: [
+                    { name: 'attack', value: 10, type: 'percentage' },
+                    { name: 'defence', value: 10, type: 'percentage' },
+                ],
+            }),
+        } as unknown as typeof deps;
+        const board: BoardState = {
+            T3: { ship: bossShip('colosso', 33)! },
+            T1: { ship: npcShip('major-grand', 135)! },
+            B4: { ship: ship('a', 'Owned') },
+        };
+        const plain = buildTeam(board, deps);
+        const team = buildTeam(board, engineered);
+        for (const i of [0, 1]) expect(team[i].statOverrides).toEqual(plain[i].statOverrides);
+        expect(team[2].statOverrides!.attack).toBeGreaterThan(plain[2].statOverrides!.attack!);
     });
 });

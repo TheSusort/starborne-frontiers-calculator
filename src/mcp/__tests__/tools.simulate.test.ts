@@ -14,6 +14,7 @@ import {
 } from '../simBoards';
 import { battleLog, simulateBattle, sweepStat } from '../tools/simulate';
 import { findShipTemplates } from '../tools/ships';
+import { bossShip } from '../../constants/bountyBosses';
 import { McpToolError, type McpToolContext } from '../types';
 import { AUTH_USER, STRANGER, call, ctxOver } from './fixtures';
 import { simTables as tables, vsAtlas } from './simFixtures';
@@ -21,7 +22,7 @@ import { simTables as tables, vsAtlas } from './simFixtures';
 /** Everything `buildBattleInput` needs, read the same way the tool's own `loadBoardData` does —
  *  reused here rather than exported from `tools/simulate.ts` only for this test. */
 async function loadBoardDataForTest(board: BoardInput, ctx: McpToolContext): Promise<BoardData> {
-    const templateNames = board.enemy.flatMap((cell) =>
+    const templateNames = (board.enemy ?? []).flatMap((cell) =>
         'template' in cell ? [cell.template] : []
     );
     const [ships, engineering, templates] = await Promise.all([
@@ -32,7 +33,7 @@ async function loadBoardDataForTest(board: BoardInput, ctx: McpToolContext): Pro
             : Promise.resolve(new Map()),
     ]);
     const placedIds = new Set(
-        [...board.player, ...board.enemy].flatMap((cell) =>
+        [...board.player, ...(board.enemy ?? [])].flatMap((cell) =>
             'ship_id' in cell ? [cell.ship_id] : []
         )
     );
@@ -133,6 +134,31 @@ describe('simulate_battle', () => {
         ]);
         expect(out.ships[0].damage_dealt).toBeGreaterThan(0);
         expect(out.unsimulated).toEqual([]);
+    });
+
+    it('fights a bounty boss encounter: the boss on its anchor cell and its adds on theirs', async () => {
+        const { ctx } = ctxOver(tables());
+
+        const out = (await call(
+            simulateBattle,
+            {
+                player: [{ position: 'T1', ship_id: 's1' }],
+                enemy_boss: { bounty: 'colosso', level: 33 },
+                runs: 2,
+            },
+            ctx
+        )) as BattleOut;
+
+        expect(
+            out.ships.filter((s) => s.side === 'enemy').map((s) => [s.position, s.name])
+        ).toEqual([
+            ['T1', 'Abyssal Major Grand'],
+            ['T3', 'Abyssal General Colosso'],
+            ['M1', 'Abyssal Major Grand'],
+            ['M2', 'Abyssal Major Grand'],
+            ['B1', 'Abyssal Major Grand'],
+        ]);
+        expect(out.ships.find((s) => s.side === 'enemy')!.damage_dealt).toBeGreaterThan(0);
     });
 
     it('lists each fight in the seed set, winner and length matching the aggregate counts', async () => {
@@ -421,6 +447,26 @@ describe('sweep_stat', () => {
         const out = (await call(sweepStat, sweep(), ctx)) as SweepOut;
 
         expect(new Set(out.points.map((p) => p.team_damage)).size).toBeGreaterThan(1);
+    });
+
+    it('sweeps a stat on a boss, addressed at its anchor cell', async () => {
+        const { ctx } = ctxOver(tables());
+        const { enemy: _enemy, ...base } = sweep({
+            target: { side: 'enemy', position: 'T3' },
+            stat: 'defence',
+            from: 10000,
+            to: 30000,
+            step: 20000,
+            runs_per_step: 1,
+        });
+
+        const out = (await call(
+            sweepStat,
+            { ...base, enemy_boss: { bounty: 'colosso', level: 33 } },
+            ctx
+        )) as SweepOut;
+
+        expect(out.current_value).toBe(bossShip('colosso', 33)!.baseStats.defence);
     });
 
     it('sweeps a stat on an enemy ship', async () => {

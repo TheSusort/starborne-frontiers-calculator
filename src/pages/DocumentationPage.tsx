@@ -5849,8 +5849,8 @@ const DocumentationPage: React.FC = () => {
                                     </li>
                                     <li>
                                         Run your ships through the combat simulator against your own
-                                        ships or reference ships, and sweep one stat to see where it
-                                        stops mattering
+                                        ships, reference ships or a bounty boss with its adds, and
+                                        sweep one stat to see where it stops mattering
                                     </li>
                                     <li>
                                         Replay one simulated fight as a full turn-by-turn log, to

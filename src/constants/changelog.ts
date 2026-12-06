@@ -6,6 +6,8 @@ import { ChangelogEntry } from '../types/changelog';
 // dialog listing nothing. Do it by hand only if that script cannot.
 export const UNRELEASED_CHANGES: string[] = [
     'Combat simulator: Custom passive Attack and Defense modifiers now apply outside the ship’s turn.',
+    'Combat simulator: your engineering no longer boosts bounty bosses and their escorts.',
+    'AI assistants: the simulator tools can now fight bounty boss encounters.',
 ];
 
 export const CHANGELOG: ChangelogEntry[] = [
