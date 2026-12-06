@@ -21,6 +21,7 @@ import {
 import { parsePattern, parseTarget } from '../../targetingParser';
 import { checkInvariants } from '../audit/invariants';
 import { buildAuditTrail, type BattleResult } from '../../calculators/battleSimulator';
+import type { CombatActor } from '../state';
 import type { ShipSkills } from '../../../types/abilities';
 import type { AffinityName } from '../../../types/ship';
 
@@ -216,6 +217,76 @@ describe.each(SIDES)('Abyssal Corson ally damage reduction, on the %s side', (pl
             audit: buildAuditTrail(events),
         } as unknown as BattleResult;
         expect(checkInvariants(result)).toEqual([]);
+    });
+});
+
+describe.each(SIDES)('Corson dying at his own turn start, on the %s side', (placement) => {
+    const bombKit = (): ShipSkills => ({
+        slots: [
+            {
+                slot: 'active',
+                abilities: [
+                    {
+                        id: 'probe-bomb',
+                        type: 'dot',
+                        target: 'enemy',
+                        trigger: 'on-cast',
+                        conditions: [],
+                        config: {
+                            type: 'dot',
+                            dotType: 'bomb',
+                            tier: 1000,
+                            stacks: 1,
+                            duration: 1,
+                        },
+                    },
+                ],
+            },
+        ],
+    });
+
+    /** Damage the ally beside Corson has taken by its round-2 turn, when his Bomb detonated at
+     *  his own turn start and killed him: the splash reaches the ally in that same phase. */
+    const splashTaken = (carrier: BoardUnit): number => {
+        const ally = sitri('M1');
+        const bomber: BoardUnit = {
+            id: 'bomber',
+            kit: bombKit(),
+            position: 'M1',
+            speed: 500,
+            attack: 1000,
+            hacking: 1e6,
+            security: 0,
+            affinity: attackerAffinity,
+            target: parseTarget('front'),
+            pattern: parsePattern('Pattern-Base'),
+        };
+        const { input, id } = boardInput(placement, carrier, [ally], [bomber], 2);
+        let actors: CombatActor[] = [];
+        const bus = createEventBus();
+        const events: CombatEvent[] = [];
+        bus.on('ship-destroyed', (e) => events.push(e));
+        let hpAtAllyTurn: number | undefined;
+        bus.on('turn-started', (e) => {
+            if (e.round === 2 && e.actorId === id(ally))
+                hpAtAllyTurn = actors.find((a) => a.id === e.actorId)!.currentHp;
+        });
+        runCombat({
+            ...input,
+            bus,
+            __testTapActors: (a) => {
+                actors = a;
+            },
+        });
+        expect(ofType(events, 'ship-destroyed').map((e) => e.actorId)).toContain(id(carrier));
+        return 1e12 - hpAtAllyTurn!;
+    };
+
+    it('the splash of his own Bomb reaches the adjacent ally unreduced', () => {
+        const control = splashTaken(corson('M2', { hp: 1, speed: 400, kit: NO_KIT }));
+        const dying = splashTaken(corson('M2', { hp: 1, speed: 400 }));
+        expect(control).toBeGreaterThan(0);
+        expect(dying / control).toBeCloseTo(1, 6);
     });
 });
 

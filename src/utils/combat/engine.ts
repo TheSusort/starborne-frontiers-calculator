@@ -5249,12 +5249,19 @@ export function runCombat(rawInput: CombatEngineInput): {
             }
         }
     }
-    /** The actors alive when the current turn's cast began, or null outside a turn (start/end of
-     *  round drains), where liveness is read live. Read by the reductions that count living allies
+    /** The actors alive when the current turn's cast began, or null outside a cast (start/end of
+     *  round drains and the turn-start damage before the cast), where liveness is read live. Read by the reductions that count living allies
      *  (`allyDamageAuraFactorFor`, `livingAlliesOf`): a cast that kills an ally still counts it for
      *  every one of its victims, the next cast does not (owner rulings 2026-12-06, #519). Set at
-     *  each turn start, cleared when the next turn is selected. */
+     *  the start of each cast, cleared when the next turn is selected. */
     let aliveAtCastStart: ReadonlySet<string> | null = null;
+    /** Freeze the living roster for the cast about to begin (`aliveAtCastStart`). Taken after the
+     *  acting unit's turn-start damage, which reads liveness live. */
+    const beginCastLiveness = (): void => {
+        aliveAtCastStart = new Set(
+            allActors.filter((a) => a.currentHp > 0 && isActorAlive(a.id)).map((a) => a.id)
+        );
+    };
     const countsAsAliveThisCast = (actorId: string): boolean =>
         aliveAtCastStart ? aliveAtCastStart.has(actorId) : isActorAlive(actorId);
     /** The product of `(1 - pct/100)` over every carrier on `victimId`'s side other than the victim
@@ -12768,6 +12775,7 @@ export function runCombat(rawInput: CombatEngineInput): {
             for (const side of ['player', 'enemy'] as const)
                 intentQueues[side].unshift(...held[side]);
             setTurnStartPhase(undefined);
+            beginCastLiveness();
             setHitRoot(castHitRoot(0), 0);
         };
 
@@ -13037,9 +13045,6 @@ export function runCombat(rawInput: CombatEngineInput): {
                 // is the one intake that runs in this same turn yet passes byDirectDamage:false,
                 // so it never uses this value as a killer.
                 actingActorId = actor.id;
-                aliveAtCastStart = new Set(
-                    allActors.filter((a) => a.currentHp > 0 && isActorAlive(a.id)).map((a) => a.id)
-                );
                 // The bounty adds this turn's cast summons (`rearmDeadAdds`).
                 let castSummons: readonly string[] = [];
                 // This turn's cast opens a new reaction chain per sub-attack (`castHitRoot`).
