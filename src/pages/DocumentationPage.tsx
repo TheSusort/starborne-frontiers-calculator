@@ -3499,21 +3499,22 @@ const DocumentationPage: React.FC = () => {
                                         inflicted, for its whole duration and whoever detonates it.
                                         A Bomb also keeps its applier&apos;s detonation bonuses, and
                                         a DoT&apos;s ticks keep its applier&apos;s damage-over-time
-                                        bonuses; a skill that detonates DoTs uses the detonating
-                                        ship&apos;s. A timed Inc. DoT Damage Up on the victim counts
-                                        from the next tick; one from an aura or a skill&apos;s
-                                        standing effect counts from the applier&apos;s next turn. A
-                                        detonation is cut by the victim&apos;s own damage-over-time
-                                        reductions (Voron, Vortex Veil) and raised by
-                                        Wildfire&apos;s Scorching Radiation bonus exactly as a tick
-                                        is, and Inc. DoT Damage Up increases the damage dealt by
-                                        each tick of a hit converted into a damage-over-time effect.
-                                        Cheat Death never expires on a timer: it stays until a
-                                        lethal hit uses it. Reactions to an enemy cleansing a debuff
-                                        (Pestilence, Larkspur, Grif, Arum, Yarrow) also hear the
-                                        cleanses an enemy&apos;s passive performs (Nuqtu, Purifier,
-                                        AEGIS, Hermes, Howler), but not a duration cut; a cleanse
-                                        that such a reaction provoked triggers them again.
+                                        bonuses. A ship detonating DoTs it inflicted itself uses
+                                        those same bonuses; DoTs another ship inflicted detonate at
+                                        the detonating ship&apos;s. A timed Inc. DoT Damage Up on
+                                        the victim counts from the next tick; one from an aura or a
+                                        skill&apos;s standing effect counts from the applier&apos;s
+                                        next turn. A detonation is cut by the victim&apos;s own
+                                        damage-over-time reductions (Voron, Vortex Veil) and raised
+                                        by Wildfire&apos;s Scorching Radiation bonus exactly as a
+                                        tick is, and Inc. DoT Damage Up increases the damage dealt
+                                        by each tick of a hit converted into a damage-over-time
+                                        effect. Cheat Death never expires on a timer: it stays until
+                                        a lethal hit uses it. Reactions to an enemy cleansing a
+                                        debuff (Pestilence, Larkspur, Grif, Arum, Yarrow) also hear
+                                        the cleanses an enemy&apos;s passive performs (Nuqtu,
+                                        Purifier, AEGIS, Hermes, Howler), but not a duration cut; a
+                                        cleanse that such a reaction provoked triggers them again.
                                         Pestilence&apos;s Corrosion lands on the enemy that
                                         cleansed. A count written after an infliction in the same
                                         skill includes what that skill landed, enemy by enemy:

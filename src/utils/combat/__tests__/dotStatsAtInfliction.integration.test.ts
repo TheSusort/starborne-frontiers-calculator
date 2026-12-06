@@ -120,6 +120,10 @@ const run = (
     const opponentId = side === 'player' ? 'e1' : 'attacker';
     const bombs: number[] = [];
     const ticks: { round: number; damage: number }[] = [];
+    const detonations: { round: number; damage: number }[] = [];
+    bus.on('dot-detonated', (e) => {
+        if (e.targetId === opponentId) detonations.push({ round: e.round, damage: e.damage });
+    });
     bus.on('bomb-detonated', (e) => {
         if (e.actorId === holderId) bombs.push(e.damage);
     });
@@ -168,7 +172,7 @@ const run = (
             ],
         });
     }
-    return { bombs, ticks };
+    return { bombs, ticks, detonations };
 };
 
 describe.each(['player', 'enemy'] as const)('DoTs inflicted out of turn (%s side)', (side) => {
@@ -280,6 +284,51 @@ describe.each(['player', 'enemy'] as const)('DoTs inflicted out of turn (%s side
             ).ticks.find((t) => t.round === 2)?.damage;
         expect(round2Tick('Inert Up')).toBeCloseTo(STAT * 0.3, 6);
         expect(round2Tick('Focus Marker')).toBeCloseTo(STAT * 0.3 * 1.5, 6);
+    });
+
+    it('a detonation of the detonator’s own Inferno keeps the Out. DoT % it was inflicted with', () => {
+        // The holder's active: a +50% DoT modifier on its odd turns only, a hit, detonate Inferno,
+        // then Inferno II. Round 1 inflicts a stack at +50% (own-stack protection keeps it);
+        // round 2 detonates it without the modifier, at the stack's frozen +50%.
+        const dotMod = (oddTurnsOnly: boolean) =>
+            ab({
+                type: 'modifier',
+                target: 'self',
+                conditions: oddTurnsOnly
+                    ? [{ subject: 'every-n-turns', derivable: true, period: 2, offset: 1 }]
+                    : [],
+                config: {
+                    type: 'modifier',
+                    channel: 'dotDamage',
+                    value: 50,
+                    isMultiplicative: false,
+                },
+            });
+        const detonate = ab({
+            type: 'damage',
+            config: { type: 'detonate-dot', dotType: 'inferno', powerPct: 100 },
+        });
+        const inferno = ab({
+            type: 'dot',
+            config: {
+                type: 'dot',
+                dotType: 'inferno',
+                tier: 30,
+                stacks: 1,
+                duration: 3,
+                application: 'apply',
+            },
+        });
+        const round2Detonation = (oddTurnsOnly: boolean) =>
+            run(
+                side,
+                fastHolder,
+                { active: [dotMod(oddTurnsOnly), hit(), detonate, inferno], passive: [] },
+                []
+            ).detonations.find((d) => d.round === 2)?.damage;
+        const always = round2Detonation(false);
+        expect(always).toBeGreaterThan(0);
+        expect(round2Detonation(true)).toBeCloseTo(always!, 6);
     });
 
     // Round 1: the faster opponent hits the holder, and the counter Inferno II (30% of attack)

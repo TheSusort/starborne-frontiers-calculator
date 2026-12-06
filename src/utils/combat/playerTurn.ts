@@ -1854,6 +1854,7 @@ function firesFullChargeWipe(args: {
 // total stacks and damage so reactive triggers can respond.
 function detonate(args: {
     gatedSkill: Skill | undefined;
+    detonatorId: string;
     effectiveAttack: number;
     enemyHp: number;
     outgoingDotPct: number;
@@ -1875,6 +1876,7 @@ function detonate(args: {
             dets: detonationsFromSkill(args.gatedSkill),
             effectiveAttack: args.effectiveAttack,
             outgoingDotPct: args.outgoingDotPct,
+            detonatorId: args.detonatorId,
             incomingDotPct: args.incomingDotPct,
             detonationMult: args.detonationMult,
         },
@@ -6229,6 +6231,7 @@ export function runPlayerTurn(args: PlayerTurnArgs): PlayerTurnResult {
             dets: detonationsFromSkill(gatedSkill),
             effectiveAttack,
             outgoingDotPct,
+            detonatorId: actor.id,
             incomingDotPct,
             ...(victimGatedDotDamage.length > 0 ? { victimGatedDotDamage } : {}),
             detonationMult: 1 + dmgStats.detonationDamageModifier / 100,
@@ -6241,6 +6244,7 @@ export function runPlayerTurn(args: PlayerTurnArgs): PlayerTurnResult {
         // `detonationDamage` correctly stays 0.
         detonationDamage = detonate({
             gatedSkill,
+            detonatorId: actor.id,
             effectiveAttack,
             enemyHp,
             outgoingDotPct,

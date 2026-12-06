@@ -161,7 +161,7 @@ import {
 } from './incomingEffects';
 import { reflectedDamageParts } from './damageReflection';
 import { splashDamageForBomb } from './bombSplash';
-import { detonateContainers, type DetonationRecipe } from './detonation';
+import { detonateContainers, detonationDotStats, type DetonationRecipe } from './detonation';
 import { outgoingAmplificationForHit } from './outgoingEffects';
 import { healAmplificationForCast, incomingHealAmpForRecipient } from './healAmplification';
 import { CHEAT_DEATH_BUFFS } from './cheatDeathBuffs';
@@ -10421,7 +10421,8 @@ export function runCombat(rawInput: CombatEngineInput): {
                 // (`detonatedDotFactor`) apply below, so the burst's raw intake excludes them.
                 const victimRecipe: DetonationRecipe = {
                     ...recipe,
-                    dotFactorFor: (dotType) => victimDotMult(recipe, victim, dotType),
+                    dotFactorFor: (dotType, entry) =>
+                        victimDotMult(detonationDotStats(recipe, entry), victim, dotType),
                 };
                 const result = detonateContainers(victimRecipe, {
                     corrosionEntries: victim.corrosionEntries,
