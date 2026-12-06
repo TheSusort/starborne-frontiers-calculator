@@ -25,7 +25,7 @@ import { FACTION_NAMES, factionSpellings, type FactionName } from '../constants/
 import { parseBossShipId, parseNpcShipId } from '../constants/bountyBosses';
 import { getShipSkillRows } from './ship/skillRows';
 import { CHEAT_DEATH_BUFFS } from './combat/cheatDeathBuffs';
-import { EXPOSED } from './combat/exposedStatus';
+import { ROUND_SCOPED_STATUSES } from './combat/roundScopedStatus';
 import { CONTROL_EFFECT_STATUSES } from './combat/controlImmunity';
 
 /**
@@ -3117,7 +3117,7 @@ export function detectAllyDebuffedTrigger(
 // "at the end of the round, … purges …" — Rhodium end-of-round purge. Position-scoped.
 // Verified against RAW CSV: 'At the end of the round, this Unit <unit-aid>purges 2</unit-aid> buffs …'
 // "of a round" is the Torpedo's wording of the same trigger.
-const END_OF_ROUND_RE = /\bat\s+the\s+end\s+of\s+(?:the|a)\s+round\b/i;
+const END_OF_ROUND_RE = /\bat\s+the\s+end\s+of\s+(?:the|a|each)\s+round\b/i;
 
 // Abyssal Fenri's charged "… and summons two torpedoes in the top row". Narrow to that wording:
 // no ship in docs/ship-skills.csv summons anything.
@@ -6531,16 +6531,6 @@ function resolveBuffName(candidate: string): string | undefined {
 }
 
 /**
- * Statuses whose own definition ends them at the end of the round (Exposed: "removed after taking
- * direct damage or at the end of the round"). A cast's "inflict 1 stack of Exposed", with no
- * duration, lands for 1 turn. A durationless cast grant otherwise parses 'recurring', which the
- * engine registers as an aura, and Exposed is read only off the timed per-victim store
- * (`exposedIncomingPct`), so it would never amplify a hit. A reaction's durationless debuff
- * already lands for 1 turn in the reactive executor, so passives keep 'recurring'.
- */
-const ROUND_SCOPED_STATUSES: ReadonlySet<string> = new Set([EXPOSED]);
-
-/**
  * Scans forward from startIndex through connector-only text segments and non-text segments,
  * looking for a shared "for N turns" or "every turn" that applies to all preceding tags.
  * Stops at a sentence boundary or any non-connector, non-tag text.
@@ -7378,12 +7368,14 @@ export function parseSkillEffects(
         // Only use 'recurring' from stacks if no finite duration was found — except a CAST's
         // durationless stack grant of a round-scoped status (ROUND_SCOPED_STATUSES), which lasts
         // the 1-turn window its own definition gives it.
+        const castRoundScoped =
+            (source === 'active' || source === 'charge') && ROUND_SCOPED_STATUSES.has(buffName);
         if (stacks !== undefined && duration === null) {
-            duration =
-                (source === 'active' || source === 'charge') && ROUND_SCOPED_STATUSES.has(buffName)
-                    ? 1
-                    : 'recurring';
+            duration = castRoundScoped ? 1 : 'recurring';
         }
+        // A cast's durationless grant of a round-scoped status without a stack count (Kill
+        // Command) lasts the same 1-turn window.
+        if (duration === null && castRoundScoped) duration = 1;
 
         // Cheat Death (and any CHEAT_DEATH_BUFFS member) is an until-triggered, no-payload
         // named buff: it is consumed only on a lethal hit, never by the StatusEngine's per-turn

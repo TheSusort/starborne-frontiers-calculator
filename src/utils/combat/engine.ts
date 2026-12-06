@@ -235,7 +235,8 @@ import {
 } from './triggers';
 import { adjacentAllyIds } from './adjacency';
 import { allyHpFraction, lowestHpAllyRecipients, narrowByFaction } from './supportRecipients';
-import { consumeExposed, exposedIncomingPct, EXPOSED } from './exposedStatus';
+import { consumeExposed, exposedIncomingPct } from './exposedStatus';
+import { ROUND_SCOPED_STATUSES } from './roundScopedStatus';
 import {
     HIT_MITIGATION_DOT_ROUNDS,
     consumeHitMitigation,
@@ -14717,13 +14718,22 @@ export function runCombat(rawInput: CombatEngineInput): {
         // after the turn loop; it resolves in turn order (see `drainInTurnOrder`).
         bus.emit({ type: 'round-ended', round: r });
         if (!bossEndedMatch) drainEndOfRound();
-        // Exposed is "removed after taking direct damage or at the end of the round": whatever
-        // stacks no hit spent this round go now, after the round's last drain. The Post-Turn
-        // countdown skips it (statusEngine's decrementEnemy), so this is its only expiry.
+        // Round-scoped statuses (roundScopedStatus.ts) leave now, AFTER the end-of-round effects
+        // above have resolved: the Major Grands' hit on a Kill Command holder reads the status
+        // before it is removed. Whatever Exposed stacks no hit spent this round go here too. The
+        // Post-Turn countdown skips these (statusEngine's decrementEnemy), so this is their only
+        // expiry.
         for (const a of allActors) {
-            if (exposedIncomingPct(statusEngine, a.id) <= 0) continue;
-            statusEngine.removeTimedEnemyStatus(a.id, EXPOSED);
-            bus.emit({ type: 'buff-expired', actorId: a.id, round: r, buffName: EXPOSED });
+            const held = new Set(
+                statusEngine
+                    .timedAbilityStatuses('enemy', undefined, a.id)
+                    .map((s) => s.active.buffName)
+            );
+            for (const name of ROUND_SCOPED_STATUSES) {
+                if (!held.has(name)) continue;
+                statusEngine.removeTimedEnemyStatus(a.id, name);
+                bus.emit({ type: 'buff-expired', actorId: a.id, round: r, buffName: name });
+            }
         }
 
         // LOG-ONLY per-actor status snapshot (see the events.ts doc). Emitted at the round TAIL —

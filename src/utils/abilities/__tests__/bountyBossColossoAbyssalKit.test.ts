@@ -145,6 +145,18 @@ describe('Abyssal Major Grand kit (Lv135)', () => {
         });
     });
 
+    it('passive: "At the end of each round" strikes every enemy holding Kill Command at end of round', () => {
+        const strike = abilitiesOf(skills, 'passive').find((a) => a.type === 'damage')!;
+        expect(strike).toMatchObject({
+            target: 'all-enemies',
+            trigger: 'end-of-round',
+            config: { multiplier: 160 },
+        });
+        expect(strike.conditions).toMatchObject([
+            { subject: 'enemy-debuff', buffName: 'Kill Command' },
+        ]);
+    });
+
     it('has no charged slot abilities', () => {
         expect(abilitiesOf(skills, 'charged')).toEqual([]);
     });
@@ -184,6 +196,18 @@ describe('Enrage Damage V and Kill Command (statuses)', () => {
         expect(isStackable(def.description)).toEqual({ stackable: true, maxStacks: undefined });
         expect(UNREMOVABLE_STATUSES.has('Enrage Damage V')).toBe(true);
         expect(MANUAL_BUFF_ADDITIONS.find((b) => b.name === def.name)).toEqual(def);
+    });
+
+    it('Colosso inflicts Kill Command once per charged cast, as a round-length timed debuff', () => {
+        const charged = abilitiesOf(buildShipAbilities(bossShip('colosso', 33)!), 'charged');
+        const inflicts = charged.filter(
+            (a) => a.config.type === 'debuff' && a.config.buffName === 'Kill Command'
+        );
+        expect(inflicts).toHaveLength(1);
+        expect(inflicts[0]).toMatchObject({
+            target: 'enemy-highest-attack',
+            config: { duration: 1, application: 'inflict' },
+        });
     });
 
     it('Kill Command is an unremovable debuff', () => {
