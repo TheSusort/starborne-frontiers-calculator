@@ -615,6 +615,10 @@ describe('statusRich scenario', () => {
      *                  (owner ruling, 2026-10-07). Cobalt is thermal; the enemy filler his skills
      *                  aim at in this arm is electric Bedrock, which holds the advantage. The purge
      *                  rail itself stays covered by every non-disadvantaged purger in the arm.
+     *  - RHODIUM     — her end-of-round purge picks "the enemy with the most buffs". Every
+     *                  statusRich filler carries the same buffs, so board position breaks the tie
+     *                  and picks thermal Forsythia (T3), who holds the affinity edge over chemical
+     *                  Rhodium: the purge lands nothing, the same cause as COBALT.
      *  - NYXEN       — both her cleanses are TYPED ("cleanses 2 Bomb", "cleanses 2 damage over
      *                  time debuffs"), so they remove Bomb / DoT stacks only. The statusRich fillers
      *                  inflict named debuffs, never a DoT, so her clause has nothing to take.
@@ -631,7 +635,15 @@ describe('statusRich scenario', () => {
         'pins the ships whose clause is still silent, each for a known reason',
         { timeout: 20_000 },
         () => {
-            const STILL_SILENT = ['Amartya', 'Cobalt', 'Faust', 'Meatshield', 'Nayra', 'Nyxen'];
+            const STILL_SILENT = [
+                'Amartya',
+                'Cobalt',
+                'Faust',
+                'Meatshield',
+                'Nayra',
+                'Nyxen',
+                'Rhodium',
+            ];
             const silent = statusRichNames()
                 .filter((name) => {
                     const tokens = tokensFor(name, 'statusRich');

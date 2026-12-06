@@ -590,7 +590,7 @@ describe('C2b-2 T4 Integration: Rhodium end-of-round most-buffs purge', () => {
         expect(eorPurge!.count).toBe(2);
     });
 
-    it('TIE: both enemies have equal buffs → enemy-a (first by roster order) is chosen', () => {
+    it('TIE: both enemies have equal buffs → enemy-b (M3, ahead of M4 by board position) is chosen', () => {
         // Give both enemies 1 buff each by using enemyB's skill set for enemy-A (1 buff/turn).
         idc = 0;
         const tieEnemyA = () => ({
@@ -628,10 +628,11 @@ describe('C2b-2 T4 Integration: Rhodium end-of-round most-buffs purge', () => {
         bus.on('purge-performed', (e) => purgeEvents.push(e));
         runCombat({ ...BASE_RHODIUM(), enemyAttackers: [tieEnemyA(), enemyB()], bus });
 
-        // Both have 1 buff; enemy-a is first in roster → selected (deterministic tie-break).
+        // Both have 1 buff. Board position breaks the tie: enemy-b at M3 ranks ahead of enemy-a
+        // at M4 even though enemy-a is listed first.
         const eorPurge = purgeEvents.find((e) => e.casterId === 'attacker');
         expect(eorPurge).toBeDefined();
-        expect(eorPurge!.targetId).toBe('enemy-a');
+        expect(eorPurge!.targetId).toBe('enemy-b');
     });
 });
 

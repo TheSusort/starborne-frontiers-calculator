@@ -8,6 +8,7 @@ export const UNRELEASED_CHANGES: string[] = [
     'Combat simulator: Nemesis now gains Warding Screen and her shield after each turn.',
     'Bounty bosses: Abyssal General Colosso and his Major Grands can now be fought.',
     'Combat simulator: Defense Down now lowers defence-based damage and repairs.',
+    'Combat simulator: Ties for highest attack, speed or most buffs now go by board position.',
 ];
 
 export const CHANGELOG: ChangelogEntry[] = [

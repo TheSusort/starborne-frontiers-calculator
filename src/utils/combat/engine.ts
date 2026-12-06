@@ -12429,10 +12429,16 @@ export function runCombat(rawInput: CombatEngineInput): {
         // oncePerRoundConsumed, shared across both drain sides.
         const perRoundFireCounts = new Map<string, number>();
 
+        // The roster in board-position order (`positionTurnRank`: top 1-4, middle 1-4, bottom
+        // 1-4), the game's universal tiebreak. Every "highest/most X" selector below scans this
+        // order, so a tie goes to the first ship by position. The sort is stable: actors with no
+        // position keep roster order among themselves.
+        const byBoardPosition = (roster: AliveRoster): CombatActor[] =>
+            [...roster].sort((x, y) => positionTurnRank(x.position) - positionTurnRank(y.position));
+
         // Opposing actor with the most buffs (Rhodium's enemy-most-buffs purge). Buff count via
         // actorBuffCount — one per stack (R37) — incl. unremovable (fine for SELECTION; removal
-        // still respects the unremovable set). Ties → first by roster order (deterministic for
-        // goldens).
+        // still respects the unremovable set). Ties → board position (`byBoardPosition`).
         // Returns undefined when no opposing actor carries ANY buff (the case that actually fires)
         // and for an empty roster; the executor NO-OPS on undefined. No live call site can hand it
         // an empty roster: both arguments (`enemyAttackerActors` / `allPlayerActors`) are fixed
@@ -12451,7 +12457,7 @@ export function runCombat(rawInput: CombatEngineInput): {
         const mostBuffsAmong = (roster: AliveRoster): string | undefined => {
             let best: string | undefined;
             let bestCount = -1;
-            for (const a of roster) {
+            for (const a of byBoardPosition(roster)) {
                 const n = actorBuffCount(statusEngine, a.id);
                 if (n > bestCount) {
                     bestCount = n;
@@ -12462,12 +12468,12 @@ export function runCombat(rawInput: CombatEngineInput): {
         };
 
         // Opposing actor with the greatest LIVE effective attack (Doomsayer's
-        // enemy-highest-attack target). Ties → roster order. #407: the roster arrives already
+        // enemy-highest-attack target). Ties → board position (`byBoardPosition`). #407: the roster arrives already
         // narrowed to the living by `aliveTargetsOf` at the seam, so this passes no
         // `destroyedRound` predicate of its own — see `mostBuffsAmong` above.
         const highestAttackInRoster = (roster: AliveRoster): string | undefined =>
             highestAttackAmong(
-                roster.map((a) => a.id),
+                byBoardPosition(roster).map((a) => a.id),
                 (id) => {
                     const a = roster.find((x) => x.id === id);
                     return a ? effectiveStatsOf(statusEngine, selfBuffLookup, a).attack : 0;
@@ -12476,11 +12482,11 @@ export function runCombat(rawInput: CombatEngineInput): {
 
         // Opposing actor with the greatest LIVE effective SPEED (Chakara's
         // enemy-highest-speed round-boundary hit). Reuses the generic highestAttackAmong picker (a
-        // max-of-a-stat selector) with a speed accessor. Ties → roster order. #407: pre-gated at
+        // max-of-a-stat selector) with a speed accessor. Ties → board position. #407: pre-gated at
         // the seam, same as its sibling above.
         const highestSpeedInRoster = (roster: AliveRoster): string | undefined =>
             highestAttackAmong(
-                roster.map((a) => a.id),
+                byBoardPosition(roster).map((a) => a.id),
                 (id) => {
                     const a = roster.find((x) => x.id === id);
                     return a ? effectiveStatsOf(statusEngine, selfBuffLookup, a).speed : 0;
@@ -12488,14 +12494,12 @@ export function runCombat(rawInput: CombatEngineInput): {
             );
 
         // Opposing actor with the greatest LIVE effective DEFENCE (Fenri's end-of-round Stasis).
-        // Ties go to the lowest `positionTurnRank`, then roster order. Pre-gated at the seam, same
+        // Ties → board position. Pre-gated at the seam, same
         // as its siblings above. Stealth does not exclude a ship: this is a selector, not a
         // targeting skill.
         const highestDefenseInRoster = (roster: AliveRoster): string | undefined =>
             highestAttackAmong(
-                [...roster]
-                    .sort((x, y) => positionTurnRank(x.position) - positionTurnRank(y.position))
-                    .map((a) => a.id),
+                byBoardPosition(roster).map((a) => a.id),
                 (id) => {
                     const a = roster.find((x) => x.id === id);
                     return a ? effectiveStatsOf(statusEngine, selfBuffLookup, a).defence : 0;
