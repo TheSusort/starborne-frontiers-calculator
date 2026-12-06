@@ -4,7 +4,8 @@
  * with her three Capos, against General Colosso Lv32 with his three Major Grands (that team,
  * Los alone, and Graphite with Asphyxiator), and against Eelun Naphula Lv32 with her four
  * escorts (Graphite alone, and Grif, Liberator, Graphite, Los and Thresh), and against Abyssal
- * Fenri Lv33 with his two Torpedoes (two teams, each with a squad leader). Each pin is a hit read
+ * Fenri Lv33 with his two Torpedoes (two teams, each with a squad leader), against Abyssal
+ * Mamma Lv33 and against Abyssal Eelun Lv33 with her four escorts. Each pin is a hit read
  * off the in-game combat log.
  * The Fenri block checks the harness itself (Fenri's stats were fitted in an earlier fight); the
  * other blocks check the encounter's fitted stats and targeting.
@@ -145,6 +146,22 @@ const FLEET: Record<string, FleetShip> = {
             speed: 159.96,
             defensePenetration: 7,
             shieldPenetration: 40,
+        },
+    },
+    Meiying: {
+        position: 'M4',
+        affinity: 'thermal',
+        type: 'ATTACKER',
+        refits: 6,
+        stats: {
+            hp: 23460.64,
+            attack: 26530.7,
+            defence: 4019.25,
+            hacking: 115,
+            security: 16,
+            crit: 99,
+            critDamage: 255,
+            speed: 113.8,
         },
     },
     Asphyxiator: {
@@ -1330,5 +1347,234 @@ describe('replay: the owner team against Abyssal Mamma Maglienza Lv33 and her Ca
             );
         });
         expect(drops).toEqual([]);
+    });
+});
+
+// Abyssal Eelun Lv33 round 1 (seed 1: every measured crit crits). The owner's planner final stats (2026-12-06), level 60, rank 6;
+// each ship carries the implants it wore, as pieces without stats.
+const EELUN33_FLEET: Record<string, NonNullable<BattlePlacement['statOverrides']>> = {
+    Grif: { ...FLEET.Grif.stats, hp: 43597.69, attack: 6275.69, defence: 6672.79, speed: 331.525 },
+    Liberator: { ...FLEET.Liberator.stats, hp: 24714.13, attack: 23050.875, defence: 4382.016 },
+    Meiying: FLEET.Meiying.stats,
+    Sentinel: { ...FLEET.Sentinel.stats, hp: 35541.72, attack: 8945.8, defence: 4933.86 },
+    Asphyxiator: {
+        hp: 27166.45,
+        attack: 13466.38,
+        defence: 4054,
+        hacking: 264,
+        security: 39,
+        crit: 103,
+        critDamage: 179,
+        speed: 222.44,
+    },
+};
+const EELUN33_REFITS: Record<string, number> = {
+    Grif: 5,
+    Liberator: 6,
+    Sentinel: 5,
+    Meiying: 6,
+    Asphyxiator: 6,
+};
+const EELUN33_IMPLANTS: Record<string, Record<string, [string, string]>> = {
+    Grif: { implant_major: ['SHADOWGUARD', 'legendary'], implant_ultimate: ['MARTYRDOM', 'rare'] },
+    Liberator: {
+        implant_major: ['SMOKESCREEN', 'legendary'],
+        implant_ultimate: ['ARCANE_SIEGE', 'epic'],
+    },
+    Sentinel: {
+        implant_major: ['FONT_OF_POWER', 'legendary'],
+        implant_ultimate: ['MARTYRDOM', 'legendary'],
+    },
+    Meiying: {
+        implant_major: ['MENACE', 'legendary'],
+        implant_ultimate: ['ARCANE_SIEGE', 'legendary'],
+    },
+    Asphyxiator: {
+        implant_major: ['GIANT_SLAYER', 'legendary'],
+        implant_ultimate: ['INTRUSION', 'epic'],
+    },
+};
+
+// Grif T2, Liberator M2, Sentinel M3, Meiying M4, Asphyxiator B2 under Colonel II.
+describe('replay: the owner team against Abyssal Eelun Naphula Lv33 and her escorts', () => {
+    setupKeyedRng(1);
+    const team = teamOf(
+        { Grif: 'T2', Liberator: 'M2', Sentinel: 'M3', Meiying: 'M4', Asphyxiator: 'B2' },
+        EELUN33_FLEET
+    ).map((p) => ({
+        ...p,
+        ship: {
+            ...p.ship,
+            refits: Array.from({ length: EELUN33_REFITS[p.ship.name] }, (_, i) => ({
+                id: `refit-${i}`,
+                stats: [],
+            })),
+            implants: Object.fromEntries(
+                Object.entries(EELUN33_IMPLANTS[p.ship.name]).map(([slot, [key, rarity]]) => [
+                    slot,
+                    implantId(key, rarity),
+                ])
+            ),
+        },
+    }));
+    const result = simulateBattle(
+        {
+            playerTeam: team,
+            enemyTeam: buildTeam(encounterBoard('eelun', 33)!, deps),
+            rounds: 1,
+            playerSquadLeader: { faction: 'FRONTIER_LEGION', name: 'Colonel', stage: 2 },
+        },
+        getMammaGearPiece
+    );
+    const entries = entriesOf(result);
+    const attacks = (name: string) =>
+        entries.filter(
+            ({ entry }) => entry.kind === 'attack' && nameOf(result, entry.actorId) === name
+        );
+    const hitsOn = (attack: LoggedEntry, target: string) =>
+        attack.entry.targets.filter((t) => nameOf(result, t.targetId) === target);
+    const eelun = idOf(result, 'Abyssal Eelun Naphula');
+    // The ratios are stat-independent: they hold whatever the attacker's own stats are.
+    const PLAYER_HIT = 0.005;
+
+    it('every listed hit is a crit, as measured', () => {
+        const casts = [...attacks('Asphyxiator'), ...attacks('Liberator'), ...attacks('Meiying')];
+        for (const cast of casts) for (const t of cast.entry.targets) expect(t.didCrit).toBe(true);
+    });
+
+    it('the player acts in the measured order before Eelun', () => {
+        const order = entries
+            .filter(({ entry }) => entry.kind === 'attack')
+            .map(({ entry }) => `${nameOf(result, entry.actorId)}:${entry.slot ?? ''}`);
+        expect(order.filter((o) => !o.startsWith('Sentinel'))).toEqual([
+            'Asphyxiator:',
+            'Liberator:active',
+            'Meiying:active',
+            'Liberator:',
+        ]);
+    });
+
+    it("Corson's Provoke lands on Grif only", () => {
+        const landed = entries.filter(
+            ({ entry }) =>
+                entry.kind === 'debuff' &&
+                entry.note === 'Provoke' &&
+                nameOf(result, entry.actorId) === 'Abyssal Corson'
+        );
+        expect(landed).toHaveLength(1);
+        expect(landed[0].entry.targets.map((t) => t.targetId)).toEqual([idOf(result, 'Grif')]);
+        const resisted = entries
+            .filter(({ entry }) => entry.kind === 'debuff-resisted' && entry.note === 'Provoke')
+            .map(({ entry }) => nameOf(result, entry.targets[0].targetId))
+            .sort();
+        expect(resisted).toEqual(['Asphyxiator', 'Liberator', 'Meiying', 'Sentinel']);
+    });
+
+    it('Eelun reaches her turn with 2 charges and casts her active', () => {
+        const firstDot = entries.findIndex(
+            ({ entry }) => entry.kind === 'dot-applied' && entry.actorId === eelun
+        );
+        expect(firstDot).toBeGreaterThan(0);
+        const charges = entries
+            .slice(0, firstDot)
+            .filter(({ entry }) => entry.kind === 'charge-changed' && entry.actorId === eelun)
+            .map(({ entry }) => /charge (\d+)→(\d+)/.exec(entry.note ?? '')!);
+        expect(charges.map((m) => m[2])).toEqual(['1', '2']);
+        // The charged resets her pool; the active leaves it to grow.
+        expect(
+            entries.some(
+                ({ entry }) =>
+                    entry.kind === 'charge-changed' &&
+                    entry.actorId === eelun &&
+                    /reset/.test(entry.note ?? '')
+            )
+        ).toBe(false);
+    });
+
+    it('every player ship carries two Acidic Decay III copies, at most one resisted on Sentinel', () => {
+        const copies = (name: string) =>
+            entries.filter(
+                ({ entry }) =>
+                    entry.kind === 'dot-applied' &&
+                    entry.actorId === eelun &&
+                    entry.note === 'corrosion III ×1' &&
+                    entry.targets.some((t) => t.targetId === idOf(result, name))
+            ).length;
+        const resisted = entries.filter(
+            ({ entry }) => entry.kind === 'debuff-resisted' && entry.actorId === eelun
+        );
+        expect(resisted.length).toBeLessThanOrEqual(1);
+        for (const r of resisted)
+            expect(nameOf(result, r.entry.targets[0].targetId)).toBe('Sentinel');
+        for (const name of ['Grif', 'Liberator', 'Meiying', 'Asphyxiator'])
+            expect(copies(name)).toBe(2);
+        expect(copies('Sentinel') + resisted.length).toBe(2);
+    });
+
+    it("Asphyxiator's crit on Eelun is 40,350 and Sentinel's tap 3,201", () => {
+        const cast = attacks('Asphyxiator')[0];
+        expectMeasured(hitsOn(cast, 'Abyssal Eelun Naphula')[0]?.amount, 40_350, PLAYER_HIT);
+        const tap = attacks('Sentinel')[0];
+        expectMeasured(hitsOn(tap, 'Abyssal Eelun Naphula')[0]?.amount, 3_201, PLAYER_HIT);
+    });
+
+    it("Liberator's active hits Corson 80,702, each Sitri 38,142 and Beleth 28,048", () => {
+        const cast = attacks('Liberator')[0];
+        expect(cast.entry.slot).toBe('active');
+        expectMeasured(hitsOn(cast, 'Abyssal Corson')[0]?.amount, 80_702, PLAYER_HIT);
+        const sitris = hitsOn(cast, 'Abyssal Sitri');
+        expect(sitris).toHaveLength(2);
+        for (const s of sitris) expectMeasured(s.amount, 38_142, PLAYER_HIT);
+        expectMeasured(hitsOn(cast, 'Abyssal Beleth')[0]?.amount, 28_048, PLAYER_HIT);
+    });
+
+    it("Sentinel's taps after the Liberator hit are Corson 3,820, Sitri 3,644 each and Beleth 2,662", () => {
+        const taps = attacks('Sentinel').slice(1, 5);
+        const amount = (name: string) => taps.flatMap((t) => hitsOn(t, name)).map((t) => t.amount);
+        expectMeasured(amount('Abyssal Corson')[0], 3_820, PLAYER_HIT);
+        for (const a of amount('Abyssal Sitri')) expectMeasured(a, 3_644, PLAYER_HIT);
+        expectMeasured(amount('Abyssal Beleth')[0], 2_662, PLAYER_HIT);
+    });
+
+    it('Meiying crits Eelun for 163,739 and kills Beleth with 67,850', () => {
+        const cast = attacks('Meiying')[0];
+        expectMeasured(hitsOn(cast, 'Abyssal Eelun Naphula')[0]?.amount, 163_739, PLAYER_HIT);
+        expectMeasured(hitsOn(cast, 'Abyssal Beleth')[0]?.amount, 67_850, PLAYER_HIT);
+        const beleth = idOf(result, 'Abyssal Beleth');
+        const death = entries.find(
+            ({ entry }) => entry.kind === 'death' && entry.actorId === beleth
+        )!;
+        expect(death.entry.targets.map((t) => nameOf(result, t.targetId))).toEqual(['Meiying']);
+    });
+
+    it("Liberator's extra action hits Corson 77,442 and each Sitri 36,601 and kills all three", () => {
+        const extra = attacks('Liberator')[1];
+        expectMeasured(hitsOn(extra, 'Abyssal Corson')[0]?.amount, 77_442, PLAYER_HIT);
+        const sitris = hitsOn(extra, 'Abyssal Sitri');
+        expect(sitris).toHaveLength(2);
+        for (const s of sitris) expectMeasured(s.amount, 36_601, PLAYER_HIT);
+        const killed = entries
+            .filter(
+                ({ entry }) =>
+                    entry.kind === 'death' &&
+                    entry.targets.some((t) => nameOf(result, t.targetId) === 'Liberator')
+            )
+            .map(({ entry }) => nameOf(result, entry.actorId))
+            .sort();
+        expect(killed).toEqual(['Abyssal Corson', 'Abyssal Sitri', 'Abyssal Sitri']);
+    });
+
+    // Stat-independent within-cast ratios.
+    it('the within-cast ratios match the measured ones', () => {
+        const lib = attacks('Liberator')[0];
+        const amt = (name: string) => hitsOn(lib, name)[0].amount!;
+        expectMeasured(amt('Abyssal Sitri') / amt('Abyssal Corson'), 38_142 / 80_702, PLAYER_HIT);
+        expectMeasured(amt('Abyssal Beleth') / amt('Abyssal Sitri'), 28_048 / 38_142, PLAYER_HIT);
+        expectMeasured(
+            hitsOn(attacks('Sentinel')[0], 'Abyssal Eelun Naphula')[0].amount! /
+                hitsOn(attacks('Sentinel')[1], 'Abyssal Corson')[0].amount!,
+            3_201 / 3_820,
+            PLAYER_HIT
+        );
     });
 });
