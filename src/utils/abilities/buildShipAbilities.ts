@@ -683,8 +683,8 @@ function parseModifiers(text: string): ParsedModifier[] {
     }
 
     // "Outgoing damage increases by X% for each <thing>" (General Colosso's "for each dead ally
-    // ship" / "for each destroyed ally") → an additive outgoing-damage modifier scaled by the count, capped only when the
-    // sentence states a cap.
+    // ship" / "for each destroyed ally") → an additive outgoing-damage modifier
+    // scaled by the count, capped only when the sentence states a cap.
     const increasesM = plain.match(
         /(?:outgoing\s+damage\s+increases|increases\s+outgoing\s+damage)\s+by\s+(\d+(?:\.\d+)?)%/i
     );
@@ -2635,6 +2635,8 @@ function abilitiesFromText(
                   // Cinya's per-turn Max-HP repair). Position-scoped; mutually exclusive with the
                   // start-of-round / pre-combat phrases above (different phrasing). The healing
                   // calculator consumes start-of-turn self shields/heals; DPS is unaffected.
+                  // "Every turn this Unit gains N stack(s) of" is detected separately
+                  // (`detectEveryTurnStackGainTrigger`) and fires at the end of its own turn.
                   detectEveryTurnStackGainTrigger(text, healPos) ??
                   detectEveryTurnTrigger(text, healPos) ??
                   detectCritRepairTrigger(text, healPos) ??

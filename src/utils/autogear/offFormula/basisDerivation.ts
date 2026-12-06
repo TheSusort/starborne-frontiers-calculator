@@ -148,11 +148,11 @@ export const triggerProse = (trigger: string): string => TRIGGER_PROSE[trigger] 
 
 /**
  * Triggers whose firing cadence is fixed by the trigger itself rather than by how the fight
- * plays out: `pre-combat` fires exactly once, `start-of-turn`, `end-of-turn` and `start-of-round` fire every
- * round. A carrier on one of these is still excluded from the derived basis, but the reason is
- * that a one-shot or per-round cadence does not fit the active-versus-charged cast ratio the
- * basis is built from — not that its frequency is unknown. Every other trigger (conditional or
- * reactive) really does have a frequency the basis cannot measure.
+ * plays out: `pre-combat` fires exactly once, `start-of-turn`, `end-of-turn` and `start-of-round`
+ * fire every round. A carrier on one of these is still excluded from the derived basis, but the
+ * reason is that a one-shot or per-round cadence does not fit the active-versus-charged cast
+ * ratio the basis is built from — not that its frequency is unknown. Every other trigger
+ * (conditional or reactive) really does have a frequency the basis cannot measure.
  */
 export const KNOWN_CADENCE_TRIGGERS: ReadonlySet<string> = new Set([
     'pre-combat',

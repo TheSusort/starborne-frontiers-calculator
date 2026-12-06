@@ -101,9 +101,10 @@ const ALL_CHANNELS: Record<keyof ParsedBuffEffects, true> = {
     reflectPct: true,
 };
 
-/** `defense` and `incomingDamage` meet on the per-VICTIM path in engine.ts's
- *  `victimIncomingModifiers` rather than at either of the two fold sites, so they are live without
- *  appearing in FOLD_SHADOW_CHANNELS or TURN_SHADOW_CHANNELS. */
+/** `incomingDamage` meets on the per-VICTIM path in engine.ts's `victimIncomingModifiers` rather
+ *  than at either of the two fold sites, so it is live without appearing in FOLD_SHADOW_CHANNELS
+ *  or TURN_SHADOW_CHANNELS. `defense` meets on that path too, and is also in TURN_SHADOW_CHANNELS
+ *  (the turn fold). */
 const PER_VICTIM_PATH = new Set(['defense', 'incomingDamage']);
 
 describe('#398 store-axis tripwire — every parsedEffects channel is wired or justified', () => {

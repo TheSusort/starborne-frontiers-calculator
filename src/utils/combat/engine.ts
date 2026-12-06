@@ -12890,7 +12890,7 @@ export function runCombat(rawInput: CombatEngineInput): {
         })();
 
         bus.emit({ type: 'round-started', round: r });
-        // The round's stack gains (Overload, Blast, Warding Screen…) are a start-of-round effect,
+        // The round's stack gains (Overload, Blast…) are a start-of-round effect,
         // so they are announced granter by granter in turn order, both sides interleaved; one
         // granter's gains keep their banking order. Reactions they wake follow the same order
         // (`drainReactions` resolves by event order).
