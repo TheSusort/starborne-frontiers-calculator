@@ -10,9 +10,13 @@
  * Both arms of each case differ ONLY in the debuffer's payload (Defense Down III vs an inert
  * marker). The hitter's attack is 0 and the victim's defence 0, so the hit is exactly
  * 200% x the hitter's effective defence.
+ *
+ * The same defence feeds defence-scaled repairs ("repairs ... equal to 100% of its defense"): the
+ * repair cases hold a purely defence-scaled repair (0% max HP) so the ratio is exactly 0.55.
  */
 import { describe, it, expect } from 'vitest';
 import { runCombat, type CombatEngineInput } from '../engine';
+import { createEventBus } from '../events';
 import type { Ability, ShipSkills } from '../../../types/abilities';
 import type { ParsedBuffEffects } from '../../../types/calculator';
 import { bareEnemy, BARE_ENEMY_ID } from '../__testutils__/bareRosterFixture';
@@ -125,5 +129,71 @@ describe("a unit's own Defense Down lowers its defence-scaled damage", () => {
     it('enemy side: Defense Down III on the hitter cuts its hit to 0.55x', () => {
         expect(enemyHits(INERT())).toBe(2 * DEFENCE);
         expect(enemyHits(DOWN())).toBeCloseTo(2 * DEFENCE * 0.55, 6);
+    });
+});
+
+const defenceRepair = (): Ability[] => [
+    ab({
+        type: 'heal',
+        target: 'self',
+        config: { type: 'heal', pct: 100, basis: 'defense' },
+    }),
+];
+
+/** The focus repairs itself from its defence; the enemy acts first and debuffs the focus. */
+const playerRepairs = (debuff: Ability): number => {
+    const bus = createEventBus();
+    const amounts: number[] = [];
+    bus.on('heal-performed', (e) => {
+        if (e.casterId === 'attacker') amounts.push(e.amount);
+    });
+    runCombat({
+        ...BASE,
+        ...stats(50),
+        bus,
+        shipSkills: { slots: [{ slot: 'active', abilities: defenceRepair() }] },
+        enemyAttackers: bareEnemy({
+            stats: { ...stats(200), defence: 0 },
+            shipSkills: { slots: [{ slot: 'active', abilities: [debuff] }] },
+        }),
+    });
+    return amounts.reduce((a, b) => a + b, 0);
+};
+
+/** An enemy repairs itself from its defence; the focus acts first and debuffs the enemy. */
+const enemyRepairs = (debuff: Ability): number => {
+    const bus = createEventBus();
+    const amounts: number[] = [];
+    bus.on('heal-performed', (e) => {
+        if (e.casterId === 'e1') amounts.push(e.amount);
+    });
+    runCombat({
+        ...BASE,
+        ...stats(200),
+        defence: 0,
+        bus,
+        shipSkills: { slots: [{ slot: 'active', abilities: [debuff] }] },
+        enemyAttackers: [
+            {
+                id: 'e1',
+                stats: stats(50),
+                chargeCount: 0,
+                startCharged: false,
+                shipSkills: { slots: [{ slot: 'active', abilities: defenceRepair() }] },
+            },
+        ],
+    });
+    return amounts.reduce((a, b) => a + b, 0);
+};
+
+describe("a unit's own Defense Down lowers its defence-scaled repairs", () => {
+    it('player side: Defense Down III on the repairer cuts its repair to 0.55x', () => {
+        expect(playerRepairs(INERT())).toBe(DEFENCE);
+        expect(playerRepairs(DOWN())).toBeCloseTo(DEFENCE * 0.55, 6);
+    });
+
+    it('enemy side: Defense Down III on the repairer cuts its repair to 0.55x', () => {
+        expect(enemyRepairs(INERT())).toBe(DEFENCE);
+        expect(enemyRepairs(DOWN())).toBeCloseTo(DEFENCE * 0.55, 6);
     });
 });
