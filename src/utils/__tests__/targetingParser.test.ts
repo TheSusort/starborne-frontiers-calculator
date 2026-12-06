@@ -356,6 +356,13 @@ describe('row-choice targeting tokens', () => {
             selection: 'front-skip-defenders',
         });
     });
+    it('parses front-unmarked as its own enemy-side selection', () => {
+        expect(parseTarget('front-unmarked')).toEqual({
+            raw: 'front-unmarked',
+            side: 'enemy',
+            selection: 'front-unmarked',
+        });
+    });
     it('parses Pattern-Horseshoe-Range-1 as the range-1 horseshoe shape', () => {
         expect(parsePattern('Pattern-Horseshoe-Range-1')).toMatchObject({
             shape: 'horseshoe',

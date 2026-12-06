@@ -55,6 +55,12 @@ export const TARGETING_RULES: Record<TargetSelection, TargetingRule> = {
         description:
             'Strikes the front-most enemy that is not a Defender; Defenders only when none other is left.',
     },
+    'front-unmarked': {
+        id: 'front-unmarked',
+        label: 'Front (skips Marked)',
+        description:
+            'Strikes the front-most enemy that is not Marked, ignoring Taunt, Provoke, Concentrate Fire and Stealth; the normal front when every enemy is Marked.',
+    },
     team: {
         id: 'team',
         label: 'Allies',
@@ -108,6 +114,7 @@ const BOSS_ONLY_SELECTIONS: readonly TargetSelection[] = [
     'row-least',
     'marked',
     'front-skip-defenders',
+    'front-unmarked',
 ];
 
 /** The rules a ship's own target can be filtered by. */

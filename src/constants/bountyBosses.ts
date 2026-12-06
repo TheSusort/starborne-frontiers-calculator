@@ -442,9 +442,9 @@ export const BOUNTY_ADDS: readonly BountyAdd[] = [
         type: 'DEBUFFER',
         imageKey: 'Abyssal_Major_Grand',
         level: 135,
-        activeTarget: 'front',
+        activeTarget: 'front-unmarked',
         activePattern: 'Pattern-Line-Range-1',
-        chargedTarget: 'front',
+        chargedTarget: 'front-unmarked',
         chargedPattern: 'Pattern-Line-Range-1',
         activeSkillText:
             'Major Grand gains <unit-skill>Hacking Up III</unit-skill> for 1 turn, deals <unit-damage>80% damage</unit-damage>, and inflicts <unit-skill>Marked</unit-skill> for 10 turns, ignoring <unit-skill>Marked</unit-skill> enemies and all targeting changing effects. If Major Grand has 2 or more debuffs he instead <unit-aid>cleanses 2 debuffs</unit-aid> and gains <unit-skill>Security Up II</unit-skill> for 2 turns.',

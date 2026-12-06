@@ -15,8 +15,8 @@ export interface ActorTargetingStatus {
     taunting: boolean;
     /** Enemy-debuff 'Concentrate Fire' on this actor — force-targeted, bypasses stealth. */
     concentrated: boolean;
-    /** Enemy-debuff {@link MARKED_STATUS} on this actor. Read only by a `marked` selection
-     *  ({@link markedTargets}); it steers no other targeting. Optional: absent reads false. */
+    /** Enemy-debuff {@link MARKED_STATUS} on this actor. Read only by a `marked` and a
+     *  `front-unmarked` selection; it steers no other targeting. Optional: absent reads false. */
     marked?: boolean;
     /** This actor's ship role is in the defender family (`matchesRoleCategory(role, ['DEFENDER'])`).
      *  Read only by a `front-skip-defenders` selection. Optional: absent (an unknown role) reads
@@ -48,9 +48,11 @@ export function markedTargets(
 }
 
 /** The `front` rule under a `marked` selection with nobody Marked, and under a
- *  `front-skip-defenders` selection once its candidates are narrowed. */
+ *  `front-skip-defenders` or `front-unmarked` selection once its candidates are narrowed. */
 const asFront = (target: ParsedTarget): ParsedTarget =>
-    target.selection === 'marked' || target.selection === 'front-skip-defenders'
+    target.selection === 'marked' ||
+    target.selection === 'front-skip-defenders' ||
+    target.selection === 'front-unmarked'
         ? { ...target, selection: 'front' }
         : target;
 
@@ -275,6 +277,9 @@ function visibleAmong(
  *   5. Skip defenders — a `front-skip-defenders` cast drops the defender-family candidates
  *      (`ActorTargetingStatus.defender`) when at least one other remains, then targets as
  *      `front`. Forced targeting above still wins.
+ * A `front-unmarked` cast runs none of 1-5 while a living unit is not Marked: it targets as
+ * `front` over the unmarked units alone, ignoring Concentrate Fire, Provoke, Taunt and Stealth.
+ * With every unit Marked it is plain `front` and steps 1-4 apply as usual.
  * `statusOf(id)` returning `undefined` is treated as all-false (never throws/skips).
  *
  * @param acting - Optional context for the acting attacker. `provokedBy` is the id of the
@@ -330,6 +335,10 @@ export function resolvePositionalTargetCell(
     // A `front-skip-defenders` selection is `front` over its non-defender candidates (step 5).
     const marked = markedTargets(target, living, statusOf);
     const skipDefenders = target.selection === 'front-skip-defenders';
+    const unmarked =
+        target.selection === 'front-unmarked' && statusOf
+            ? living.filter((a) => statusOf(a.id)?.marked !== true)
+            : [];
     target = asFront(target);
 
     const aimAt = (actor: CombatActor): PositionalTargetHit => ({
@@ -346,6 +355,8 @@ export function resolvePositionalTargetCell(
         const actor = anchor ? byCell.get(anchor) : undefined;
         return actor && anchor ? { actor, cell: anchor } : null;
     };
+
+    if (unmarked.length) return selectAmong(unmarked);
 
     // Candidate units; the stealth filter narrows this list.
     let candidates = living;

@@ -22,7 +22,11 @@ export type TargetSelection =
     | 'marked'
     /** `front` over the opposing units outside the defender role family; `front` over every
      *  unit when only defenders are left (`resolvePositionalTargetCell`, positionalBinding.ts). */
-    | 'front-skip-defenders';
+    | 'front-skip-defenders'
+    /** `front` over the living opposing units not holding Marked, ignoring Taunt, Provoke,
+     *  Concentrate Fire and Stealth; plain `front` when every one is Marked
+     *  (`resolvePositionalTargetCell`, positionalBinding.ts). */
+    | 'front-unmarked';
 
 export interface ParsedTarget {
     raw: string;
@@ -136,6 +140,7 @@ const TARGET_MAP: Record<string, { side: TargetSide; selection: TargetSelection 
     'row-least': { side: 'enemy', selection: 'row-least' },
     'marked-or-front': { side: 'enemy', selection: 'marked' },
     'front-skip-defenders': { side: 'enemy', selection: 'front-skip-defenders' },
+    'front-unmarked': { side: 'enemy', selection: 'front-unmarked' },
     allies: { side: 'ally', selection: 'team' },
     'all-allies': { side: 'ally', selection: 'all' },
     'other-allies': { side: 'ally', selection: 'others' },

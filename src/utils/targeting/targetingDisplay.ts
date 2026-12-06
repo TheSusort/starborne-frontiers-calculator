@@ -39,6 +39,7 @@ function targetSegment(t: ParsedTarget): string {
     if (t.selection === 'row-least') return `${t.side} row with the fewest units`;
     if (t.selection === 'marked') return `every Marked ${t.side}, else ${t.side} front`;
     if (t.selection === 'front-skip-defenders') return `${t.side} front (ignores Defenders)`;
+    if (t.selection === 'front-unmarked') return `${t.side} front (skips Marked)`;
     return `${t.side} ${t.selection}`;
 }
 

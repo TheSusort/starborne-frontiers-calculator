@@ -1332,3 +1332,28 @@ describe('replay: the owner team against Abyssal Mamma Maglienza Lv33 and her Ca
         expect(drops).toEqual([]);
     });
 });
+
+// Seed 3 is one where no Marked landing is resisted.
+describe('the four Abyssal Major Grands against five ships', () => {
+    setupKeyedRng(3);
+    const team = teamOf({ Judge: 'T1', Thresh: 'M2', Graphite: 'M3', Grif: 'M4', Zeolite: 'B1' });
+    const result = simulateBattle(
+        { playerTeam: team, enemyTeam: buildTeam(encounterBoard('colosso', 33)!, deps), rounds: 1 },
+        getGearPiece
+    );
+
+    it('Mark all five player ships before Colosso first acts', () => {
+        const entries = entriesOf(result).map(({ entry }) => entry);
+        const colosso = entries.findIndex(
+            (e) => e.kind === 'attack' && nameOf(result, e.actorId) === 'Abyssal General Colosso'
+        );
+        expect(colosso).toBeGreaterThan(-1);
+        const marked = new Set(
+            entries
+                .slice(0, colosso)
+                .filter((e) => e.kind === 'debuff' && e.note === 'Marked')
+                .flatMap((e) => e.targets.map((t) => nameOf(result, t.targetId)))
+        );
+        expect([...marked].sort()).toEqual(['Graphite', 'Grif', 'Judge', 'Thresh', 'Zeolite']);
+    });
+});

@@ -304,6 +304,19 @@ describe('Major Grand', () => {
     });
 });
 
+describe('Abyssal Major Grand', () => {
+    it('targets front over the unmarked enemies; the level 124 Major Grand stays on plain front', () => {
+        expect(npcShip('major-grand', 135)).toMatchObject({
+            activeTarget: 'front-unmarked',
+            chargedTarget: 'front-unmarked',
+        });
+        expect(npcShip('major-grand', 124)).toMatchObject({
+            activeTarget: 'front',
+            chargedTarget: 'front',
+        });
+    });
+});
+
 describe('npc ids', () => {
     it('round-trips npcShipId', () => {
         expect(npcShipId('capo', 124)).toBe('npc:capo:124');

@@ -52,4 +52,10 @@ describe('targetingLabel', () => {
             'Cone · Range 1 · enemy front (ignores Defenders)'
         );
     });
+
+    it('labels front-unmarked as front that skips Marked', () => {
+        expect(targetingLabel(active('front-unmarked', 'Pattern-Line-Range-1'))).toBe(
+            'Line · Range 1 · enemy front (skips Marked)'
+        );
+    });
 });
