@@ -4835,18 +4835,20 @@ const DocumentationPage: React.FC = () => {
                                         (level 32) with three level 124 Capo escorts, or Abyssal
                                         Mamma Maglienza (level 33) with three level 135 Capo
                                         escorts, or General Colosso (level 32) with three level 124
-                                        Major Grand escorts, or Eelun Naphula (level 32) with two
-                                        Sitri, Beleth and Corson. Mamma fills four cells at level 32
-                                        and two at level 33, each Capo one, Colosso fills four cells
-                                        and each Major Grand one, and Eelun fills four cells and
-                                        each escort one, so the rest of the enemy board stays closed
-                                        and none of them can be moved or removed alone. Shift+Click
-                                        still opens the stat editor on each. The enemy squad leader
-                                        is replaced by a note that bosses have none. Killing the
-                                        boss wins the fight even with escorts left standing. Mamma
-                                        and the Capos hit a whole row of your team: the fullest row
-                                        for Mamma, the emptiest for the Capos. Encounters need the
-                                        normal board; None brings the empty board back
+                                        Major Grand escorts, or Abyssal General Colosso (level 33)
+                                        with four level 135 Major Grand escorts, or Eelun Naphula
+                                        (level 32) with two Sitri, Beleth and Corson. Mamma fills
+                                        four cells at level 32 and two at level 33, each Capo one,
+                                        Colosso fills four cells and each Major Grand one, and Eelun
+                                        fills four cells and each escort one, so the rest of the
+                                        enemy board stays closed and none of them can be moved or
+                                        removed alone. Shift+Click still opens the stat editor on
+                                        each. The enemy squad leader is replaced by a note that
+                                        bosses have none. Killing the boss wins the fight even with
+                                        escorts left standing. Mamma and the Capos hit a whole row
+                                        of your team: the fullest row for Mamma, the emptiest for
+                                        the Capos. Encounters need the normal board; None brings the
+                                        empty board back
                                     </li>
                                     <li>
                                         Abyssal Fenri Khaliriz: he starts with two Torpedoes beside
@@ -4868,6 +4870,17 @@ const DocumentationPage: React.FC = () => {
                                         whenever any ship dies and grows stronger each time she
                                         attacks. The Capos hit the row with the fewest ships and
                                         disable whoever kills one with a direct hit for 2 turns
+                                    </li>
+                                    <li>
+                                        Abyssal General Colosso: four level 135 Major Grands escort
+                                        him and each Marks the ships it hits, skipping ships that
+                                        are already Marked and ignoring Taunt. His charged skill
+                                        also puts Kill Command on your highest-attack ship, which
+                                        every living Major Grand hits at the end of the round. If he
+                                        used his charged skill, all destroyed allies come back at
+                                        the end of the round. A destroyed Major Grand shields him,
+                                        he grows stronger for each destroyed ally and gains Enrage
+                                        Damage every turn, and he takes half damage from Corrosion
                                     </li>
                                     <li>
                                         Torpedo: cannot be damaged, debuffed or purged, and starts

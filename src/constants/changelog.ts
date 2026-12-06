@@ -6,6 +6,7 @@ import { ChangelogEntry } from '../types/changelog';
 // dialog listing nothing. Do it by hand only if that script cannot.
 export const UNRELEASED_CHANGES: string[] = [
     'Combat simulator: Nemesis now gains Warding Screen and her shield after each turn.',
+    'Combat simulator: Abyssal General Colosso and his Major Grands are now fightable.',
 ];
 
 export const CHANGELOG: ChangelogEntry[] = [
