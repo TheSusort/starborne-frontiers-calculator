@@ -3771,6 +3771,10 @@ export function runCombat(rawInput: CombatEngineInput): {
      *  ship-passive entries dropped while it is turn-blocked (implants keep working). */
     const liveSeparateOutgoingModifiers = (ownerId: string): Ability[] =>
         livePassiveEntries(ownerId, separateOutgoingModifiersById.get(ownerId) ?? []);
+    /** An owner's standing passive `attack` modifiers for a read outside the turn loop, with
+     *  ship-passive entries dropped while it is turn-blocked. */
+    const liveStandingAttackModifiers = (ownerId: string): Ability[] =>
+        livePassiveEntries(ownerId, standingAttackModifiersById.get(ownerId) ?? []);
     /** The Out. Damage % a reactive proc adds from its owner's own passive modifiers
      *  (`reactiveOutgoingModifiersOf`), each subject read live at the hit. The destroyed-enemy
      *  count is the cast path's (`buildTurnArgs`): opposing actors destroyed so far, withheld in
@@ -5743,7 +5747,8 @@ export function runCombat(rawInput: CombatEngineInput): {
             statusEngine,
             selfBuffLookup,
             actor,
-            liveSeparateOutgoingModifiers(actor.id)
+            liveSeparateOutgoingModifiers(actor.id),
+            liveStandingAttackModifiers(actor.id)
         );
         return { crit: o.crit, critDamage: o.critDamage, alwaysCrits: actor.alwaysCrits === true };
     };
@@ -7202,7 +7207,8 @@ export function runCombat(rawInput: CombatEngineInput): {
                             const protectorDef = liveOwnDefenceOf(
                                 statusEngine,
                                 selfBuffLookup,
-                                p.actor
+                                p.actor,
+                                standingDefencePctOf(p.actor.id)
                             );
                             return {
                                 stacks: p.stacks,
@@ -8080,7 +8086,8 @@ export function runCombat(rawInput: CombatEngineInput): {
                             statusEngine,
                             selfBuffLookup,
                             victim,
-                            liveSeparateOutgoingModifiers(victim.id)
+                            liveSeparateOutgoingModifiers(victim.id),
+                            liveStandingAttackModifiers(victim.id)
                         );
                         const reflectorOutgoingPct = reflectorOutgoing.outgoingDamageBuffPct;
                         const reflectorOutgoingSeparateFactor =
@@ -8529,7 +8536,8 @@ export function runCombat(rawInput: CombatEngineInput): {
                 statusEngine,
                 selfBuffLookup,
                 owner,
-                liveSeparateOutgoingModifiers(owner.id)
+                liveSeparateOutgoingModifiers(owner.id),
+                liveStandingAttackModifiers(owner.id)
             );
             const profile = victimDefenseProfileOf(victim, {
                 scheduledEnemyEffects: landedScheduledEnemyEffectsByActor.get(owner.id) ?? [],
@@ -12298,16 +12306,19 @@ export function runCombat(rawInput: CombatEngineInput): {
                 // #396: the resolver `liveHealChannelPct` needs to shadow the live
                 // enemy-applied heal half against the actor's own named statuses.
                 selfNamedBuffsFor: (id) => victimSelfBuffs(statusEngine, id, selfBuffLookup),
-                liveOwnDefenceFor: (actor) => liveOwnDefenceOf(statusEngine, selfBuffLookup, actor),
+                liveOwnDefenceFor: (actor) =>
+                    liveOwnDefenceOf(
+                        statusEngine,
+                        selfBuffLookup,
+                        actor,
+                        standingDefencePctOf(actor.id)
+                    ),
                 liveOwnAttackFor: (actor) =>
                     liveOwnAttackOf(
                         statusEngine,
                         selfBuffLookup,
                         actor,
-                        livePassiveEntries(
-                            actor.id,
-                            standingAttackModifiersById.get(actor.id) ?? []
-                        )
+                        liveStandingAttackModifiers(actor.id)
                     ),
                 reactiveDealtByOwner,
                 enemyType,
@@ -12608,7 +12619,14 @@ export function runCombat(rawInput: CombatEngineInput): {
                 byBoardPosition(roster).map((a) => a.id),
                 (id) => {
                     const a = roster.find((x) => x.id === id);
-                    return a ? liveOwnDefenceOf(statusEngine, selfBuffLookup, a) : 0;
+                    return a
+                        ? liveOwnDefenceOf(
+                              statusEngine,
+                              selfBuffLookup,
+                              a,
+                              standingDefencePctOf(a.id)
+                          )
+                        : 0;
                 }
             );
 
@@ -13172,7 +13190,12 @@ export function runCombat(rawInput: CombatEngineInput): {
                         round: r,
                         stats: {
                             attack: snapshotEff.attack,
-                            defence: liveOwnDefenceOf(statusEngine, selfBuffLookup, actor),
+                            defence: liveOwnDefenceOf(
+                                statusEngine,
+                                selfBuffLookup,
+                                actor,
+                                standingDefencePctOf(actor.id)
+                            ),
                             crit: snapshotEff.crit,
                             critDamage: snapshotEff.critDamage,
                             defensePenetration: snapshotEff.defensePenetration,
