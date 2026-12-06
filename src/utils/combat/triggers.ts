@@ -84,6 +84,7 @@ import {
     CombatActor,
     ActiveDoTStack,
     PendingBomb,
+    appliedDotStatsOf,
     carriedDebuffEntries,
     dotCleanseCandidates,
     dotDurationCutCandidates,
@@ -101,6 +102,7 @@ import {
 // Type-only import (erased at runtime) → no circular-import cycle even though playerTurn.ts
 // imports buildActorConditionContext/ReactiveAbility from this module.
 import type { PlayerActorRuntime, PlayerRoundCtx, HealingRuntimeCtx, RateGate } from './playerTurn';
+import type { InflictionStats } from './effectiveStats';
 import { MARKED_STATUS, type ActorTargetingStatus } from './positionalBinding';
 import { extendsDotFrom } from './dotDurationExtension';
 import { immuneToEnemyStatus } from './controlImmunity';
@@ -2915,6 +2917,11 @@ export interface IntentExecContext {
     /** An applier's defence for an "N% of the applying unit's Defense" grant (`applierDefenceOf`),
      *  with its scheduled buffs and standing passive defence. Absent on hand-built contexts. */
     applierDefenceFor?: (actor: CombatActor) => number;
+    /** The owner's attack, Out. DoT % and bomb modifiers frozen onto a DoT or Bomb it inflicts
+     *  (owner ruling 2026-12-06: the stats at the time of infliction). Engine-populated: its
+     *  cast's figures for a reaction to that cast, else live (`liveInflictionStatsOf`). Absent on
+     *  hand-built contexts → the owner's last turn ctx. */
+    inflictionStatsFor?: (ownerId: string) => InflictionStats | undefined;
     /** An actor's live attack stat (`liveOwnAttackOf`) — the attack basis of a reactive repair
      *  or shield, read when it resolves. Engine-populated, for the same reason. Absent (unit
      *  fixtures) → the owner's last turn ctx, then its pre-buff attack sheet. */
@@ -6546,8 +6553,8 @@ function resolveIntent(intent: Intent, rawCtx: IntentExecContext): void {
         }
         // Push the DoT stack onto ONE resolved victim's containers + emit the discrete
         // dot-applied. Owner-routed: entries are stamped with the firing owner's id so
-        // the per-entry tick attributes to (and scales with) the applier; bombs snapshot the
-        // owner's last-turn effective attack + affinity. Shared by the single-victim path below
+        // the per-entry tick attributes to the applier, and every entry freezes the owner's
+        // figures at infliction (`inflictionStatsFor`). Shared by the single-victim path below
         // and the Pestilence multi-recipient fan-out above (identical per-victim landing).
         // `stacks` is how many of the DoT's stacks landed (`landedStacksOn`).
         const landDotOn = (
@@ -6557,6 +6564,11 @@ function resolveIntent(intent: Intent, rawCtx: IntentExecContext): void {
         ): void => {
             // The pushed entry's `appliedSeq`, carried on the landing event.
             let appliedSeq: number | undefined;
+            // The owner's figures now (owner ruling 2026-12-06: a DoT or Bomb keeps the stats it
+            // was inflicted with). A hand-built ctx without the resolver falls back to the owner's
+            // last turn ctx.
+            const inflicted = ctx.inflictionStatsFor?.(intent.ownerId);
+            const appliedStats = inflicted ? appliedDotStatsOf(inflicted) : undefined;
             // Viral: a DoT from the owner's active or charged skill lasts longer; a bomb never.
             const duration =
                 cfg.duration +
@@ -6570,10 +6582,12 @@ function resolveIntent(intent: Intent, rawCtx: IntentExecContext): void {
                     remainingRounds: duration,
                     sourceId: intent.ownerId,
                     appliedSeq: (appliedSeq = ctx.statusEngine.nextAppliedSeq()),
+                    ...(appliedStats ? { appliedStats } : {}),
                     ...dotFlagsOf(cfg),
                 });
             } else if (cfg.dotType === 'inferno') {
                 const appliedAttack =
+                    inflicted?.effectiveAttack ??
                     ctx.lastTurnCtxByActor.get(intent.ownerId)?.effectiveAttack ??
                     ctx.effectiveAttackFor?.(intent.ownerId);
                 (victim?.infernoEntries ?? ctx.infernoEntries).push({
@@ -6583,17 +6597,17 @@ function resolveIntent(intent: Intent, rawCtx: IntentExecContext): void {
                     sourceId: intent.ownerId,
                     appliedSeq: (appliedSeq = ctx.statusEngine.nextAppliedSeq()),
                     ...(appliedAttack !== undefined ? { appliedAttack } : {}),
+                    ...(appliedStats ? { appliedStats } : {}),
                     ...dotFlagsOf(cfg),
                 });
             } else if (cfg.dotType === 'bomb') {
-                // A bomb SNAPSHOTS the owner's effective attack at application, as an Inferno
-                // stack does (`ActiveDoTStack.appliedAttack`); Corrosion scales with HP. The owner's
-                // last-turn ctx is the preferred source; before the owner's FIRST turn of the run
-                // there is no such ctx (a faster enemy healing in round 1 — the common case for
-                // enemy healers), so fall back to the owner's LIVE effective attack.
-                const ownerCtx = ctx.lastTurnCtxByActor.get(intent.ownerId);
+                // A bomb freezes the owner's attack and detonation and splash modifiers at
+                // infliction. Without the resolver: the owner's last turn ctx, then its live
+                // attack before its first turn, with no modifiers.
                 const effectiveAttack =
-                    ownerCtx?.effectiveAttack ?? ctx.effectiveAttackFor?.(intent.ownerId);
+                    inflicted?.effectiveAttack ??
+                    ctx.lastTurnCtxByActor.get(intent.ownerId)?.effectiveAttack ??
+                    ctx.effectiveAttackFor?.(intent.ownerId);
                 if (effectiveAttack === undefined) return;
                 (victim?.pendingBombs ?? ctx.pendingBombs).push({
                     countdown: Math.max(1, cfg.duration),
@@ -6601,12 +6615,8 @@ function resolveIntent(intent: Intent, rawCtx: IntentExecContext): void {
                     stacks,
                     tier: cfg.tier,
                     sourceId: intent.ownerId,
-                    // Reactive-applied bombs default the detonation modifier to 0: the reactive ctx
-                    // does not carry the owner's live detonation modifier; documented approximation —
-                    // no shipped reactive bomb applier also wears Voidfire.
-                    detonationDamageModifier: 0,
-                    // Same approximation: reactive ctx does not carry the live splash modifier.
-                    splashModifier: 0,
+                    detonationDamageModifier: inflicted?.detonationDamageModifier ?? 0,
+                    splashModifier: inflicted?.splashModifier ?? 0,
                     appliedSeq: (appliedSeq = ctx.statusEngine.nextAppliedSeq()),
                 });
             }

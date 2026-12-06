@@ -1,4 +1,5 @@
-import type { Condition } from '../../types/abilities';
+import type { Ability, Condition } from '../../types/abilities';
+import type { ConditionContext } from '../abilities/evaluateConditions';
 import type { Position } from '../../types/encounters';
 import type { AffinityName } from '../../types/ship';
 import type { DoTType } from '../../types/calculator';
@@ -122,6 +123,36 @@ export interface ActiveDoTStack {
      *  apply before the owner's first turn) reads the applier's latest turn attack at the tick and
      *  the detonator's attack at a detonation. Meaningless on every other DoT type. */
     appliedAttack?: number;
+    /** A Corrosion or Inferno stack's APPLIER figures, frozen when the stack was inflicted: a DoT
+     *  uses the stats at the time of infliction for its whole duration (owner ruling 2026-12-06).
+     *  A tick reads these instead of the applier's latest turn, so it also ticks before the
+     *  applier's first turn. Absent (a hand-seeded entry) falls back to the applier's latest turn.
+     *  The ticking victim's own Inc. DoT Damage Up stays live at the tick (`victimDotMult`). */
+    appliedStats?: AppliedDotStats;
+}
+
+/** What a Corrosion or Inferno tick reads from its applier (`ActiveDoTStack.appliedStats`), in the
+ *  shape of the applier's turn ctx (`PlayerRoundCtx` carries the same fields). */
+export interface AppliedDotStats {
+    effectiveAttack: number;
+    /** The applier's own Out. DoT % (`composeDotDamageFactor`'s outgoing side). */
+    outgoingDotPct: number;
+    /** The victim-side Inc. DoT Damage Up baked at the applier's cast (scheduled picks and landed
+     *  aura debuffs). */
+    incomingDotPct: number;
+    /** The applier's victim-status-gated `dotDamage` modifiers (Wildfire), re-gated per victim
+     *  at each tick. */
+    victimGatedDotDamage?: { abilities: Ability[]; ctx: ConditionContext }[];
+}
+
+/** Only the `AppliedDotStats` fields of a wider figure set (an `InflictionStats`), for the stack. */
+export function appliedDotStatsOf(stats: AppliedDotStats): AppliedDotStats {
+    return {
+        effectiveAttack: stats.effectiveAttack,
+        outgoingDotPct: stats.outgoingDotPct,
+        incomingDotPct: stats.incomingDotPct,
+        ...(stats.victimGatedDotDamage ? { victimGatedDotDamage: stats.victimGatedDotDamage } : {}),
+    };
 }
 
 /** How many debuffs — and how many damage-over-time effects — a list of DoT entries (or pending

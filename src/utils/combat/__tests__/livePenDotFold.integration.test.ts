@@ -64,9 +64,16 @@ describe('scheduled penetration and DoT modifiers are derived live', () => {
         expect(withPen[2]).toBeGreaterThan(plain[2]);
     });
 
-    it('(c) a timed charge-sourced DoT buff applies only from the turn the charged skill fires', () => {
+    it('(c) a timed charge-sourced DoT buff reaches only DoTs inflicted from the charged turn on', () => {
         setupKeyedRng(1);
-        const input = { ...infernoBase, chargeCount: 2, rounds: 4 };
+        // The charged skill inflicts the same Inferno, so round 3 ticks two stacks: the one the
+        // round-2 active inflicted without the buff, and the charged one inflicted with it.
+        const input = {
+            ...infernoBase,
+            chargedDoTs: infernoBase.activeDoTs,
+            chargeCount: 2,
+            rounds: 4,
+        };
         const timedDot = buff(
             'Out. DoT Damage Up',
             { dotDamage: 50 },
@@ -76,7 +83,9 @@ describe('scheduled penetration and DoT modifiers are derived live', () => {
         const withDot = inferno(simulateDPS({ ...input, selfBuffs: [timedDot] }));
         expect(withDot[0]).toBe(plain[0]);
         expect(withDot[1]).toBe(plain[1]);
-        expect(withDot[2]).toBeGreaterThan(plain[2]);
+        // A DoT keeps the stats it was inflicted with (owner ruling 2026-12-06): only the charged
+        // stack carries the +50%. One stack's tick is round 1's total.
+        expect(withDot[2] - plain[2]).toBeCloseTo(0.5 * plain[0]);
     });
 
     it('(d) a team ship always-active pen pick reaches the focus hit', () => {

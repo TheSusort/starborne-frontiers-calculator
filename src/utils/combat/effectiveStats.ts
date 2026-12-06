@@ -1,12 +1,15 @@
 import { Ability, ShipSkills } from '../../types/abilities';
 import { buildRoundContext } from '../abilities/roundContext';
 import { SelectedGameBuff } from '../../types/calculator';
-import { modifierTotalsFromAbilities } from '../abilities/applyAbilities';
+import {
+    modifierTotalsFromAbilities,
+    partitionDotDamageAbilities,
+} from '../abilities/applyAbilities';
 import type { ConditionContext } from '../abilities/evaluateConditions';
 import { toSimBuffs, toDotAndPenModifiers } from '../calculators/dpsBuffHelpers';
 import { affinityScaledHacking } from '../calculators/affinityUtils';
 import { StatusEngine } from './statusEngine';
-import { CombatActor } from './state';
+import { AppliedDotStats, CombatActor } from './state';
 import {
     calculateBuffTotals,
     strongestPerFamily,
@@ -251,6 +254,72 @@ export function liveOwnAttackOf(
         [],
         standingAttackModifiers
     ).attack;
+}
+
+/** A ship's figures at the moment it inflicts a DoT or Bomb, frozen on the stack for its whole
+ *  duration (owner ruling 2026-12-06). */
+export interface InflictionStats extends AppliedDotStats {
+    detonationDamageModifier: number;
+    splashModifier: number;
+}
+
+/**
+ * An actor's live `InflictionStats`, for a DoT or Bomb it inflicts outside its own cast (a Burner
+ * proc on a counter, Ruiner's Bomb on an enemy repair). The same folds the turn loop's
+ * `effectiveDamageStatsOf` makes for these channels: the named self statuses (all three self
+ * channels, strongest per family) plus `standingDotModifiers` (`standingDotModifiersOf` plus the
+ * allies' aura modifiers, already filtered for turn-blocked owners) gated at `outOfTurnModifierCtx`.
+ * Attack is `liveOwnAttackOf`.
+ *
+ * `lastTurn` supplies the two figures that are not the applier's own stats: the victim-side
+ * Inc. DoT Damage Up baked at its last cast, and its victim-gated `dotDamage` modifiers (Wildfire).
+ */
+export function liveInflictionStatsOf(
+    statusEngine: StatusEngine,
+    selfBuffLookup: Map<string, SelectedGameBuff[]>,
+    actor: CombatActor,
+    standingAttackModifiers: readonly Ability[],
+    standingDotModifiers: readonly Ability[],
+    lastTurn: Pick<AppliedDotStats, 'incomingDotPct' | 'victimGatedDotDamage'> | undefined
+): InflictionStats {
+    const named = toDotAndPenModifiers(
+        allSelfSourced(selfSourcedBuffs(statusEngine, selfBuffLookup, actor.id, true))
+    );
+    // Victim-gated `dotDamage` (an ally's Wildfire aura) is re-gated per victim at each tick.
+    const mod = modifierTotalsFromAbilities(
+        partitionDotDamageAbilities([...standingDotModifiers]).unconditional,
+        outOfTurnModifierCtx(actor)
+    );
+    return {
+        effectiveAttack: liveOwnAttackOf(
+            statusEngine,
+            selfBuffLookup,
+            actor,
+            standingAttackModifiers
+        ),
+        outgoingDotPct: named.dotDamageModifier + mod.dotDamage,
+        incomingDotPct: lastTurn?.incomingDotPct ?? 0,
+        ...(lastTurn?.victimGatedDotDamage
+            ? { victimGatedDotDamage: lastTurn.victimGatedDotDamage }
+            : {}),
+        detonationDamageModifier: named.detonationDamageModifier + mod.detonationDamage,
+        splashModifier: mod.bombSplashDamage,
+    };
+}
+
+/** The ship's PASSIVE-slot modifiers on the DoT, detonation and bomb-splash channels that the turn
+ *  loop folds into those figures, victim-status-gated `dotDamage` excluded (it is re-gated per
+ *  victim at each tick). Equipment (Decimation) rides this slot. */
+export function standingDotModifiersOf(skills: ShipSkills | undefined): Ability[] {
+    const passive = (skills?.slots.find((sl) => sl.slot === 'passive')?.abilities ?? []).filter(
+        (a) =>
+            a.type === 'modifier' &&
+            a.config.type === 'modifier' &&
+            (a.config.channel === 'dotDamage' ||
+                a.config.channel === 'detonationDamage' ||
+                a.config.channel === 'bombSplashDamage')
+    );
+    return partitionDotDamageAbilities(passive).unconditional;
 }
 
 /** The ship's PASSIVE-slot self modifiers on the `attack` channel: the standing part of the turn

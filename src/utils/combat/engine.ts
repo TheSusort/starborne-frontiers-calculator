@@ -70,12 +70,17 @@ import {
     separateOutgoingModifiersOf,
     reactiveOutgoingModifiersOf,
     standingAttackModifiersOf,
+    standingDotModifiersOf,
+    liveInflictionStatsOf,
+    type InflictionStats,
     landsDespiteAffinity,
     liveDebuffLandingChance,
     heldReflectPct,
 } from './effectiveStats';
 import {
     ActiveDoTStack,
+    AppliedDotStats,
+    appliedDotStatsOf,
     ActorDamage,
     ActorHealing,
     CombatActor,
@@ -1401,11 +1406,10 @@ function processAccumulators(args: {
 
 // Steps 4 & 5: Tick corrosion (scales with enemy HP, capped at 5000 dmg per 1%) and
 // inferno (scales with the APPLIER's effective attack, no outgoing buff), then expire both
-// stack sets. Per-actor attribution: each entry ticks with its applier's ctx (looked
-// up via `ctxFor(entry.sourceId)`) — inferno uses the applier's effectiveAttack, both use the
-// DoT-damage factor `dotMultFor` resolves from it; corrosion stays enemy-HP-based. No affinity:
-// a tick is not a direct hit. An entry whose applier has no ctx yet (faster-enemy round 1) is
-// skipped this tick (its applier acts later). Damage is credited per applier via `credit`; the
+// stack sets. Per-actor attribution: each entry ticks with its applier's figures frozen at
+// infliction (`ActiveDoTStack.appliedStats`; a hand-seeded entry falls back to `ctxFor`) —
+// inferno uses the applier's attack, both use the DoT-damage factor `dotMultFor` resolves from
+// them; corrosion stays enemy-HP-based. No affinity: a tick is not a direct hit. Damage is credited per applier via `credit`; the
 // `dot-ticked` event carries the per-dotType SUMMED damage — one event per type, however many
 // appliers contributed.
 //
@@ -1466,11 +1470,11 @@ export function tickDoTs(args: {
      *  victim is fixed for the call; only the per-entry applier ctx varies). Defaults to
      *  `composeDotDamageFactor` over the ctx's own two sides when absent. Production call sites
      *  pass the engine's `victimDotMult` closure, which adds the victim's live terms. */
-    dotMultFor?: (ctx: PlayerRoundCtx, dotType: 'corrosion' | 'inferno') => number;
+    dotMultFor?: (ctx: AppliedDotStats, dotType: 'corrosion' | 'inferno') => number;
 }): void {
     const dotMultFor =
         args.dotMultFor ??
-        ((ctx: PlayerRoundCtx) => composeDotDamageFactor(ctx.outgoingDotPct, ctx.incomingDotPct));
+        ((ctx: AppliedDotStats) => composeDotDamageFactor(ctx.outgoingDotPct, ctx.incomingDotPct));
     // Per-(dotType,tier) tick group — the combat log shows each tier on its own line, so a mix of
     // e.g. Corrosion I and Corrosion III does not collapse into one summed line. `credits` keeps
     // the per-entry credit list IN ENTRY ORDER, so the grouping changes only the log-facing
@@ -1486,7 +1490,7 @@ export function tickDoTs(args: {
     const tickByTier = (
         dotType: 'corrosion' | 'inferno',
         entries: ActiveDoTStack[],
-        damageOf: (e: ActiveDoTStack, ctx: PlayerRoundCtx) => number
+        damageOf: (e: ActiveDoTStack, ctx: AppliedDotStats) => number
     ): void => {
         const byTier = new Map<number, TickGroup>();
         const creditOrder: Array<{
@@ -1496,8 +1500,10 @@ export function tickDoTs(args: {
         }> = [];
         let total = 0;
         for (const e of entries) {
-            const ctx = args.ctxFor(e.sourceId);
-            if (!ctx) continue; // applier has not acted yet this run (faster-enemy round 1)
+            // The applier's figures at infliction; a hand-seeded entry without them reads its
+            // applier's latest turn, and is skipped before that applier has acted.
+            const ctx = e.appliedStats ?? args.ctxFor(e.sourceId);
+            if (!ctx) continue;
             const d = damageOf(e, ctx);
             let g = byTier.get(e.tier);
             if (!g) {
@@ -2929,6 +2935,16 @@ export function runCombat(rawInput: CombatEngineInput): {
             ...teamActors.map((t) => ({ id: t.id, shipSkills: t.walk?.shipSkills })),
             ...(input.enemyAttackers ?? []).map((e) => ({ id: e.id, shipSkills: e.shipSkills })),
         ].map(({ id, shipSkills }) => [id, standingAttackModifiersOf(shipSkills)] as const)
+    );
+
+    // Same actor set: each actor's passive DoT, detonation and bomb-splash modifiers, which a DoT
+    // or Bomb it inflicts outside its cast freezes (`liveInflictionStatsOf`).
+    const standingDotModifiersById = new Map<string, Ability[]>(
+        [
+            { id: 'attacker', shipSkills: input.shipSkills },
+            ...teamActors.map((t) => ({ id: t.id, shipSkills: t.walk?.shipSkills })),
+            ...(input.enemyAttackers ?? []).map((e) => ({ id: e.id, shipSkills: e.shipSkills })),
+        ].map(({ id, shipSkills }) => [id, standingDotModifiersOf(shipSkills)] as const)
     );
 
     // Incremental status machine — replaces the precomputed computeBuffTimeline array.
@@ -6319,6 +6335,20 @@ export function runCombat(rawInput: CombatEngineInput): {
     // rebuilt per round and capture it by reference.
     let actingActorId: string | undefined;
 
+    // The figures of the cast whose turn is ending, published with its ctx: a DoT or Bomb that a
+    // reaction to that cast inflicts freezes them (owner ruling 2026-12-06: the stats at the time
+    // of infliction). Cleared at each turn start and once the cast's reactions have drained, so
+    // any other infliction reads the live figures (`inflictionStatsFor`).
+    let castInfliction: { actorId: string; stats: InflictionStats } | undefined;
+    const inflictionStatsOfCtx = (ctx: PlayerRoundCtx): InflictionStats => ({
+        effectiveAttack: ctx.effectiveAttack,
+        outgoingDotPct: ctx.outgoingDotPct,
+        incomingDotPct: ctx.incomingDotPct,
+        ...(ctx.victimGatedDotDamage ? { victimGatedDotDamage: ctx.victimGatedDotDamage } : {}),
+        detonationDamageModifier: ctx.detonationDamageModifier ?? 0,
+        splashModifier: ctx.bombSplashModifier ?? 0,
+    });
+
     // Engine-scope mutable round tracker: updated at the top of each round so the
     // buildSideContext closures (defined once outside the loop) can stamp the correct
     // round onto charge-changed events without rebuilding their parent object each round.
@@ -6476,6 +6506,7 @@ export function runCombat(rawInput: CombatEngineInput): {
         // Reset per round so a start-of-round reactive drain (round 2+) stamps duringTurnOf
         // as turn-less (undefined) rather than the previous round's last acting actor.
         actingActorId = undefined;
+        castInfliction = undefined;
 
         // Forced-targeting/stealth lookup for a roster. Reads the status engine
         // for each actor's Concentrate Fire / Taunt / Stealth flags, and its role for the
@@ -10242,6 +10273,33 @@ export function runCombat(rawInput: CombatEngineInput): {
         const sameSideLivingFor = (a: CombatActor): CombatActor[] =>
             actorsBySide(a.side).filter((x) => x.currentHp > 0);
 
+        // An actor's figures when it inflicts a DoT or Bomb (owner ruling 2026-12-06: the stack
+        // keeps them): its cast's, for a reaction to that cast (`castInfliction`); otherwise live
+        // (`liveInflictionStatsOf`), with its own and its living allies' standing modifiers.
+        const inflictionStatsFor = (id: string): InflictionStats | undefined => {
+            const cast = castInfliction;
+            if (cast?.actorId === id) return cast.stats;
+            const a = allActorsById.get(id);
+            if (!a) return undefined;
+            return liveInflictionStatsOf(
+                statusEngine,
+                selfBuffLookup,
+                a,
+                liveStandingAttackModifiers(id),
+                [
+                    ...livePassiveEntries(id, standingDotModifiersById.get(id) ?? []),
+                    ...sameSideLivingFor(a)
+                        .filter((x) => x.id !== id)
+                        .flatMap((x) =>
+                            (allAlliesModifierAbilitiesById.get(x.id) ?? []).filter(
+                                (ab) => !passiveSuppressedFor(x.id, ab)
+                            )
+                        ),
+                ],
+                lastTurnCtxByActor.get(id)
+            );
+        };
+
         // ── Unified per-side turn bindings ─────────────────────────────────────────
         // Per-side values the runPlayerTurn sites diverge on. Decline is NOT one of them: it is
         // derived inside runPlayerTurn from the struck victim's currentHp. The credit/intake and
@@ -12409,6 +12467,7 @@ export function runCombat(rawInput: CombatEngineInput): {
                 // corrosionEntries closures above (side-biased to the player's single
                 // opposing focus). Combat-wide map — no per-side sideCtx field needed.
                 actorById: (id) => allActorsById.get(id),
+                inflictionStatsFor,
                 // Live attack (`liveAttackOf`), for a reactive bomb applied before its owner's
                 // first turn of the run (no lastTurnCtx to snapshot).
                 effectiveAttackFor: (id) => {
@@ -13158,6 +13217,7 @@ export function runCombat(rawInput: CombatEngineInput): {
                 // is the one intake that runs in this same turn yet passes byDirectDamage:false,
                 // so it never uses this value as a killer.
                 actingActorId = actor.id;
+                castInfliction = undefined;
                 // The bounty adds this turn's cast summons (`rearmDeadAdds`).
                 let castSummons: readonly string[] = [];
                 // This turn's cast opens a new reaction chain per sub-attack (`castHitRoot`).
@@ -13874,6 +13934,10 @@ export function runCombat(rawInput: CombatEngineInput): {
 
                             // Record this actor's round-scoped ctx for the enemy's DoT-tick attribution.
                             lastTurnCtxByActor.set(actor.id, turn.turnCtx);
+                            castInfliction = {
+                                actorId: actor.id,
+                                stats: inflictionStatsOfCtx(turn.turnCtx),
+                            };
                             // Record this cast's footprint size (aoeVictimIds — undefined in
                             // DPS/non-positional mode) for the enemies-hit-this-cast drain-time gate.
                             // `tgt` (not `aoeVictimIds`) is the "did a victim resolve"
@@ -14148,6 +14212,10 @@ export function runCombat(rawInput: CombatEngineInput): {
                             // Record this team actor's ctx for the enemy's per-entry DoT-tick attribution
                             // (its inferno entries tick with ITS effectiveAttack and DoT-damage sides).
                             lastTurnCtxByActor.set(actor.id, teamTurn.turnCtx);
+                            castInfliction = {
+                                actorId: actor.id,
+                                stats: inflictionStatsOfCtx(teamTurn.turnCtx),
+                            };
                             // Record this cast's footprint size (mirrors the focus site, including
                             // the `tgt`-gated 0-vs-1 fallback — see its note).
                             enemiesHitThisCastByActor.set(
@@ -14360,6 +14428,10 @@ export function runCombat(rawInput: CombatEngineInput): {
                             // The only consumer is an enemy DoT tick attributed to this actor, and
                             // a no-victim turn applies no DoT, so publishing on one costs nothing.
                             lastTurnCtxByActor.set(actor.id, enemyTurn.turnCtx);
+                            castInfliction = {
+                                actorId: actor.id,
+                                stats: inflictionStatsOfCtx(enemyTurn.turnCtx),
+                            };
                             // Record this cast's footprint size, with the same `tgt`-gated 0-vs-1
                             // fallback the two player sites use.
                             //
@@ -14606,6 +14678,7 @@ export function runCombat(rawInput: CombatEngineInput): {
                 drainReactions();
                 // The cast's reaction chains are closed; end-of-turn reactions start their own.
                 setHitRoot(undefined);
+                castInfliction = undefined;
 
                 // Post Turn (combat-system.md section 4): the status CARRIER decrements ALL its
                 // timed statuses by one turn — both its self-buff store and the debuff store of
@@ -14878,12 +14951,14 @@ export function runCombat(rawInput: CombatEngineInput): {
                     continue;
                 }
                 const appliedSeq = statusEngine.nextAppliedSeq();
+                const inflicted = inflictionStatsFor(applierId);
                 ally.corrosionEntries.push({
                     stacks: 1,
                     tier: SPREAD_CORROSION_TIER,
                     remainingRounds: SPREAD_CORROSION_DURATION,
                     sourceId: applierId,
                     appliedSeq,
+                    ...(inflicted ? { appliedStats: appliedDotStatsOf(inflicted) } : {}),
                 });
                 affectedIds.push(allyId);
                 bus.emit({

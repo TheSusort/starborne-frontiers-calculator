@@ -48,6 +48,7 @@ import {
 } from '../calculators/affinityUtils';
 import {
     ActiveDoTStack,
+    AppliedDotStats,
     ActorHealing,
     PendingAccumulator,
     PendingBomb,
@@ -190,6 +191,10 @@ export interface PlayerRoundCtx {
      *  Inc. DoT Damage Up is NOT in it — a tick or detonation adds that victim's own live value
      *  (`victimIncomingDotDamagePct`) to this incoming side. */
     incomingDotPct: number;
+    /** The cast's Out. Detonation Damage and bomb-splash deltas (`effectiveDamageStatsOf`), which a
+     *  Bomb inflicted by a reaction to this cast freezes. Absent on a hand-built ctx: read as 0. */
+    detonationDamageModifier?: number;
+    bombSplashModifier?: number;
     /** Healing-calc seams (additive): the actor's current effective defence, and its
      *  outgoing/incoming-heal % as of its last turn — read by enemy attacks (target defence),
      *  outgoing-heal scaling, and incoming-heal amplification (corrosion applier-ctx rule). Max HP
@@ -1961,6 +1966,8 @@ function withDotExtension(dots: DoTApplicationConfig, extension: number): DoTApp
 function applyNewDoTs(args: {
     dotsConfig: DoTApplicationConfig;
     effectiveAttack: number;
+    /** The caster's DoT figures at this cast, frozen on every Corrosion and Inferno stack. */
+    appliedStats: AppliedDotStats;
     detonationDamageModifier: number;
     splashModifier: number;
     sourceId: string;
@@ -1998,6 +2005,7 @@ function applyNewDoTs(args: {
                 remainingRounds: dot.duration + args.durationExtension,
                 sourceId: args.sourceId,
                 appliedSeq,
+                appliedStats: args.appliedStats,
                 ...dotFlagsOf(dot),
             });
             args.emitDotApplied('corrosion', dot.stacks, dot.tier, appliedSeq, procs);
@@ -2009,6 +2017,7 @@ function applyNewDoTs(args: {
                 sourceId: args.sourceId,
                 appliedSeq,
                 appliedAttack: args.effectiveAttack,
+                appliedStats: args.appliedStats,
                 ...dotFlagsOf(dot),
             });
             args.emitDotApplied('inferno', dot.stacks, dot.tier, appliedSeq, procs);
@@ -5417,6 +5426,14 @@ export function runPlayerTurn(args: PlayerTurnArgs): PlayerTurnResult {
         ...landedRecurringAbilityEnemy,
     ]);
     const outgoingDotPct = dmgStats.selfDotDamageModifier;
+    // What every Corrosion and Inferno stack this cast inflicts freezes for its whole duration
+    // (`ActiveDoTStack.appliedStats`). The turn ctx publishes the same figures.
+    const castDotStats: AppliedDotStats = {
+        effectiveAttack,
+        outgoingDotPct,
+        incomingDotPct,
+        ...(victimGatedDotDamage.length > 0 ? { victimGatedDotDamage } : {}),
+    };
     // The direct-hit affinity mult; it honours the forced-affinity override (equals the runtime
     // scalar when no override). DoTs, Bombs and detonations never read it.
     const affinityMult = 1 + effAffinityDamageModifier / 100;
@@ -6367,6 +6384,7 @@ export function runPlayerTurn(args: PlayerTurnArgs): PlayerTurnResult {
             applyNewDoTs({
                 dotsConfig: dots,
                 effectiveAttack,
+                appliedStats: castDotStats,
                 detonationDamageModifier: dmgStats.detonationDamageModifier,
                 splashModifier: dmgStats.bombSplashModifier,
                 sourceId: actor.id,
@@ -6602,6 +6620,7 @@ export function runPlayerTurn(args: PlayerTurnArgs): PlayerTurnResult {
                     applyNewDoTs({
                         dotsConfig: dots,
                         effectiveAttack,
+                        appliedStats: castDotStats,
                         detonationDamageModifier: dmgStats.detonationDamageModifier,
                         splashModifier: dmgStats.bombSplashModifier,
                         sourceId: actor.id,
@@ -7973,6 +7992,8 @@ export function runPlayerTurn(args: PlayerTurnArgs): PlayerTurnResult {
         effectiveAttack,
         outgoingDotPct,
         incomingDotPct,
+        detonationDamageModifier: dmgStats.detonationDamageModifier,
+        bombSplashModifier: dmgStats.bombSplashModifier,
         effectiveDefence,
         outgoingHealPct: dmgStats.totals.outgoingHealBuff,
         incomingHealPct: dmgStats.totals.incomingHealBuff,
