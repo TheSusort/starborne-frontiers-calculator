@@ -69,6 +69,7 @@ import {
     liveOwnAttackOf,
     separateOutgoingModifiersOf,
     reactiveOutgoingModifiersOf,
+    standingAttackModifiersOf,
     landsDespiteAffinity,
     liveDebuffLandingChance,
     heldReflectPct,
@@ -2917,6 +2918,16 @@ export function runCombat(rawInput: CombatEngineInput): {
             ...teamActors.map((t) => ({ id: t.id, shipSkills: t.walk?.shipSkills })),
             ...(input.enemyAttackers ?? []).map((e) => ({ id: e.id, shipSkills: e.shipSkills })),
         ].map(({ id, shipSkills }) => [id, reactiveOutgoingModifiersOf(shipSkills)] as const)
+    );
+
+    // Same actor set: each actor's standing passive `attack` modifiers an out-of-turn repair or
+    // shield sized from attack reads (`liveOwnAttackOf`).
+    const standingAttackModifiersById = new Map<string, Ability[]>(
+        [
+            { id: 'attacker', shipSkills: input.shipSkills },
+            ...teamActors.map((t) => ({ id: t.id, shipSkills: t.walk?.shipSkills })),
+            ...(input.enemyAttackers ?? []).map((e) => ({ id: e.id, shipSkills: e.shipSkills })),
+        ].map(({ id, shipSkills }) => [id, standingAttackModifiersOf(shipSkills)] as const)
     );
 
     // Incremental status machine — replaces the precomputed computeBuffTimeline array.
@@ -12288,7 +12299,16 @@ export function runCombat(rawInput: CombatEngineInput): {
                 // enemy-applied heal half against the actor's own named statuses.
                 selfNamedBuffsFor: (id) => victimSelfBuffs(statusEngine, id, selfBuffLookup),
                 liveOwnDefenceFor: (actor) => liveOwnDefenceOf(statusEngine, selfBuffLookup, actor),
-                liveOwnAttackFor: (actor) => liveOwnAttackOf(statusEngine, selfBuffLookup, actor),
+                liveOwnAttackFor: (actor) =>
+                    liveOwnAttackOf(
+                        statusEngine,
+                        selfBuffLookup,
+                        actor,
+                        livePassiveEntries(
+                            actor.id,
+                            standingAttackModifiersById.get(actor.id) ?? []
+                        )
+                    ),
                 reactiveDealtByOwner,
                 enemyType,
                 // Prophet (#591): side-agnostic — the same accumulator serves either

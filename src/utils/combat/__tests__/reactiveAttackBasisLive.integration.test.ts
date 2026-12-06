@@ -6,6 +6,9 @@
  * The opponent acts after the holder in round 1 and lands Attack Down III (-45%) on it, so the
  * holder's own turn never saw the debuff. The round-2 start-of-round shield must: 0.55 x attack.
  * Both arms differ ONLY in the opponent's payload (Attack Down III vs an inert marker).
+ *
+ * The holder's own standing passive attack modifier (a skill-editor "+50% Attack" modifier) joins
+ * the same additive percentage term, from round 1: 1.5 x attack, then (1 + 0.5 - 0.45) x attack.
  */
 import { describe, it, expect } from 'vitest';
 import { runCombat, type CombatEngineInput } from '../engine';
@@ -50,6 +53,13 @@ const roundShield = (): Ability =>
         config: { type: 'shield', pct: 100, basis: 'attack' },
     });
 
+const attackModifier = (): Ability =>
+    ab({
+        type: 'modifier',
+        target: 'self',
+        config: { type: 'modifier', channel: 'attack', value: 50, isMultiplicative: false },
+    });
+
 const stats = (speed: number) => ({
     attack: ATTACK,
     crit: 0,
@@ -85,14 +95,14 @@ const shieldsOf = (bus: ReturnType<typeof createEventBus>, granterId: string): n
 };
 
 /** The focus holds the shield; the slower enemy debuffs it. Shields in round order. */
-const playerShields = (debuff: Ability): number[] => {
+const playerShields = (debuff: Ability, passive: Ability[] = [roundShield()]): number[] => {
     const bus = createEventBus();
     const amounts = shieldsOf(bus, 'attacker');
     runCombat({
         ...BASE,
         ...stats(200),
         bus,
-        shipSkills: { slots: [{ slot: 'passive', abilities: [roundShield()] }] },
+        shipSkills: { slots: [{ slot: 'passive', abilities: passive }] },
         enemyAttackers: bareEnemy({
             stats: stats(50),
             shipSkills: { slots: [{ slot: 'active', abilities: [debuff] }] },
@@ -102,7 +112,7 @@ const playerShields = (debuff: Ability): number[] => {
 };
 
 /** An enemy holds the shield; the slower focus debuffs it. Shields in round order. */
-const enemyShields = (debuff: Ability): number[] => {
+const enemyShields = (debuff: Ability, passive: Ability[] = [roundShield()]): number[] => {
     const bus = createEventBus();
     const amounts = shieldsOf(bus, 'e1');
     runCombat({
@@ -116,7 +126,7 @@ const enemyShields = (debuff: Ability): number[] => {
                 stats: stats(200),
                 chargeCount: 0,
                 startCharged: false,
-                shipSkills: { slots: [{ slot: 'passive', abilities: [roundShield()] }] },
+                shipSkills: { slots: [{ slot: 'passive', abilities: passive }] },
             },
         ],
     });
@@ -132,5 +142,13 @@ describe.each([
         const [first, second] = shields(DOWN());
         expect(first).toBe(ATTACK);
         expect(second).toBeCloseTo(ATTACK * 0.55, 6);
+    });
+
+    it('folds the holder’s standing passive attack modifier into the same additive term', () => {
+        const passive = () => [roundShield(), attackModifier()];
+        expect(shields(INERT(), passive())).toEqual([ATTACK * 1.5, ATTACK * 1.5]);
+        const [first, second] = shields(DOWN(), passive());
+        expect(first).toBe(ATTACK * 1.5);
+        expect(second).toBeCloseTo(ATTACK * 1.05, 6);
     });
 });
