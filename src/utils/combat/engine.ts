@@ -10284,17 +10284,23 @@ export function runCombat(rawInput: CombatEngineInput): {
                 selfBuffLookup,
                 a,
                 liveStandingAttackModifiers(id),
-                [
-                    ...livePassiveEntries(id, standingDotModifiersById.get(id) ?? []),
-                    ...sameSideLivingFor(a)
-                        .filter((x) => x.id !== id)
-                        .flatMap((x) =>
-                            (allAlliesModifierAbilitiesById.get(x.id) ?? []).filter(
-                                (ab) => !passiveSuppressedFor(x.id, ab)
-                            )
-                        ),
-                ],
-                lastTurnCtxByActor.get(id)
+                [a, ...sameSideLivingFor(a).filter((x) => x.id !== id)]
+                    .map((x) => ({
+                        x,
+                        abilities:
+                            x.id === id
+                                ? livePassiveEntries(id, standingDotModifiersById.get(id) ?? [])
+                                : (allAlliesModifierAbilitiesById.get(x.id) ?? []).filter(
+                                      (ab) => !passiveSuppressedFor(x.id, ab)
+                                  ),
+                    }))
+                    .filter((e) => e.abilities.length > 0)
+                    .map((e) => ({
+                        abilities: e.abilities,
+                        sourceCritPower: effectiveStatsOf(statusEngine, selfBuffLookup, e.x)
+                            .critDamage,
+                    })),
+                lastTurnCtxByActor.get(id)?.incomingDotPct ?? 0
             );
         };
 

@@ -20,7 +20,12 @@ import {
     FOLD_SHADOW_CHANNELS,
     OUTGOING_CHANNELS,
 } from './buffTotals';
-import { opposingDefencePctOf, selfAuraBuffs, victimOwnEnemyFamilies } from './triggers';
+import {
+    opposingDefencePctOf,
+    selfAuraBuffs,
+    selfBuffNamesForOwners,
+    victimOwnEnemyFamilies,
+} from './triggers';
 
 // ---------------------------------------------------------------------------
 // This module exposes TWO effective-stat accessors with deliberately different
@@ -263,33 +268,55 @@ export interface InflictionStats extends AppliedDotStats {
     splashModifier: number;
 }
 
+/** One provenance of DoT-channel modifiers for `liveInflictionStatsOf`: the applier itself, or
+ *  one ally whose "all allies" aura reaches it. `sourceCritPower` is that source's live crit
+ *  power: a victim-gated `dotDamage` bonus scales by its SOURCE's crit power (Wildfire's team
+ *  aura), never the recipient's. */
+export interface DotModifierSource {
+    abilities: readonly Ability[];
+    sourceCritPower: number;
+}
+
 /**
  * An actor's live `InflictionStats`, for a DoT or Bomb it inflicts outside its own cast (a Burner
  * proc on a counter, Ruiner's Bomb on an enemy repair). The same folds the turn loop's
  * `effectiveDamageStatsOf` makes for these channels: the named self statuses (all three self
- * channels, strongest per family) plus `standingDotModifiers` (`standingDotModifiersOf` plus the
- * allies' aura modifiers, already filtered for turn-blocked owners) gated at `outOfTurnModifierCtx`.
- * Attack is `liveOwnAttackOf`.
+ * channels, strongest per family) plus every source's modifiers (`standingDotModifiersOf` for the
+ * applier, the allies' aura modifiers; each already filtered for turn-blocked owners) gated at
+ * `outOfTurnModifierCtx`. Attack is `liveOwnAttackOf`.
  *
- * `lastTurn` supplies the two figures that are not the applier's own stats: the victim-side
- * Inc. DoT Damage Up baked at its last cast, and its victim-gated `dotDamage` modifiers (Wildfire).
+ * Victim-gated `dotDamage` modifiers (Wildfire) leave the fold and become `victimGatedDotDamage`
+ * entries, one per source, re-gated against the ticking victim at each tick (`victimDotMult`,
+ * engine.ts). `incomingDotPct` is the victim-side Inc. DoT Damage Up the applier baked at its last
+ * cast: it is not the applier's own stat.
  */
 export function liveInflictionStatsOf(
     statusEngine: StatusEngine,
     selfBuffLookup: Map<string, SelectedGameBuff[]>,
     actor: CombatActor,
     standingAttackModifiers: readonly Ability[],
-    standingDotModifiers: readonly Ability[],
-    lastTurn: Pick<AppliedDotStats, 'incomingDotPct' | 'victimGatedDotDamage'> | undefined
+    dotModifierSources: readonly DotModifierSource[],
+    incomingDotPct: number
 ): InflictionStats {
     const named = toDotAndPenModifiers(
         allSelfSourced(selfSourcedBuffs(statusEngine, selfBuffLookup, actor.id, true))
     );
-    // Victim-gated `dotDamage` (an ally's Wildfire aura) is re-gated per victim at each tick.
+    const ctx = outOfTurnModifierCtx(statusEngine, actor);
+    const split = dotModifierSources.map((src) => ({
+        src,
+        parts: partitionDotDamageAbilities([...src.abilities]),
+    }));
     const mod = modifierTotalsFromAbilities(
-        partitionDotDamageAbilities([...standingDotModifiers]).unconditional,
-        outOfTurnModifierCtx(actor)
+        split.flatMap((e) => e.parts.unconditional),
+        ctx
     );
+    // `enemyDebuffNames: []` opts the entry into name matching; the tick swaps in the victim's.
+    const victimGatedDotDamage = split
+        .filter((e) => e.parts.conditional.length > 0)
+        .map((e) => ({
+            abilities: e.parts.conditional,
+            ctx: { ...ctx, enemyDebuffNames: [], selfCritPower: e.src.sourceCritPower },
+        }));
     return {
         effectiveAttack: liveOwnAttackOf(
             statusEngine,
@@ -298,18 +325,16 @@ export function liveInflictionStatsOf(
             standingAttackModifiers
         ),
         outgoingDotPct: named.dotDamageModifier + mod.dotDamage,
-        incomingDotPct: lastTurn?.incomingDotPct ?? 0,
-        ...(lastTurn?.victimGatedDotDamage
-            ? { victimGatedDotDamage: lastTurn.victimGatedDotDamage }
-            : {}),
+        incomingDotPct,
+        ...(victimGatedDotDamage.length > 0 ? { victimGatedDotDamage } : {}),
         detonationDamageModifier: named.detonationDamageModifier + mod.detonationDamage,
         splashModifier: mod.bombSplashDamage,
     };
 }
 
-/** The ship's PASSIVE-slot modifiers on the DoT, detonation and bomb-splash channels that the turn
- *  loop folds into those figures, victim-status-gated `dotDamage` excluded (it is re-gated per
- *  victim at each tick). Equipment (Decimation) rides this slot. */
+/** The ship's PASSIVE-slot modifiers on the DoT, detonation and bomb-splash channels, victim-gated
+ *  `dotDamage` included (`liveInflictionStatsOf` splits it out). Equipment (Decimation) rides this
+ *  slot. */
 export function standingDotModifiersOf(skills: ShipSkills | undefined): Ability[] {
     const passive = (skills?.slots.find((sl) => sl.slot === 'passive')?.abilities ?? []).filter(
         (a) =>
@@ -319,7 +344,7 @@ export function standingDotModifiersOf(skills: ShipSkills | undefined): Ability[
                 a.config.channel === 'detonationDamage' ||
                 a.config.channel === 'bombSplashDamage')
     );
-    return partitionDotDamageAbilities(passive).unconditional;
+    return passive;
 }
 
 /** The ship's PASSIVE-slot self modifiers on the `attack` channel: the standing part of the turn
@@ -336,11 +361,11 @@ export function standingAttackModifiersOf(skills: ShipSkills | undefined): Abili
 }
 
 /** The gate ctx for a modifier read outside the turn loop: no cast, no victim, nothing landed;
- *  only the owner's live HP and shield state are real. */
-function outOfTurnModifierCtx(actor: CombatActor): ConditionContext {
+ *  only the owner's live HP, shield state and own status names are real. */
+function outOfTurnModifierCtx(statusEngine: StatusEngine, actor: CombatActor): ConditionContext {
     return buildRoundContext({
         selfHpPct: actor.stats.hp > 0 ? (100 * actor.currentHp) / actor.stats.hp : 100,
-        selfBuffNames: [],
+        selfBuffNames: selfBuffNamesForOwners(statusEngine, [actor.id]),
         landedEnemyDebuffCount: 0,
         corrosionStacks: 0,
         infernoStacks: 0,
@@ -451,14 +476,14 @@ export function effectiveOutgoingStatsOf(
                     (t.attackBuff +
                         attackPct +
                         (actor.preFight?.attackPct ?? 0) +
-                        standingAttackPct(standingAttackModifiers, actor)) /
+                        standingAttackPct(statusEngine, standingAttackModifiers, actor)) /
                         100) +
             t.attackFlatBuff,
         // Arcane Siege joins the sum, gated on the owner's LIVE shield pool (`ModifierChannel`).
         outgoingDamageBuffPct:
             t.outgoingDamageBuff +
             outgoingDamagePct +
-            separateOutgoingPct(separateModifiers, actor),
+            separateOutgoingPct(statusEngine, separateModifiers, actor),
         crit: s.crit + t.critBuff,
         critDamage: s.critDamage + t.critDamageBuff,
         defensePenetration:
@@ -481,24 +506,33 @@ export function separateOutgoingModifiersOf(skills: ShipSkills | undefined): Abi
     );
 }
 
-/** The sum of `separateModifiers`, percentage points, gated at a ctx that is NEUTRAL apart from
- *  the owner's live shield state — a hit thrown outside the turn loop has no cast to gate against, and Arcane
- *  Siege's only condition is `self-shield`. `reactiveSeparateOutgoingSubjects.test.ts` fails over
- *  the corpus the day an `outgoingDamageSeparate` modifier gates on another subject. */
 /** The sum of `standingAttackModifiers`, percentage points, at `outOfTurnModifierCtx`. */
 function standingAttackPct(
+    statusEngine: StatusEngine,
     standingAttackModifiers: readonly Ability[],
     actor: CombatActor
 ): number {
     if (standingAttackModifiers.length === 0) return 0;
-    return modifierTotalsFromAbilities([...standingAttackModifiers], outOfTurnModifierCtx(actor))
-        .attack;
+    return modifierTotalsFromAbilities(
+        [...standingAttackModifiers],
+        outOfTurnModifierCtx(statusEngine, actor)
+    ).attack;
 }
 
-function separateOutgoingPct(separateModifiers: readonly Ability[], actor: CombatActor): number {
+/** The sum of `separateModifiers`, percentage points, at `outOfTurnModifierCtx` — a hit thrown
+ *  outside the turn loop has no cast to gate against, and Arcane Siege's only condition is
+ *  `self-shield`. `reactiveSeparateOutgoingSubjects.test.ts` fails over the corpus the day an
+ *  `outgoingDamageSeparate` modifier gates on another subject. */
+function separateOutgoingPct(
+    statusEngine: StatusEngine,
+    separateModifiers: readonly Ability[],
+    actor: CombatActor
+): number {
     if (separateModifiers.length === 0) return 0;
-    return modifierTotalsFromAbilities([...separateModifiers], outOfTurnModifierCtx(actor))
-        .outgoingDamageSeparate;
+    return modifierTotalsFromAbilities(
+        [...separateModifiers],
+        outOfTurnModifierCtx(statusEngine, actor)
+    ).outgoingDamageSeparate;
 }
 
 /** True for an actor whose debuffs land whatever the affinity matchup (`alwaysLandsDebuffs`,

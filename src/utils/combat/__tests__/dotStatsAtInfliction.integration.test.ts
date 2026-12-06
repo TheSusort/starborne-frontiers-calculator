@@ -261,10 +261,50 @@ describe.each(['player', 'enemy'] as const)('DoTs inflicted out of turn (%s side
         expect(ticks.find((t) => t.round === 1)?.damage).toBeCloseTo(2 * STAT * 0.3 * 1.5, 6);
     });
 
+    it('a reactive DoT counts a passive DoT bonus gated on the applier’s own status', () => {
+        // Round 1: the holder's active grants it Focus Marker, then the slower opponent's hit
+        // lands the counter Inferno II; the opponent's round-2 turn start ticks it.
+        const counter = counterDot('inferno', 30);
+        const gatedMod = ab({
+            type: 'modifier',
+            target: 'self',
+            conditions: [{ subject: 'self-buff', derivable: true, buffName: 'Focus Marker' }],
+            config: { type: 'modifier', channel: 'dotDamage', value: 50, isMultiplicative: false },
+        });
+        const round2Tick = (buffName: string) =>
+            run(
+                side,
+                fastHolder,
+                { active: [selfBuff(buffName, {})], passive: [counter, gatedMod] },
+                [hit()]
+            ).ticks.find((t) => t.round === 2)?.damage;
+        expect(round2Tick('Inert Up')).toBeCloseTo(STAT * 0.3, 6);
+        expect(round2Tick('Focus Marker')).toBeCloseTo(STAT * 0.3 * 1.5, 6);
+    });
+
     // Round 1: the faster opponent hits the holder, and the counter Inferno II (30% of attack)
     // lands on it before the holder has acted.
     const slowHolder = { holder: 50, opponent: 200 };
     const counterInferno = counterDot('inferno', 30);
+
+    it('a reactive Inferno before the applier’s first turn carries its victim-gated DoT bonus', () => {
+        // "+50% DoT damage to enemies with Scorch Marker", re-gated against the ticking victim:
+        // the opponent grants itself the marker, hits, and its extra action's turn start ticks.
+        const victimGated = ab({
+            type: 'modifier',
+            target: 'self',
+            conditions: [{ subject: 'enemy-buff', derivable: true, buffName: 'Scorch Marker' }],
+            config: { type: 'modifier', channel: 'dotDamage', value: 50, isMultiplicative: false },
+        });
+        const round1Tick = (buffName: string) =>
+            run(side, slowHolder, { passive: [counterInferno, victimGated] }, [
+                selfBuff(buffName, {}),
+                hit(),
+                extraAction(),
+            ]).ticks.find((t) => t.round === 1)?.damage;
+        expect(round1Tick('Inert Up')).toBeCloseTo(STAT * 0.3, 6);
+        expect(round1Tick('Scorch Marker')).toBeCloseTo(STAT * 0.3 * 1.5, 6);
+    });
 
     it('a reactive Inferno ticks before the applier’s first turn', () => {
         // The opponent's extra action starts a second turn in round 1, which ticks the Inferno.
