@@ -6989,7 +6989,8 @@ export function runCombat(rawInput: CombatEngineInput): {
                                   ).parts
                                 : {}
                         );
-                        damage = damage * (after / before);
+                        // A zero composed factor already zeroed the hit; it stays 0.
+                        damage = before > 0 ? damage * (after / before) : 0;
                         if (redirectBasis) {
                             redirectBasis = { ...redirectBasis, incomingFactor: after };
                         }

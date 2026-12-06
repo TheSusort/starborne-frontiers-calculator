@@ -1242,8 +1242,12 @@ describe('replay: the owner team against Abyssal Mamma Maglienza Lv33 and her Ca
             .filter(({ entry }) => entry.kind === 'attack')
             .map(({ entry }) => entry.actorId);
         const firstEnemy = order.findIndex((id) => id === mamma || capoIds.has(id));
-        for (const name of ['Asphodel', 'Sentinel', 'Zeolite', 'Thresh'])
-            expect(order.indexOf(idOf(result, name))).toBeLessThan(firstEnemy);
+        expect(firstEnemy).toBeGreaterThanOrEqual(0);
+        for (const name of ['Asphodel', 'Sentinel', 'Zeolite', 'Thresh']) {
+            const at = order.indexOf(idOf(result, name));
+            expect(at).toBeGreaterThanOrEqual(0);
+            expect(at).toBeLessThan(firstEnemy);
+        }
         expect(capoIds.size).toBe(3);
         const firstDeath = entries.findIndex(({ entry }) => entry.kind === 'death');
         expect(

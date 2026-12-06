@@ -4836,17 +4836,17 @@ const DocumentationPage: React.FC = () => {
                                         Mamma Maglienza (level 33) with three level 135 Capo
                                         escorts, or General Colosso (level 32) with three level 124
                                         Major Grand escorts, or Eelun Naphula (level 32) with two
-                                        Sitri, Beleth and Corson. Mamma fills four cells and each
-                                        Capo one, Colosso fills four cells and each Major Grand one,
-                                        and Eelun fills four cells and each escort one, so the rest
-                                        of the enemy board stays closed and none of them can be
-                                        moved or removed alone. Shift+Click still opens the stat
-                                        editor on each. The enemy squad leader is replaced by a note
-                                        that bosses have none. Killing the boss wins the fight even
-                                        with escorts left standing. Mamma and the Capos hit a whole
-                                        row of your team: the fullest row for Mamma, the emptiest
-                                        for the Capos. Encounters need the normal board; None brings
-                                        the empty board back
+                                        Sitri, Beleth and Corson. Mamma fills four cells at level 32
+                                        and two at level 33, each Capo one, Colosso fills four cells
+                                        and each Major Grand one, and Eelun fills four cells and
+                                        each escort one, so the rest of the enemy board stays closed
+                                        and none of them can be moved or removed alone. Shift+Click
+                                        still opens the stat editor on each. The enemy squad leader
+                                        is replaced by a note that bosses have none. Killing the
+                                        boss wins the fight even with escorts left standing. Mamma
+                                        and the Capos hit a whole row of your team: the fullest row
+                                        for Mamma, the emptiest for the Capos. Encounters need the
+                                        normal board; None brings the empty board back
                                     </li>
                                     <li>
                                         Abyssal Fenri Khaliriz: he starts with two Torpedoes beside
