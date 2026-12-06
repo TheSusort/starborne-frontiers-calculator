@@ -222,6 +222,7 @@ import {
     registerReactiveListeners,
     claimHitRoot,
     setHitRoot,
+    setTurnStartPhase,
     hitRootInScope,
     eventSeqWatermark,
     selfBuffNamesForOwners,
@@ -3375,7 +3376,7 @@ export function runCombat(rawInput: CombatEngineInput): {
     // A plain array, not a getter: `enemyAttackerActors` is never mutated after construction, so
     // the MEMBERSHIP is fixed for the run while each member's containers are still read live at
     // reporting time. A summon does not add actors: it re-arms a destroyed member in place
-    // (`processSummons`), whose containers `reviveActor` replaces with empty ones, and which
+    // (`rearmDeadAdds`), whose containers `reviveActor` replaces with empty ones, and which
     // `dotCarrierReports` reads as live again because its `destroyedRound` is cleared.
     const dotCarrierActors: CombatActor[] = [...enemyAttackerActors];
 
@@ -4308,6 +4309,9 @@ export function runCombat(rawInput: CombatEngineInput): {
         applierId: string | undefined,
         amount: number
     ) => void = () => {};
+    // Installed by the round loop beside `rearmDeadAdds` (it closes over the round's turn pools);
+    // read through the binding at call time. No-op until the first round installs it.
+    let reviveAllyHook: (casterId: string, addId: string) => void = () => {};
     // The SHARED healing ctx (built once; closures capture the live target + currentRoundHealing
     // through the `let`/the target reference). Constructed whenever `healTarget` is set — which
     // includes `'battle'` runs (battle mode anchors `healTarget` to the focus actor above), NOT
@@ -4318,6 +4322,7 @@ export function runCombat(rawInput: CombatEngineInput): {
     const healingCtx: HealingRuntimeCtx | undefined = healTarget
         ? {
               targetId: healTarget.id,
+              reviveAlly: (casterId, addId) => reviveAllyHook(casterId, addId),
               perRecipientApply: (input.perRecipientHealApply ?? false) || runMode === 'battle',
               credit: (actorId, bucket, amount) => {
                   healFor(actorId)[bucket] += amount;
@@ -5231,6 +5236,48 @@ export function runCombat(rawInput: CombatEngineInput): {
     const outgoingAbilitiesOf = (id: string): Ability[] =>
         livePassiveEntries(id, outgoingAbilitiesById.get(id) ?? []);
 
+    // "While this unit is alive, all other allies take N% less damage" (`ally-damage-reduction`):
+    // carrier id → the percentage its side's OTHER units take less. Built from BOTH runtime maps
+    // and keyed on the kit text, so either side can carry it.
+    const allyDamageAuraByOwnerId = new Map<string, number>();
+    for (const rt of [...runtimesById.values(), ...enemyPlayerRuntimeByActorId.values()]) {
+        for (const slot of rt.castSkills.slots) {
+            if (slot.slot !== 'passive') continue;
+            for (const a of slot.abilities) {
+                if (a.config.type !== 'ally-damage-reduction') continue;
+                allyDamageAuraByOwnerId.set(rt.actor.id, a.config.pct);
+            }
+        }
+    }
+    /** The actors alive when the current turn's cast began, or null outside a cast (start/end of
+     *  round drains and the turn-start damage before the cast), where liveness is read live. Read by the reductions that count living allies
+     *  (`allyDamageAuraFactorFor`, `livingAlliesOf`): a cast that kills an ally still counts it for
+     *  every one of its victims, the next cast does not (owner rulings 2026-12-06, #519). Set at
+     *  the start of each cast, cleared when the next turn is selected. */
+    let aliveAtCastStart: ReadonlySet<string> | null = null;
+    /** Freeze the living roster for the cast about to begin (`aliveAtCastStart`). Taken after the
+     *  acting unit's turn-start damage, which reads liveness live. */
+    const beginCastLiveness = (): void => {
+        aliveAtCastStart = new Set(
+            allActors.filter((a) => a.currentHp > 0 && isActorAlive(a.id)).map((a) => a.id)
+        );
+    };
+    const countsAsAliveThisCast = (actorId: string): boolean =>
+        aliveAtCastStart ? aliveAtCastStart.has(actorId) : isActorAlive(actorId);
+    /** The product of `(1 - pct/100)` over every carrier on `victimId`'s side other than the victim
+     *  that counts as alive. Its own factor outside the non-defence cap: see
+     *  `IncomingReductionParts.livingAllyFactor`. */
+    const allyDamageAuraFactorFor = (victimId: string): number => {
+        if (allyDamageAuraByOwnerId.size === 0) return 1;
+        const side = allActorsById.get(victimId)?.side;
+        let factor = 1;
+        for (const [ownerId, pct] of allyDamageAuraByOwnerId) {
+            if (ownerId === victimId || allActorsById.get(ownerId)?.side !== side) continue;
+            if (!countsAsAliveThisCast(ownerId) || isTurnBlocked(ownerId)) continue;
+            factor *= Math.max(0, 1 - pct / 100);
+        }
+        return factor;
+    };
     // Meatshield (R4 refit-active passive — APPROXIMATION): per-actor set of ids
     // carrying an active `defense-substitution` passive, side-agnostic (a carrier can be on
     // either team — mirrors incomingAbilitiesById/outgoingAbilitiesById above). Built once from
@@ -5461,7 +5508,7 @@ export function runCombat(rawInput: CombatEngineInput): {
     // The victim's own DoT reductions (Vortex Veil, Voron's passive) as one multiplier on a DoT
     // tick or detonation landing on it; the composition rule lives in `composeDotReductionFactor`.
     // A DoT has no single attacker, so the attacker-gated conditions read as unmet.
-    const incomingDotReductionFor = (victimId: string, dotType: TickableDoTType): number =>
+    const ownDotReductionFor = (victimId: string, dotType: TickableDoTType): number =>
         composeDotReductionFactor(
             incomingReductionPartsForHit(incomingAbilitiesOf(victimId), {
                 didCrit: false,
@@ -5483,7 +5530,7 @@ export function runCombat(rawInput: CombatEngineInput): {
      *  detonate-DoT burst takes the stronger of it and the victim's DoT reduction for that family,
      *  never both (`detonatedDotFactor`). `bomb` marks a Bomb burst or Bomb splash, the only
      *  detonations a `bombOnly` reduction applies to. */
-    const incomingDetonationReductionFor = (victimId: string, bomb = false): number =>
+    const ownDetonationReductionFor = (victimId: string, bomb = false): number =>
         composeDotReductionFactor(
             incomingReductionPartsForHit(incomingAbilitiesOf(victimId), {
                 didCrit: false,
@@ -5500,13 +5547,18 @@ export function runCombat(rawInput: CombatEngineInput): {
                 bombDetonation: bomb,
             })
         );
+    /** A DoT tick's factor: the victim's own DoT reductions, then an ally aura's factor
+     *  (`allyDamageAuraFactorFor`). */
+    const incomingDotReductionFor = (victimId: string, dotType: TickableDoTType): number =>
+        ownDotReductionFor(victimId, dotType) * allyDamageAuraFactorFor(victimId);
+    /** A detonation's factor: `ownDetonationReductionFor` times the ally aura's factor. */
+    const incomingDetonationReductionFor = (victimId: string, bomb = false): number =>
+        ownDetonationReductionFor(victimId, bomb) * allyDamageAuraFactorFor(victimId);
     /** A detonated DoT is both a DoT and a detonation; one "less damage from DoTs and
      *  Detonations" clause reduces it once, so the stronger of the two factors applies. */
     const detonatedDotFactor = (victimId: string, dotType: TickableDoTType): number =>
-        Math.min(
-            incomingDotReductionFor(victimId, dotType),
-            incomingDetonationReductionFor(victimId)
-        );
+        Math.min(ownDotReductionFor(victimId, dotType), ownDetonationReductionFor(victimId)) *
+        allyDamageAuraFactorFor(victimId);
     // Orel: does the given actor (the ATTACKER of an incoming hit) currently carry Taunt
     // (a self-buff it granted itself) or Provoke (a debuff placed on it by someone else)? Sibling
     // to attackerHasDot — same "evaluated against the attacker" shape, different status family.
@@ -5529,7 +5581,11 @@ export function runCombat(rawInput: CombatEngineInput): {
         const side = allActorsById.get(victimId)?.side;
         if (side === undefined) return 0;
         return actorsBySide(side).filter(
-            (x) => x.id !== victimId && x.currentHp > 0 && x.destroyedRound === undefined
+            (x) =>
+                x.id !== victimId &&
+                (aliveAtCastStart
+                    ? aliveAtCastStart.has(x.id)
+                    : x.currentHp > 0 && x.destroyedRound === undefined)
         ).length;
     };
     const hitReductionFor = (
@@ -5565,10 +5621,19 @@ export function runCombat(rawInput: CombatEngineInput): {
         if (baseline !== 0) leader.push(baseline);
         const critTerm = didCrit ? -(victimPre?.incomingCritDamage ?? 0) : 0;
         if (critTerm !== 0) leader.push(critTerm);
-        const composed =
+        const auraFactor = allyDamageAuraFactorFor(victimId);
+        const withLeader =
             leader.length === 0
                 ? kit
                 : mergeIncomingReductionParts(kit, { passivePct: 0, separatePcts: leader });
+        const composed =
+            auraFactor === 1
+                ? withLeader
+                : mergeIncomingReductionParts(withLeader, {
+                      passivePct: 0,
+                      separatePcts: [],
+                      livingAllyFactor: auraFactor,
+                  });
         // A bounty boss is exempt from the non-defence cap, whatever its kit carries.
         const parts: IncomingReductionParts =
             allActorsById.get(victimId)?.isBoss === true
@@ -11984,7 +12049,10 @@ export function runCombat(rawInput: CombatEngineInput): {
 
         /**
          * A cast's summons ("summons two torpedoes in the top row"), run once the cast has
-         * resolved. The roster is fixed for the run, so a summon re-arms instead of adding: every
+         * resolved, and a cast's named revive ("revives Beleth"), run at the START of the cast
+         * through `reviveAllyHook` so the cast's own shields and extra actions reach the revived
+         * ally (the extra-action grants are queued after the cast, so the pool reset below cannot
+         * zero them). The roster is fixed for the run, so a summon re-arms instead of adding: every
          * DEAD actor on the summoner's side whose ship is the bounty add `addId` comes back in its
          * own cell as a fresh combatant (owner ruling 2026-11-16: a living one is left alone):
          *  - `reviveActor` (state.ts): alive, full HP, its starting shield pool, no charges, no
@@ -12003,7 +12071,7 @@ export function runCombat(rawInput: CombatEngineInput): {
          * ally-directed pre-combat grants are NOT re-granted to the revived actor, so a summon of
          * anything with those mechanics must revisit them here.
          */
-        const processSummons = (summoner: CombatActor, addIds: readonly string[]): void => {
+        const rearmDeadAdds = (summoner: CombatActor, addIds: readonly string[]): void => {
             if (addIds.length === 0 || sideIsWiped()) return;
             for (const actor of actorsBySide(summoner.side)) {
                 if (actor.destroyedRound === undefined || actor.shipId === undefined) continue;
@@ -12038,6 +12106,10 @@ export function runCombat(rawInput: CombatEngineInput): {
                 );
                 seedPreCombatShields([rt]);
             }
+        };
+        reviveAllyHook = (casterId, addId) => {
+            const caster = allActorsById.get(casterId);
+            if (caster) rearmDeadAdds(caster, [addId]);
         };
 
         // `inTurnLoop` is true only while the selection loop body walks. The two drains outside the
@@ -12688,6 +12760,7 @@ export function runCombat(rawInput: CombatEngineInput): {
         const burstAtTurnStart = (actor: CombatActor, opposing: CombatActor[]): void => {
             const watermark = eventSeqWatermark();
             setHitRoot(undefined);
+            setTurnStartPhase(`${castRootBase ?? 'cast:none'}:turn-start`);
             applyPositionedTimedBurst(actor, sink, opposing);
             const held: Record<Side, Intent[]> = { player: [], enemy: [] };
             for (const side of ['player', 'enemy'] as const) {
@@ -12701,6 +12774,8 @@ export function runCombat(rawInput: CombatEngineInput): {
             drainReactions();
             for (const side of ['player', 'enemy'] as const)
                 intentQueues[side].unshift(...held[side]);
+            setTurnStartPhase(undefined);
+            beginCastLiveness();
             setHitRoot(castHitRoot(0), 0);
         };
 
@@ -12897,6 +12972,7 @@ export function runCombat(rawInput: CombatEngineInput): {
             // again picked by speed AMONG end-of-round actors but unconditionally after every normal
             // action. Returns undefined once both pools are empty → the round ends.
             const selectNext = (): CombatActor | undefined => {
+                aliveAtCastStart = null;
                 const normal = selectNextBySpeed(roundActors, pendingOf, effectiveSpeedOf);
                 if (normal) {
                     pending.set(normal.id, pendingOf(normal.id) - 1);
@@ -12969,7 +13045,7 @@ export function runCombat(rawInput: CombatEngineInput): {
                 // is the one intake that runs in this same turn yet passes byDirectDamage:false,
                 // so it never uses this value as a killer.
                 actingActorId = actor.id;
-                // The bounty adds this turn's cast summons (`processSummons`).
+                // The bounty adds this turn's cast summons (`rearmDeadAdds`).
                 let castSummons: readonly string[] = [];
                 // This turn's cast opens a new reaction chain per sub-attack (`castHitRoot`).
                 castRootBase = `cast:${++castRootSeq}`;
@@ -14402,7 +14478,7 @@ export function runCombat(rawInput: CombatEngineInput): {
                     } // end stasis gate (real-enemy branch)
                 }
 
-                processSummons(actor, castSummons);
+                rearmDeadAdds(actor, castSummons);
                 // Drain point (b): follow-ups triggered by this actor's turn body run as
                 // "consecutive actions" within the turn — BEFORE the owner Post Turn. A status
                 // they land on this actor takes the own-turn reprieve (R123); one they land on

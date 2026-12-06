@@ -197,6 +197,23 @@ export function forcingProvoker(
     return living.find((a) => a.id === acting.provokedBy);
 }
 
+/** `acting` with the cast's own Taunt / Provoke / Concentrate Fire bypasses (`ParsedTarget`)
+ *  folded in. */
+function actingForCast(
+    target: ParsedTarget | undefined,
+    acting?: PositionalActing
+): PositionalActing | undefined {
+    if (!target?.ignoresTaunt && !target?.ignoresProvoke && !target?.ignoresConcentrateFire) {
+        return acting;
+    }
+    return {
+        ...acting,
+        ignoresTaunt: acting?.ignoresTaunt || target.ignoresTaunt,
+        ignoresProvoke: acting?.ignoresProvoke || target.ignoresProvoke,
+        ignoresConcentrateFire: acting?.ignoresConcentrateFire || target.ignoresConcentrateFire,
+    };
+}
+
 /** True when Stealth hides nobody from this cast: the attacker (ship-level `acting`) or the
  *  cast's own target (per-ability `target.ignoresStealth`) ignores it. */
 function ignoresStealthFor(target: ParsedTarget | undefined, acting?: PositionalActing): boolean {
@@ -221,8 +238,9 @@ export function targetableEnemies(
     target: ParsedTarget | undefined,
     opposingLiving: CombatActor[],
     statusOf?: (id: string) => ActorTargetingStatus | undefined,
-    acting?: PositionalActing
+    actingOfAttacker?: PositionalActing
 ): CombatActor[] {
+    const acting = actingForCast(target, actingOfAttacker);
     const living = livingPlaced(opposingLiving);
     if (!statusOf) return living;
     if (!acting?.ignoresConcentrateFire) {
@@ -280,7 +298,8 @@ function visibleAmong(
  * @param acting - Optional context for the acting attacker. `provokedBy` is the id of the
  *   actor that provoked this attacker (pre-resolved by the engine). `ignoresTaunt` /
  *   `ignoresProvoke` skip their own override, but NOT Concentrate Fire. `ignoresStealth` skips
- *   the stealth visibility filter (step 4) for this attacker.
+ *   the stealth visibility filter (step 4) for this attacker. The cast's own `ParsedTarget`
+ *   `ignoresTaunt` / `ignoresProvoke` / `ignoresConcentrateFire` add to these (`actingForCast`).
  */
 export function resolvePositionalTarget(
     actorPosition: Position,
@@ -314,8 +333,9 @@ export function resolvePositionalTargetCell(
     target: ParsedTarget,
     opposingLiving: CombatActor[],
     statusOf?: (id: string) => ActorTargetingStatus | undefined,
-    acting?: PositionalActing
+    actingOfAttacker?: PositionalActing
 ): PositionalTargetHit | null {
+    const acting = actingForCast(target, actingOfAttacker);
     const living = livingPlaced(opposingLiving);
     if (living.length === 0) {
         return null;

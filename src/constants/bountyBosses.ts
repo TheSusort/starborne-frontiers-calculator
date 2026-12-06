@@ -224,7 +224,36 @@ export const BOUNTY_BOSSES: readonly BountyBoss[] = [
         chargeSkillCharge: 3,
         passiveSkillText:
             'When an ally dies, the next Active also applies a second <unit-skill>Acidic Decay III</unit-skill> for 1 turn, all allies <unit-aid>add 1 charge</unit-aid> to their Charged Skill. At the start of each round, the Boss <unit-damage>repairs 12% of its Max HP</unit-damage> for each other living ally. At the end of each turn, the Boss gains <unit-skill>Enrage Hacking III</unit-skill>. The Boss is immune to Control debuffs and Charge Loss effects.',
+        kitByLevel: {
+            33: {
+                name: 'Abyssal Eelun Naphula',
+                imageKey: 'Abyssal_Eelun_Naphula',
+                activeSkillText:
+                    'The Boss grants all allies a <unit-damage>Shield equal to 11%</unit-damage> of its Max HP and inflicts <unit-skill>Acidic Decay III</unit-skill> on all enemies for 2 turns.',
+                chargeSkillText:
+                    'The Boss revives Beleth, grants a <unit-damage>Shield equal to 11%</unit-damage> of its Max HP to all allies, and gives <unit-skill>one extra end of round action</unit-skill> to all other allies. Additionally, it inflicts <unit-skill>Acidic Decay III</unit-skill> on all enemies for 3 turns.',
+                chargeSkillCharge: 3,
+                passiveSkillText:
+                    'When an ally dies, the next Active also inflicts <unit-skill>Acidic Decay III</unit-skill> for 1 turn, all allies <unit-aid>add 1 charge</unit-aid> to their Charged Skill.<br />At the end of each turn, The Boss gains <unit-skill>Enrage Hacking III</unit-skill>.<br />The Boss is immune to Control debuffs and Charge Loss effects.',
+            },
+        },
         statsByLevel: {
+            33: {
+                hp: 428966,
+                // Read off the in-game stat screen.
+                attack: 9535,
+                defence: 18530,
+                hacking: 301,
+                security: 244,
+                crit: 7,
+                critDamage: 13,
+                speed: 140,
+                hpRegen: 0,
+                shield: 0,
+                shieldPenetration: 0,
+                defensePenetration: 0,
+                damageReduction: 0,
+            },
             32: {
                 hp: 219155,
                 // Stats are read off the in-game stat screen. She deals no damage.
@@ -506,6 +535,109 @@ export const BOUNTY_ADDS: readonly BountyAdd[] = [
             damageReduction: 0,
         },
     },
+    {
+        id: 'sitri',
+        name: 'Abyssal Sitri',
+        affinity: 'chemical',
+        type: 'ATTACKER',
+        imageKey: 'Abyssal_Sitri',
+        level: 135,
+        activeTarget: 'front-skip-defenders',
+        activePattern: 'Pattern-Cone-Range-1',
+        chargedTarget: 'front-skip-defenders',
+        chargedPattern: 'Pattern-Cone-Range-1',
+        activeSkillText:
+            'This attack ignores Defenders, deals <unit-damage>140% damage</unit-damage>, and inflicts <unit-skill>Corrosion II</unit-skill> for 2 turns.',
+        chargeSkillText:
+            'This attack ignores Defenders, deals <unit-damage>200% damage</unit-damage>, and inflicts <unit-skill>Corrosion II</unit-skill> for 2 turns.',
+        chargeSkillCharge: 3,
+        passiveSkillText: '',
+        stats: {
+            hp: 46857,
+            // Read off the in-game stat screen.
+            attack: 17112,
+            defence: 8492,
+            hacking: 250,
+            security: 88,
+            crit: 17,
+            critDamage: 55,
+            speed: 130,
+            hpRegen: 0,
+            shield: 0,
+            shieldPenetration: 0,
+            defensePenetration: 0,
+            damageReduction: 0,
+        },
+    },
+    {
+        id: 'beleth',
+        name: 'Abyssal Beleth',
+        affinity: 'chemical',
+        type: 'SUPPORTER',
+        imageKey: 'Abyssal_Beleth',
+        level: 135,
+        activeTarget: 'all-allies',
+        activePattern: 'Pattern-Support-All',
+        chargedTarget: 'all-allies',
+        chargedPattern: 'Pattern-Support-All',
+        activeSkillText:
+            'This Unit <unit-aid>cleanses 2 debuffs</unit-aid> from all allies, grants all allies <unit-skill>Defense Up II</unit-skill> and <unit-skill>Attack Up II</unit-skill> for 1 turn and then repairs all allies for <unit-damage>repairs 20%</unit-damage> of its Max HP',
+        chargeSkillText:
+            'This Unit <unit-aid>adds 2 charges</unit-aid> to all allies, grants all allies <unit-skill>Defense Up III</unit-skill> and <unit-skill>Attack Up III</unit-skill> for 2 turns and then repairs all allies for <unit-damage>repairs 30%</unit-damage> of its Max HP',
+        chargeSkillCharge: 2,
+        passiveSkillText: '',
+        stats: {
+            hp: 66664,
+            // Read off the in-game stat screen.
+            attack: 5939,
+            defence: 13021,
+            hacking: 241,
+            security: 169,
+            crit: 9,
+            critDamage: 22,
+            speed: 135,
+            hpRegen: 0,
+            shield: 0,
+            shieldPenetration: 0,
+            defensePenetration: 0,
+            damageReduction: 0,
+        },
+    },
+    {
+        id: 'corson',
+        name: 'Abyssal Corson',
+        affinity: 'chemical',
+        type: 'DEFENDER',
+        imageKey: 'Abyssal_Corson',
+        level: 135,
+        activeTarget: 'front-skip-defenders',
+        activePattern: 'Pattern-Cone-Range-1',
+        chargedTarget: 'front-skip-defenders',
+        chargedPattern: 'Pattern-Cone-Range-1',
+        activeSkillText:
+            "This attack ignores Defenders and all targeting changing effects, deals <unit-damage>damage equal to 130%</unit-damage> of this Unit's Defense, and inflicts <unit-skill>Corrosion II</unit-skill> for 3 turns.",
+        chargeSkillText:
+            'This Unit gains <unit-skill>Taunt</unit-skill> for 2 turns and deals <unit-damage>damage equal to 130%</unit-damage> of its Defense, ignoring Defenders and all targeting changing effects, then inflicts <unit-skill>Corrosion III</unit-skill> for 3 turns.',
+        chargeSkillCharge: 2,
+        passiveSkillText:
+            'At the start of combat, this Unit applies <unit-skill>Provoke</unit-skill> to all enemies for 1 turn.<br />While this unit is alive, all other allies take <unit-damage>40% less damage</unit-damage>.',
+        stats: {
+            hp: 151386,
+            // Read off the in-game stat screen.
+            attack: 9230,
+            defence: 15734,
+            hacking: 250,
+            security: 184,
+            crit: 1,
+            critDamage: 22,
+            speed: 116,
+            hpRegen: 0,
+            shield: 0,
+            shieldPenetration: 0,
+            defensePenetration: 0,
+            damageReduction: 0,
+        },
+    },
 ];
 
 export interface BountyEncounter {
@@ -560,6 +692,16 @@ export const BOUNTY_ENCOUNTERS: readonly BountyEncounter[] = [
             { addId: 'beleth', level: 124, position: 'M3' },
             { addId: 'corson', level: 124, position: 'M4' },
             { addId: 'sitri', level: 124, position: 'B3' },
+        ],
+    },
+    {
+        bountyId: 'eelun',
+        level: 33,
+        adds: [
+            { addId: 'sitri', level: 135, position: 'T4' },
+            { addId: 'beleth', level: 135, position: 'M3' },
+            { addId: 'corson', level: 135, position: 'M4' },
+            { addId: 'sitri', level: 135, position: 'B4' },
         ],
     },
 ];

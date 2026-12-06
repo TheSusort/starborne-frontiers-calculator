@@ -340,6 +340,9 @@ export interface Intent {
          *  no `inflictionReaction` is stamped the infliction is that actor's own cast, so
          *  `rootCastKey` keys the cast on it. */
         inflictorId?: string;
+        /** The action an ally's death happened in (`deathActionInScope`); `oncePerRootCast` on
+         *  `on-ally-destroyed` keys on it. Absent for a death outside any action. */
+        deathAction?: string;
         /** The damage of the triggering event, used by a reactive heal/shield to scale off
          *  that hit rather than the owner's max HP. Two consumers: `basis:'damage-dealt'`
          *  (ability-performed — damage the owner DEALT, e.g. Bloodthirst) and
@@ -2409,7 +2412,18 @@ export function registerReactiveListeners(args: {
                     bus.on('ship-destroyed', (e) => {
                         // Owner-excluded (a destroyed ship cannot take the extra-action grant) —
                         // see the trigger doc block's on-ally-destroyed entry.
-                        if (isSameSideAlly(e.actorId, ownerId)) enqueue(intent);
+                        if (!isSameSideAlly(e.actorId, ownerId)) return;
+                        // The action that destroyed it, for `oncePerRootCast` (see the
+                        // on-enemy-destroyed stamp below).
+                        enqueue({
+                            ...intent,
+                            eventCtx: {
+                                ...intent.eventCtx,
+                                inflictorId: e.killerId ?? e.actorId,
+                                deathAction: deathActionInScope(),
+                                ...inflictionReactionCtx(e),
+                            },
+                        });
                     });
                     break;
                 case 'on-enemy-destroyed':
@@ -4814,11 +4828,15 @@ function passesOncePerRootCastGate(
 ): boolean {
     const scope = intent.ability.oncePerRootCast;
     if (scope === undefined) return true;
-    const root = rootCastKey(
-        ctx,
-        intent.eventCtx?.inflictorId ?? intent.ownerId,
-        intent.eventCtx?.inflictionReaction
-    );
+    const deathAction = intent.eventCtx?.deathAction;
+    const root =
+        deathAction !== undefined
+            ? `death:${deathAction}`
+            : rootCastKey(
+                  ctx,
+                  intent.eventCtx?.inflictorId ?? intent.ownerId,
+                  intent.eventCtx?.inflictionReaction
+              );
     const key =
         `${intent.ownerId}:${intent.ability.id}:root-${root}${castHitSuffix(intent)}` +
         (scope === 'per-victim' ? `:${victimId ?? ''}` : '');
@@ -5543,6 +5561,23 @@ export function setHitRoot(root: string | undefined, subAttackIndex?: number): v
     currentHitSubAttack = root === undefined ? undefined : subAttackIndex;
 }
 
+/** The turn-start phase (Bomb detonations and the reactions they wake) in scope, which opens no
+ *  cast chain: a death in it belongs to this phase of the acting unit's turn, not to the killer's
+ *  latest cast. Undefined outside it. */
+let currentTurnStartPhase: string | undefined;
+
+/** Engine-side: name the turn-start phase now resolving, or clear it with undefined. */
+export function setTurnStartPhase(phase: string | undefined): void {
+    currentTurnStartPhase = phase;
+}
+
+/** The action a death happening now belongs to: its cast chain, else the turn-start phase in
+ *  scope, else undefined (round boundaries). `oncePerRootCast` on `on-ally-destroyed` groups
+ *  deaths by it. */
+function deathActionInScope(): string | undefined {
+    return currentHitRoot ?? currentTurnStartPhase;
+}
+
 /** The reaction chain in scope right now (see `currentHitRoot`), or undefined. */
 export function hitRootInScope(): string | undefined {
     return currentHitRoot;
@@ -6175,6 +6210,10 @@ function resolveIntent(intent: Intent, rawCtx: IntentExecContext): void {
         // a future ability combines them, move this mark below the target-resolution guard so a
         // no-living-target round doesn't burn the charge.
         if (intent.ability.oncePerRound) ctx.oncePerRoundConsumed?.add(onceKey);
+        if (cfg.oncePerCombat) {
+            if (ctx.oncePerCombatFired?.has(onceKey)) return;
+            ctx.oncePerCombatFired?.add(onceKey);
+        }
         // "once per round per enemy" cap (Ruiner's Bomb-on-repair). A DEDICATED
         // flag — not the plain oncePerRound gate above, which caps once per round OVERALL — so a
         // DIFFERENT enemy repairing still procs even if one enemy already consumed the cap this
@@ -6241,13 +6280,15 @@ function resolveIntent(intent: Intent, rawCtx: IntentExecContext): void {
         const applicationTargetIds: (string | undefined)[] =
             intent.ability.repairedRecipientTargeted && intent.eventCtx?.repairedEnemyIds?.length
                 ? intent.eventCtx.repairedEnemyIds
-                : intent.ability.target === 'adjacent-enemies'
-                  ? intent.eventCtx?.victimId !== undefined
-                      ? (ctx.adjacentOpposingIdsFor?.(intent.eventCtx.victimId) ?? [])
-                      : []
-                  : !selectsOwnTarget && intent.eventCtx?.critVictimIds !== undefined
-                    ? intent.eventCtx.critVictimIds
-                    : [counterTargetId];
+                : intent.ability.target === 'all-enemies' && cfg.oncePerCombat
+                  ? (ctx.livingOpposingActorIds?.(intent.ownerId) ?? [])
+                  : intent.ability.target === 'adjacent-enemies'
+                    ? intent.eventCtx?.victimId !== undefined
+                        ? (ctx.adjacentOpposingIdsFor?.(intent.eventCtx.victimId) ?? [])
+                        : []
+                    : !selectsOwnTarget && intent.eventCtx?.critVictimIds !== undefined
+                      ? intent.eventCtx.critVictimIds
+                      : [counterTargetId];
         // The recipient's role, lifted off the global gate by `liftsEnemyRoleGate` (Amartya's
         // "on that defender"), is asked of each recipient on its own.
         const recipientRoleConditions = RECIPIENT_ROLE_DEBUFF_TRIGGERS.has(intent.ability.trigger)

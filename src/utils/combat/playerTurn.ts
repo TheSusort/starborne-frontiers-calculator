@@ -35,6 +35,7 @@ import {
     gateConditions,
     extraActionsFromSkill,
     summonsFromSkill,
+    revivesFromSkill,
     partitionDotDamageAbilities,
     type ExtraActionGrant,
 } from '../abilities/applyAbilities';
@@ -286,6 +287,9 @@ export interface HealingRuntimeCtx {
      *  not a repair PERFORMED. See `HealingRoundEngine.perRecipient`'s doc for the full contract
      *  and `creditPerformedRepair` in engine.ts for the in-engine twin. */
     creditPerformed?: (sourceId: string, amount: number) => void;
+    /** Re-arms the dead actor on `casterId`'s side that is the bounty add `addId` ("revives
+     *  Beleth"); a living one is left alone. Absent → a `revive-ally` clause does nothing. */
+    reviveAlly?: (casterId: string, addId: string) => void;
     /** A recipient's max HP — engine.ts's `maxHpOf`, static for the fight. */
     recipientMaxHp: (actorId: string) => number;
     /** A recipient's incoming-repair % as it stands now (`liveHealChannelPct`). Callers here
@@ -566,7 +570,7 @@ export interface PlayerTurnResult {
      *  re-insertion + the oncePerRound/backstop bookkeeping. */
     extraActionGrants: ExtraActionGrant[];
     /** Bounty-add ids this turn's firing skill summons (pre-gated). The ENGINE re-arms them once
-     *  the cast has resolved (`processSummons`). */
+     *  the cast has resolved (`rearmDeadAdds`). */
     summons: string[];
     /** Per-cast attacker-side damage scalars for the positional apply path.
      *  Populated from the SAME locals that feed the aggregate `directDamage`, so feeding
@@ -5512,6 +5516,9 @@ export function runPlayerTurn(args: PlayerTurnArgs): PlayerTurnResult {
         return undefined;
     };
     const { gatedSkill, ctxFor } = gateFiringAbilities(firingSkill, ctx, struckSelfGainGate);
+    // A named revive resolves first in written order: the cast's own shields and extra actions
+    // then reach the revived ally.
+    for (const addId of revivesFromSkill(gatedSkill)) args.healing?.reviveAlly?.(actor.id, addId);
 
     // Control inflictions (Stasis, Provoke, Taunt, Concentrate Fire, Disable): emit `control-applied`
     // so reactions (on-stasis-applied) can fire. Each control effect's combat impact is modelled
