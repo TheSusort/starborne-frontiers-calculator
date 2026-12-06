@@ -210,6 +210,7 @@ export const ABILITY_TYPE_TARGET_SIDES: Record<AbilityType, 'self' | 'enemy' | '
     'extra-action': 'self',
     // Re-arms the caster's own side.
     summon: 'self',
+    'restore-allies': 'self',
     heal: 'self',
     shield: 'self',
     cleanse: 'self',

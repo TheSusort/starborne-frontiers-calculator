@@ -4276,6 +4276,13 @@ export function runCombat(rawInput: CombatEngineInput): {
     // round alongside repairedThisRound.
     const hitThisRound = new Set<string>();
 
+    // Actors that cast their charged skill this round (`restore-allies`' gate). Cleared at each
+    // round top.
+    const chargedCastThisRound = new Set<string>();
+    bus.on('skill-fired', (e) => {
+        if (e.slot === 'charged') chargedCastThisRound.add(e.actorId);
+    });
+
     // Once-per-attack guard. Cleared at every actor turn-start so all per-hit `attacked`
     // events of ONE sub-attack collapse to a single counter, while a separate later attack (a
     // different turn) counters again. NOT per-round. The key carries the triggering
@@ -6365,6 +6372,7 @@ export function runCombat(rawInput: CombatEngineInput): {
         // reactive heals fired by that emit correctly count toward THIS round (C2b-3).
         repairedThisRound.clear();
         hitThisRound.clear();
+        chargedCastThisRound.clear();
         // Reset the reactive dealt-amount slot each round so a
         // basis:'damage-dealt' shield can never read a stale value from a previous round if its
         // paired reactive-damage proc is gated out (differing procChance/oncePerRound/condition)
@@ -12004,6 +12012,35 @@ export function runCombat(rawInput: CombatEngineInput): {
          * ally-directed pre-combat grants are NOT re-granted to the revived actor, so a summon of
          * anything with those mechanics must revisit them here.
          */
+        const reArm = (summoner: CombatActor, actor: CombatActor, rt: PlayerActorRuntime): void => {
+            reviveActor(actor, maxHpOf(actor.id));
+            statusEngine.clearAll(actor.id);
+            cheatDeathConsumed.delete(actor.id);
+            cheatDeathConsumedRound.delete(actor.id);
+            // The round's row needs a focus turn: a focus re-armed before its slot came up
+            // gets the no-action turn its emptied pool no longer produces.
+            if (actor.id === focusActorId && pendingOf(actor.id) > 0) {
+                pushSynthesizedFocusSkipTurn();
+            }
+            pending.set(actor.id, 0);
+            endOfRoundPending.set(actor.id, 0);
+            bus.emit({
+                type: 'ship-revived',
+                actorId: actor.id,
+                round: r,
+                summonerId: summoner.id,
+            });
+            seedPassiveTimedStatuses(
+                [rt],
+                statusEngine,
+                bus,
+                actor.side === 'player' ? enemyType : undefined,
+                r,
+                factionOf
+            );
+            seedPreCombatShields([rt]);
+        };
+
         const processSummons = (summoner: CombatActor, addIds: readonly string[]): void => {
             if (addIds.length === 0 || sideIsWiped()) return;
             for (const actor of actorsBySide(summoner.side)) {
@@ -12012,32 +12049,41 @@ export function runCombat(rawInput: CombatEngineInput): {
                 if (!add || !addIds.includes(add.id)) continue;
                 const rt = allRuntimesById.get(actor.id);
                 if (!rt) continue;
-                reviveActor(actor, maxHpOf(actor.id));
-                statusEngine.clearAll(actor.id);
-                cheatDeathConsumed.delete(actor.id);
-                cheatDeathConsumedRound.delete(actor.id);
-                // The round's row needs a focus turn: a focus re-armed before its slot came up
-                // gets the no-action turn its emptied pool no longer produces.
-                if (actor.id === focusActorId && pendingOf(actor.id) > 0) {
-                    pushSynthesizedFocusSkipTurn();
+                reArm(summoner, actor, rt);
+            }
+        };
+
+        /**
+         * `restore-allies` abilities (a passive's "if this Unit used its charged skill, all dead
+         * allies are restored"), run at the round tail after the end-of-round effects and the
+         * round-scoped status expiry. A living owner that cast its charged skill this round
+         * re-arms every dead ally on its side through `reArm`; an ally restored here took no
+         * end-of-round action, and its turn pool for the round is already spent.
+         */
+        const processRestoreAllies = (): void => {
+            for (const [ownerId, ownerRt] of allRuntimesById) {
+                const owner = ownerRt.actor;
+                if (owner.destroyedRound !== undefined) continue;
+                const restores = [
+                    ...ownerRt.castSkills.slots.flatMap((sl) => sl.abilities),
+                    ...ownerRt.reactiveAbilities.map((ra) => ra.ability),
+                ].filter((a) => a.config.type === 'restore-allies');
+                if (restores.length === 0) continue;
+                const charged = chargedCastThisRound.has(ownerId);
+                if (
+                    !restores.some(
+                        (a) =>
+                            a.config.type === 'restore-allies' &&
+                            (!a.config.requiresChargedCast || charged)
+                    )
+                ) {
+                    continue;
                 }
-                pending.set(actor.id, 0);
-                endOfRoundPending.set(actor.id, 0);
-                bus.emit({
-                    type: 'ship-revived',
-                    actorId: actor.id,
-                    round: r,
-                    summonerId: summoner.id,
-                });
-                seedPassiveTimedStatuses(
-                    [rt],
-                    statusEngine,
-                    bus,
-                    actor.side === 'player' ? enemyType : undefined,
-                    r,
-                    factionOf
-                );
-                seedPreCombatShields([rt]);
+                for (const actor of actorsBySide(owner.side)) {
+                    if (actor.destroyedRound === undefined || actor.id === ownerId) continue;
+                    const rt = allRuntimesById.get(actor.id);
+                    if (rt) reArm(owner, actor, rt);
+                }
             }
         };
 
@@ -14735,6 +14781,9 @@ export function runCombat(rawInput: CombatEngineInput): {
                 bus.emit({ type: 'buff-expired', actorId: a.id, round: r, buffName: name });
             }
         }
+        // The restore comes after the Major Grands' strike and Kill Command's removal, so a unit
+        // restored here has neither struck nor been struck by it this round.
+        if (!bossEndedMatch && !sideIsWiped()) processRestoreAllies();
 
         // LOG-ONLY per-actor status snapshot (see the events.ts doc). Emitted at the round TAIL —
         // after every turn, the round-ended reactives AND their drains — so it reports the statuses

@@ -30,6 +30,9 @@ export type AbilityType =
     // A bounty boss's "summons two torpedoes in the top row" (Abyssal Fenri). See AbilityConfig's
     // 'summon' variant.
     | 'summon'
+    // "At the end of the round, if this Unit used its charged skill, all dead allies are
+    // restored" (Abyssal General Colosso). See AbilityConfig's 'restore-allies' variant.
+    | 'restore-allies'
     | 'heal'
     | 'shield'
     | 'cleanse'
@@ -1116,6 +1119,12 @@ export type AbilityConfig =
      *  caster's own side that is the bounty add `addId` (`BOUNTY_ADDS`), in its own cell, after
      *  the cast resolves (engine.ts `processSummons`). A living one is left alone. */
     | { type: 'summon'; addId: string }
+    /** "all dead allies are restored" (Abyssal General Colosso). At the round tail, after the
+     *  end-of-round effects and the round-scoped status expiry, every DEAD ally of the owner is
+     *  re-armed exactly as a summon re-arms it (engine.ts `reArm`). `requiresChargedCast` gates
+     *  it on the owner having cast its charged skill that round. The engine reads it directly;
+     *  it is never queued as an intent. */
+    | { type: 'restore-allies'; requiresChargedCast: boolean }
     | {
           type: 'heal' | 'shield';
           pct: number;

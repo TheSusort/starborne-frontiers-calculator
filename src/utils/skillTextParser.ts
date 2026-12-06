@@ -3132,6 +3132,18 @@ export function parseSummon(
     return m ? { addId: 'torpedo', pos: m.index } : null;
 }
 
+// General Colosso's "At the end of the round, if this Unit used its charged skill, all dead
+// allies are restored." Scanned on the canonicalised text.
+const RESTORE_ALLIES_RE =
+    /\bat\s+the\s+end\s+of\s+the\s+round,\s+if\s+this\s+unit\s+used\s+its\s+charged\s+skill,\s+all\s+dead\s+allies\s+are\s+restored\b/i;
+
+/** Where the "all dead allies are restored" clause starts, or `null`. */
+export function parseRestoreAllies(text: string | null | undefined): { pos: number } | null {
+    if (!text) return null;
+    const m = RESTORE_ALLIES_RE.exec(text);
+    return m ? { pos: m.index } : null;
+}
+
 // The Torpedo's "if this Unit is the first in the row" gate and its "it destroys itself" rider.
 const FIRST_IN_ROW_RE = /\bif\s+this\s+unit\s+is\s+the\s+first\s+in\s+the\s+row\b/i;
 const DESTROYS_ITSELF_RE = /\bdestroys\s+itself\b/i;

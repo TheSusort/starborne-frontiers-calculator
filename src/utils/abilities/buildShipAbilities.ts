@@ -97,6 +97,7 @@ import {
     parseHighestSpeedEnemyTarget,
     parseFirstInRowGate,
     parseSummon,
+    parseRestoreAllies,
     parseSelfDestruct,
     parseHighestAttackEnemyTarget,
     parseHighestDefenseEnemyTarget,
@@ -416,8 +417,9 @@ function forEachCondition(sentence: string): Condition | null {
     // the actor, so `self-buff` would count the wrong thing and count it on the wrong unit.
     if (/^all(?:y|ies)\b.*\bshield\b/.test(what.trim()))
         return { subject: 'ally-shield-count', derivable: true };
-    // General Colosso: "for each dead ally ship" — own-side units destroyed so far.
-    if (/^dead\s+all(?:y|ies)\b/.test(what.trim()))
+    // General Colosso: "for each dead ally ship" / "for each destroyed ally" — own-side units
+    // destroyed right now.
+    if (/^(?:dead|destroyed)\s+all(?:y|ies)\b/.test(what.trim()))
         return { subject: 'ally-destroyed', derivable: false };
     if (/destroy/.test(what)) return { subject: 'enemy-destroyed', derivable: false };
     // "for each debuffed enemy" counts enemy UNITS, as the heal parser's mapHealCountPhrase does.
@@ -680,9 +682,11 @@ function parseModifiers(text: string): ParsedModifier[] {
     }
 
     // "Outgoing damage increases by X% for each <thing>" (General Colosso's "for each dead ally
-    // ship") → an additive outgoing-damage modifier scaled by the count, capped only when the
+    // ship" / "for each destroyed ally") → an additive outgoing-damage modifier scaled by the count, capped only when the
     // sentence states a cap.
-    const increasesM = plain.match(/outgoing\s+damage\s+increases\s+by\s+(\d+(?:\.\d+)?)%/i);
+    const increasesM = plain.match(
+        /(?:outgoing\s+damage\s+increases|increases\s+outgoing\s+damage)\s+by\s+(\d+(?:\.\d+)?)%/i
+    );
     if (increasesM) {
         const sentence = sentenceContaining(plain, increasesM.index!);
         const countCond = /for each/i.test(sentence) ? forEachCondition(sentence) : null;
@@ -3346,6 +3350,22 @@ function abilitiesFromText(
                 autoFilled: true,
             },
             pos: extraPos >= 0 ? extraPos : MAX_POS,
+        });
+    }
+
+    const restore = parseRestoreAllies(text);
+    if (restore) {
+        out.push({
+            ability: {
+                id: nextId(),
+                type: 'restore-allies',
+                target: 'self',
+                trigger: 'end-of-round',
+                conditions: [],
+                config: { type: 'restore-allies', requiresChargedCast: true },
+                autoFilled: true,
+            },
+            pos: restore.pos,
         });
     }
 
