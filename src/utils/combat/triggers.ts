@@ -2893,6 +2893,11 @@ export interface IntentExecContext {
      *  comparison. Engine-populated; it cannot be derived here because this ctx carries no
      *  `selfBuffLookup`. Absent (unit fixtures, DPS mode) → that helper's published-ctx fallback. */
     selfNamedBuffsFor?: (actorId: string) => SelectedGameBuff[];
+    /** An actor's live defence stat (`liveOwnDefenceOf`) — the defence basis of a reactive
+     *  repair, read when the repair resolves. Engine-populated: it needs `selfBuffLookup`, which
+     *  this ctx does not carry. Absent (unit fixtures) → the owner's last turn ctx, then its base
+     *  defence. */
+    liveOwnDefenceFor?: (actor: CombatActor) => number;
     /** Last reactive-damage amount each owner dealt this drain cycle. A reactive shield
      *  on the same trigger with basis 'damage-dealt' but no eventCtx.triggerDamage (on-enemy-
      *  charged-cast stamps only counterTargetId) falls back to this owner-keyed amount. */
@@ -4468,20 +4473,44 @@ export function selfAuraBuffs(statusEngine: StatusEngine, actorId: string): Sele
 }
 
 /**
+ * The percentage points an OPPONENT-applied Defense Down (or any opponent-applied `defense`
+ * status) moves `actorId`'s own defence stat by: its per-victim enemy store on the `defense`
+ * channel, shadowed against `selfFolded` (highest tier wins per named family, whichever side
+ * applied it). Add it to the same percentage term the self fold built.
+ *
+ * `selfFolded` MUST be the exact list the caller's own defence percentage was folded from —
+ * `shadowedDelta` subtracts the self contribution when the enemy tier wins.
+ *
+ * Read `liveOwnDefenceOf` (effectiveStats.ts) for which readers take this delta and which must
+ * not (mitigation already reads the same store through `victimIncomingModifiers`).
+ */
+export function opposingDefencePctOf(
+    statusEngine: StatusEngine,
+    actorId: string,
+    selfFolded: SelectedGameBuff[]
+): number {
+    return (
+        shadowedDelta(victimOwnEnemyFamilies(statusEngine, actorId, ['defense']), selfFolded, [
+            'defense',
+        ]).delta.defense ?? 0
+    );
+}
+
+/**
  * The defence an "N% of the applying unit's Defense" grant (Terran Guard) snapshots from its
- * applier: base x (1 + the applier's own percentage defence buffs, all three self channels). Flat
- * defence is left out, so a re-cast never compounds on the applier's own previous grant.
+ * applier: base x (1 + the applier's own percentage defence buffs, all three self channels, plus
+ * an opponent-applied Defense Down via `opposingDefencePctOf`). Flat defence is left out, so a
+ * re-cast never compounds on the applier's own previous grant.
  */
 export function applierDefenceOf(
     statusEngine: StatusEngine,
     applier: CombatActor,
     selfBuffLookup: Map<string, SelectedGameBuff[]>
 ): number {
-    return (
-        // eslint-disable-next-line no-restricted-syntax -- base defence scaled by the applier's own percentage defence modifier on the next line
-        applier.stats.defence *
-        (1 + toSelfDefenseModifier(victimSelfBuffs(statusEngine, applier.id, selfBuffLookup)) / 100)
-    );
+    const self = victimSelfBuffs(statusEngine, applier.id, selfBuffLookup);
+    const pct = toSelfDefenseModifier(self) + opposingDefencePctOf(statusEngine, applier.id, self);
+    // eslint-disable-next-line no-restricted-syntax -- base defence scaled by the applier's live percentage defence term
+    return applier.stats.defence * (1 + pct / 100);
 }
 
 /** Resolve a `defenceFlatPctOfCaster` sentinel into a concrete `defenceFlat` from the applier's
@@ -6953,7 +6982,11 @@ function resolveIntent(intent: Intent, rawCtx: IntentExecContext): void {
                 ? (ownerCtx?.effectiveAttack ??
                   leaderScaledAttack(owner.attack, owner.actor.preFight))
                 : cfg.basis === 'defense'
-                  ? (ownerCtx?.effectiveDefence ?? owner.defence)
+                  ? // Live at resolve time, not the owner's cached turn ctx: a Defense Down that
+                    // landed or expired since its turn moves this repair (`liveOwnDefenceOf`).
+                    (ctx.liveOwnDefenceFor?.(owner.actor) ??
+                    ownerCtx?.effectiveDefence ??
+                    owner.defence)
                   : cfg.basis === 'damage-dealt' || cfg.basis === 'damage-taken'
                     ? // Reactive damage-dealt (e.g. Bloodthirst on-crit) / damage-taken (e.g.
                       // Adaptive Plating on-attacked): scale off the triggering hit's damage

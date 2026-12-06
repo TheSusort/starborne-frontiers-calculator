@@ -211,7 +211,9 @@ export function incomingHealFactor(pct: number): number {
 //     `toSelfIncomingDamageModifier(victimSelfBuffs)`, combined in engine.ts's
 //     `victimIncomingModifiers`. `defense` meets there too (`toSelfDefenseModifier`), and also at
 //     the turn fold: a unit's own enemy-applied Defense Down lowers its defence-scaled damage
-//     (playerTurn's fold adds `delta.defense` into `extras.defenceBuff`).
+//     (playerTurn's fold adds `delta.defense` into `extras.defenceBuff`), and at
+//     `opposingDefencePctOf` for the readers of a unit's defence as a value outside its turn
+//     (`liveOwnDefenceOf`, `applierDefenceOf`).
 //   • `incomingHeal` / `outgoingHeal` — `victimOwnEnemyHealModifiers` vs the same named self
 //     statuses, combined in playerTurn's late fold (#367 folded them additively; #396 does not).
 // Every OTHER channel was checked and has NO meeting point: `incomingDotDamage` is read from the

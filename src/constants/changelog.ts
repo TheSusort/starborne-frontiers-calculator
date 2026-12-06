@@ -9,6 +9,7 @@ export const UNRELEASED_CHANGES: string[] = [
     'Bounty bosses: Abyssal General Colosso and his Major Grands can now be fought.',
     'Combat simulator: Defense Down now lowers defence-based damage and repairs.',
     'Combat simulator: Ties for highest attack, speed or most buffs now go by board position.',
+    'Combat simulator: Defense Down now also lowers Terran Guard, Protection and highest-Defense targeting.',
 ];
 
 export const CHANGELOG: ChangelogEntry[] = [

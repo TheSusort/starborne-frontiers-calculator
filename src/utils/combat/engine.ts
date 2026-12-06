@@ -65,6 +65,7 @@ import {
     foldActorBuffTotals,
     effectiveStatsOf,
     effectiveOutgoingStatsOf,
+    liveOwnDefenceOf,
     separateOutgoingModifiersOf,
     reactiveOutgoingModifiersOf,
     landsDespiteAffinity,
@@ -7113,11 +7114,13 @@ export function runCombat(rawInput: CombatEngineInput): {
                         damage,
                         targetMit,
                         protectors.map((p, i) => {
-                            const protectorDef = effectiveStatsOf(
+                            // The protector's live defence, its opponent's Defense Down included
+                            // (`liveOwnDefenceOf`): nothing upstream priced this chunk on it.
+                            const protectorDef = liveOwnDefenceOf(
                                 statusEngine,
                                 selfBuffLookup,
                                 p.actor
-                            ).defence;
+                            );
                             return {
                                 stacks: p.stacks,
                                 mit:
@@ -12203,6 +12206,7 @@ export function runCombat(rawInput: CombatEngineInput): {
                 // #396: the resolver `liveHealChannelPct` needs to shadow the live
                 // enemy-applied heal half against the actor's own named statuses.
                 selfNamedBuffsFor: (id) => victimSelfBuffs(statusEngine, id, selfBuffLookup),
+                liveOwnDefenceFor: (actor) => liveOwnDefenceOf(statusEngine, selfBuffLookup, actor),
                 reactiveDealtByOwner,
                 enemyType,
                 // Prophet (#591): side-agnostic — the same accumulator serves either
@@ -12493,16 +12497,16 @@ export function runCombat(rawInput: CombatEngineInput): {
                 }
             );
 
-        // Opposing actor with the greatest LIVE effective DEFENCE (Fenri's end-of-round Stasis).
-        // Ties → board position. Pre-gated at the seam, same
-        // as its siblings above. Stealth does not exclude a ship: this is a selector, not a
-        // targeting skill.
+        // Opposing actor with the greatest LIVE defence (`liveOwnDefenceOf`: buffs and an
+        // opponent's Defense Down included) — Fenri's end-of-round Stasis. Ties → board position.
+        // Pre-gated at the seam, same as its siblings above. Stealth does not exclude a ship: this
+        // is a selector, not a targeting skill.
         const highestDefenseInRoster = (roster: AliveRoster): string | undefined =>
             highestAttackAmong(
                 byBoardPosition(roster).map((a) => a.id),
                 (id) => {
                     const a = roster.find((x) => x.id === id);
-                    return a ? effectiveStatsOf(statusEngine, selfBuffLookup, a).defence : 0;
+                    return a ? liveOwnDefenceOf(statusEngine, selfBuffLookup, a) : 0;
                 }
             );
 
@@ -13051,8 +13055,9 @@ export function runCombat(rawInput: CombatEngineInput): {
                 bus.emit({ type: 'turn-started', actorId: actor.id, round: r });
                 announceAccumGains(statusEngine, bus);
                 // LOG-ONLY per-turn snapshot of the acting actor's live modelled stats
-                // (no listener subscribes — see the events.ts doc comment). Reads the SAME
-                // effectiveStatsOf fold every other live-stat call site in this file uses.
+                // (no listener subscribes — see the events.ts doc comment). The status-mode
+                // `effectiveStatsOf` fold, with defence from `liveOwnDefenceOf` so an opponent's
+                // Defense Down shows.
                 {
                     const snapshotEff = effectiveStatsOf(statusEngine, selfBuffLookup, actor);
                     bus.emit({
@@ -13061,7 +13066,7 @@ export function runCombat(rawInput: CombatEngineInput): {
                         round: r,
                         stats: {
                             attack: snapshotEff.attack,
-                            defence: snapshotEff.defence,
+                            defence: liveOwnDefenceOf(statusEngine, selfBuffLookup, actor),
                             crit: snapshotEff.crit,
                             critDamage: snapshotEff.critDamage,
                             defensePenetration: snapshotEff.defensePenetration,

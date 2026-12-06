@@ -17,7 +17,7 @@ import {
     FOLD_SHADOW_CHANNELS,
     OUTGOING_CHANNELS,
 } from './buffTotals';
-import { selfAuraBuffs, victimOwnEnemyFamilies } from './triggers';
+import { opposingDefencePctOf, selfAuraBuffs, victimOwnEnemyFamilies } from './triggers';
 
 // ---------------------------------------------------------------------------
 // This module exposes TWO effective-stat accessors with deliberately different
@@ -195,6 +195,38 @@ export function effectiveStatsOf(
         hacking: (s.hacking ?? 0) + t.hackingBuff,
         security,
     };
+}
+
+/**
+ * An actor's live defence STAT, read at call time: base x (1 + every self-sourced percentage
+ * defence buff, all three self channels, + an opponent-applied Defense Down) + flat defence.
+ * Owner ruling: Defense Down lowers the defence stat, so everything computed from the holder's
+ * defence drops with it, whichever side applied it. The opponent's term (`opposingDefencePctOf`)
+ * joins the same percentage term, as the turn loop's `extras.defenceBuff += delta.defense` does.
+ *
+ * FOR readers of the holder's defence as a value: a "highest Defense" selector, the logged stat
+ * sheet, a reactive repair's defence basis, a Protection protector's chunk mitigation.
+ *
+ * NOT FOR a hit's mitigation on its direct victim: `victimIncomingModifiers` (engine.ts) already
+ * folds the victim's enemy store into `defenceModifierPct`, so reading this there counts the
+ * debuff twice. NOT FOR the turn loop, which folds the delta itself. `effectiveStatsOf` leaves
+ * the enemy store out for that reason (`foldActorBuffTotals`).
+ *
+ * Aura and accumulating self statuses are read at the NEUTRAL ctx (`selfAuraBuffs`), as
+ * `effectiveOutgoingStatsOf` reads them; the ship's own `defense` modifier abilities are not
+ * folded (the turn loop's layer 4).
+ */
+export function liveOwnDefenceOf(
+    statusEngine: StatusEngine,
+    selfBuffLookup: Map<string, SelectedGameBuff[]>,
+    actor: CombatActor
+): number {
+    const t = foldActorBuffTotals(statusEngine, selfBuffLookup, actor.id, { includeAuras: true });
+    // The exact list the fold above consumed, so the shadowing subtracts only what it holds.
+    const self = allSelfSourced(selfSourcedBuffs(statusEngine, selfBuffLookup, actor.id, true));
+    const pct = t.defenceBuff + opposingDefencePctOf(statusEngine, actor.id, self);
+    const s = actor.stats;
+    return s.defence * (1 + pct / 100) + flatDefence(t, (s.security ?? 0) + t.securityBuff);
 }
 
 /** What an attack THROWN OUTSIDE THE TURN LOOP needs from its owner. */
