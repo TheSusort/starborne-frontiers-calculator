@@ -340,6 +340,9 @@ export interface Intent {
          *  no `inflictionReaction` is stamped the infliction is that actor's own cast, so
          *  `rootCastKey` keys the cast on it. */
         inflictorId?: string;
+        /** The action an ally's death happened in (`deathActionInScope`); `oncePerRootCast` on
+         *  `on-ally-destroyed` keys on it. Absent for a death outside any action. */
+        deathAction?: string;
         /** The damage of the triggering event, used by a reactive heal/shield to scale off
          *  that hit rather than the owner's max HP. Two consumers: `basis:'damage-dealt'`
          *  (ability-performed — damage the owner DEALT, e.g. Bloodthirst) and
@@ -2417,6 +2420,7 @@ export function registerReactiveListeners(args: {
                             eventCtx: {
                                 ...intent.eventCtx,
                                 inflictorId: e.killerId ?? e.actorId,
+                                deathAction: deathActionInScope(),
                                 ...inflictionReactionCtx(e),
                             },
                         });
@@ -4824,11 +4828,15 @@ function passesOncePerRootCastGate(
 ): boolean {
     const scope = intent.ability.oncePerRootCast;
     if (scope === undefined) return true;
-    const root = rootCastKey(
-        ctx,
-        intent.eventCtx?.inflictorId ?? intent.ownerId,
-        intent.eventCtx?.inflictionReaction
-    );
+    const deathAction = intent.eventCtx?.deathAction;
+    const root =
+        deathAction !== undefined
+            ? `death:${deathAction}`
+            : rootCastKey(
+                  ctx,
+                  intent.eventCtx?.inflictorId ?? intent.ownerId,
+                  intent.eventCtx?.inflictionReaction
+              );
     const key =
         `${intent.ownerId}:${intent.ability.id}:root-${root}${castHitSuffix(intent)}` +
         (scope === 'per-victim' ? `:${victimId ?? ''}` : '');
@@ -5551,6 +5559,23 @@ let currentHitSubAttack: number | undefined;
 export function setHitRoot(root: string | undefined, subAttackIndex?: number): void {
     currentHitRoot = root;
     currentHitSubAttack = root === undefined ? undefined : subAttackIndex;
+}
+
+/** The turn-start phase (Bomb detonations and the reactions they wake) in scope, which opens no
+ *  cast chain: a death in it belongs to this phase of the acting unit's turn, not to the killer's
+ *  latest cast. Undefined outside it. */
+let currentTurnStartPhase: string | undefined;
+
+/** Engine-side: name the turn-start phase now resolving, or clear it with undefined. */
+export function setTurnStartPhase(phase: string | undefined): void {
+    currentTurnStartPhase = phase;
+}
+
+/** The action a death happening now belongs to: its cast chain, else the turn-start phase in
+ *  scope, else undefined (round boundaries). `oncePerRootCast` on `on-ally-destroyed` groups
+ *  deaths by it. */
+function deathActionInScope(): string | undefined {
+    return currentHitRoot ?? currentTurnStartPhase;
 }
 
 /** The reaction chain in scope right now (see `currentHitRoot`), or undefined. */

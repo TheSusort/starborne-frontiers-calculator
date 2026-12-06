@@ -203,6 +203,93 @@ describe.each(SIDES)('ally-death charges, Eelun on the %s side', (placement) => 
     });
 });
 
+/** An opponent whose charged skill bombs every ally of Eelun (`bombRounds` turns of fuse, far
+ *  above a sturdy unit's worry) and whose active strikes them all for a tenth of that. */
+const bomber = (bombRounds: number): BoardUnit => ({
+    id: 'bomber',
+    kit: {
+        slots: [
+            {
+                slot: 'active',
+                abilities: [
+                    {
+                        id: 'test-strike',
+                        type: 'damage',
+                        target: 'enemy',
+                        trigger: 'on-cast',
+                        conditions: [],
+                        config: { type: 'damage', multiplier: 100 },
+                    },
+                ],
+            },
+            {
+                slot: 'charged',
+                abilities: [
+                    {
+                        id: 'test-bomb-all',
+                        type: 'dot',
+                        target: 'enemy',
+                        trigger: 'on-cast',
+                        conditions: [],
+                        config: {
+                            type: 'dot',
+                            dotType: 'bomb',
+                            tier: 1000,
+                            stacks: 1,
+                            duration: bombRounds,
+                        },
+                    },
+                ],
+            },
+        ],
+    },
+    position: 'M1',
+    speed: 500,
+    attack: 1000,
+    hacking: 1e6,
+    chargeCount: 1,
+    startCharged: true,
+    pattern: parsePattern('Pattern-All'),
+    target: parseTarget('all'),
+});
+
+describe.each(SIDES)('ally deaths in different actions, Eelun on the %s side', (placement) => {
+    describe.each([32, 33])('level %i', (level) => {
+        const killed = (events: CombatEvent[]) =>
+            ofType(events, 'ship-destroyed').map((e) => e.actorId);
+
+        it("a cast's kill and a later Bomb death of the same killer in one round give +2", () => {
+            const keeper = sturdy('keeper', 'T4');
+            const carrier = eelun({}, level);
+            const { events, id } = run(
+                placement,
+                carrier,
+                [frail('front', 'M1'), { ...frail('far', 'T3'), hp: 5000 }, keeper],
+                [bomber(2), victim()],
+                2
+            );
+            expect(killed(events).sort()).toEqual(['far', 'front']);
+            expect(grantedCharges(events, id(carrier))).toBe(2);
+            expect(grantedCharges(events, keeper.id)).toBe(2);
+        });
+
+        it('two Bomb deaths at different turn starts in one round give +2', () => {
+            const keeper = sturdy('keeper', 'T4');
+            const carrier = eelun({}, level);
+            const { events, id } = run(
+                placement,
+                carrier,
+                [frail('one', 'M1'), frail('two', 'T3'), keeper],
+                [bomber(1), victim()],
+                2
+            );
+            expect(killed(events).sort()).toEqual(['one', 'two']);
+            expect(grantedCharges(events, id(carrier))).toBe(2);
+            expect(grantedCharges(events, keeper.id)).toBe(2);
+        });
+    });
+});
+
 describe.each(SIDES)('round-start repair, Eelun on the %s side', (placement) => {
     /** HP Eelun regains at the start of round 2: read at the end of her round-1 turn and again at
      *  the start of the sweeper's round-2 turn (the first turn of round 2). Round 1's sweep took

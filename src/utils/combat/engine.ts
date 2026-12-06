@@ -222,6 +222,7 @@ import {
     registerReactiveListeners,
     claimHitRoot,
     setHitRoot,
+    setTurnStartPhase,
     hitRootInScope,
     eventSeqWatermark,
     selfBuffNamesForOwners,
@@ -12752,6 +12753,7 @@ export function runCombat(rawInput: CombatEngineInput): {
         const burstAtTurnStart = (actor: CombatActor, opposing: CombatActor[]): void => {
             const watermark = eventSeqWatermark();
             setHitRoot(undefined);
+            setTurnStartPhase(`${castRootBase ?? 'cast:none'}:turn-start`);
             applyPositionedTimedBurst(actor, sink, opposing);
             const held: Record<Side, Intent[]> = { player: [], enemy: [] };
             for (const side of ['player', 'enemy'] as const) {
@@ -12765,6 +12767,7 @@ export function runCombat(rawInput: CombatEngineInput): {
             drainReactions();
             for (const side of ['player', 'enemy'] as const)
                 intentQueues[side].unshift(...held[side]);
+            setTurnStartPhase(undefined);
             setHitRoot(castHitRoot(0), 0);
         };
 
