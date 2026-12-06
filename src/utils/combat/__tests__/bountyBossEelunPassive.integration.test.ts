@@ -1,9 +1,9 @@
 /**
  * Eelun Naphula's passive (#519). Owner rulings 2026-11-14:
  *   - "When an ally dies, … all allies add 1 charge to their Charged Skill": one charge per
- *     own-side death to every living ally, Eelun included ("an ally" includes self). Several
- *     deaths at once give one charge each (the text; the spec's open item notes a game run that
- *     showed fewer);
+ *     action that kills own-side allies to every living ally, Eelun included ("an ally" includes
+ *     self). Several deaths in one action give one charge in total; each separate killing action
+ *     gives another (owner ruling 2026-12-06, both levels);
  *   - "At the start of each round, the Boss repairs 12% of its Max HP for each other living
  *     ally": 12% × the other living allies when the repair resolves, none with nobody left;
  *   - "At the end of each turn, the Boss gains Enrage Hacking III": +3 flat hacking per stack,
@@ -44,9 +44,9 @@ const SIDES: Placement[] = ['player', 'enemy'];
 const EELUN_HP = 1_000_000;
 
 /** Eelun with her real kit. A high `chargeCount` keeps her on her active. */
-const eelun = (extra: Partial<BoardUnit> = {}): BoardUnit => ({
+const eelun = (extra: Partial<BoardUnit> = {}, level = 32): BoardUnit => ({
     id: 'eelun',
-    kit: buildShipAbilities(bossShip('eelun', 32)!),
+    kit: buildShipAbilities(bossShip('eelun', level)!),
     position: 'M4',
     speed: 300,
     hp: EELUN_HP,
@@ -146,43 +146,147 @@ const grantedCharges = (events: CombatEvent[], actorId: string) =>
         .reduce((sum, e) => sum + (e.newCharge - e.oldCharge), 0);
 
 describe.each(SIDES)('ally-death charges, Eelun on the %s side', (placement) => {
-    it('an ally dying gives every living ally +1 charge, Eelun included', () => {
-        const keeper = sturdy('keeper', 'T4');
-        const carrier = eelun();
-        const { events, id } = run(
-            placement,
-            carrier,
-            [frail('add', 'M2'), keeper],
-            [sweeper(), victim()],
-            2
-        );
-        expect(ofType(events, 'ship-destroyed').map((e) => e.actorId)).toEqual(['add']);
-        expect(grantedCharges(events, id(carrier))).toBe(1);
-        expect(grantedCharges(events, keeper.id)).toBe(1);
-    });
+    describe.each([32, 33])('level %i', (level) => {
+        it('an ally dying gives every living ally +1 charge, Eelun included', () => {
+            const keeper = sturdy('keeper', 'T4');
+            const carrier = eelun({}, level);
+            const { events, id } = run(
+                placement,
+                carrier,
+                [frail('add', 'M2'), keeper],
+                [sweeper(), victim()],
+                2
+            );
+            expect(ofType(events, 'ship-destroyed').map((e) => e.actorId)).toEqual(['add']);
+            expect(grantedCharges(events, id(carrier))).toBe(1);
+            expect(grantedCharges(events, keeper.id)).toBe(1);
+        });
 
-    it('three simultaneous deaths give +3', () => {
-        const keeper = sturdy('keeper', 'T4');
-        const carrier = eelun();
-        const { events, id } = run(
-            placement,
-            carrier,
-            [frail('add1', 'M2'), frail('add2', 'T2'), frail('add3', 'B2'), keeper],
-            [sweeper(), victim()],
-            1
-        );
-        expect(ofType(events, 'ship-destroyed')).toHaveLength(3);
-        expect(grantedCharges(events, id(carrier))).toBe(3);
-        expect(grantedCharges(events, keeper.id)).toBe(3);
-    });
+        it('three deaths in one action give +1, not +3', () => {
+            const keeper = sturdy('keeper', 'T4');
+            const carrier = eelun({}, level);
+            const { events, id } = run(
+                placement,
+                carrier,
+                [frail('add1', 'M2'), frail('add2', 'T2'), frail('add3', 'B2'), keeper],
+                [sweeper(), victim()],
+                1
+            );
+            expect(ofType(events, 'ship-destroyed')).toHaveLength(3);
+            expect(grantedCharges(events, id(carrier))).toBe(1);
+            expect(grantedCharges(events, keeper.id)).toBe(1);
+        });
 
-    it('validity: with no death nobody is granted a charge', () => {
-        const keeper = sturdy('keeper', 'T4');
-        const carrier = eelun();
-        const { events, id } = run(placement, carrier, [keeper], [sweeper(), victim()], 2);
-        expect(ofType(events, 'ship-destroyed')).toEqual([]);
-        expect(grantedCharges(events, id(carrier))).toBe(0);
-        expect(grantedCharges(events, keeper.id)).toBe(0);
+        it('two separate killing actions give +2', () => {
+            const keeper = sturdy('keeper', 'T4');
+            const carrier = eelun({}, level);
+            const { events, id } = run(
+                placement,
+                carrier,
+                [frail('add1', 'M2'), { ...frail('add2', 'T2'), hp: 1500 }, keeper],
+                [sweeper(), { ...sweeper(), id: 'sweeper2', speed: 400, position: 'M2' }, victim()],
+                1
+            );
+            expect(ofType(events, 'ship-destroyed')).toHaveLength(2);
+            expect(grantedCharges(events, id(carrier))).toBe(2);
+            expect(grantedCharges(events, keeper.id)).toBe(2);
+        });
+
+        it('validity: with no death nobody is granted a charge', () => {
+            const keeper = sturdy('keeper', 'T4');
+            const carrier = eelun({}, level);
+            const { events, id } = run(placement, carrier, [keeper], [sweeper(), victim()], 2);
+            expect(ofType(events, 'ship-destroyed')).toEqual([]);
+            expect(grantedCharges(events, id(carrier))).toBe(0);
+            expect(grantedCharges(events, keeper.id)).toBe(0);
+        });
+    });
+});
+
+/** An opponent whose charged skill bombs every ally of Eelun (`bombRounds` turns of fuse, far
+ *  above a sturdy unit's worry) and whose active strikes them all for a tenth of that. */
+const bomber = (bombRounds: number): BoardUnit => ({
+    id: 'bomber',
+    kit: {
+        slots: [
+            {
+                slot: 'active',
+                abilities: [
+                    {
+                        id: 'test-strike',
+                        type: 'damage',
+                        target: 'enemy',
+                        trigger: 'on-cast',
+                        conditions: [],
+                        config: { type: 'damage', multiplier: 100 },
+                    },
+                ],
+            },
+            {
+                slot: 'charged',
+                abilities: [
+                    {
+                        id: 'test-bomb-all',
+                        type: 'dot',
+                        target: 'enemy',
+                        trigger: 'on-cast',
+                        conditions: [],
+                        config: {
+                            type: 'dot',
+                            dotType: 'bomb',
+                            tier: 1000,
+                            stacks: 1,
+                            duration: bombRounds,
+                        },
+                    },
+                ],
+            },
+        ],
+    },
+    position: 'M1',
+    speed: 500,
+    attack: 1000,
+    hacking: 1e6,
+    chargeCount: 1,
+    startCharged: true,
+    pattern: parsePattern('Pattern-All'),
+    target: parseTarget('all'),
+});
+
+describe.each(SIDES)('ally deaths in different actions, Eelun on the %s side', (placement) => {
+    describe.each([32, 33])('level %i', (level) => {
+        const killed = (events: CombatEvent[]) =>
+            ofType(events, 'ship-destroyed').map((e) => e.actorId);
+
+        it("a cast's kill and a later Bomb death of the same killer in one round give +2", () => {
+            const keeper = sturdy('keeper', 'T4');
+            const carrier = eelun({}, level);
+            const { events, id } = run(
+                placement,
+                carrier,
+                [frail('front', 'M1'), { ...frail('far', 'T3'), hp: 5000 }, keeper],
+                [bomber(2), victim()],
+                2
+            );
+            expect(killed(events).sort()).toEqual(['far', 'front']);
+            expect(grantedCharges(events, id(carrier))).toBe(2);
+            expect(grantedCharges(events, keeper.id)).toBe(2);
+        });
+
+        it('two Bomb deaths at different turn starts in one round give +2', () => {
+            const keeper = sturdy('keeper', 'T4');
+            const carrier = eelun({}, level);
+            const { events, id } = run(
+                placement,
+                carrier,
+                [frail('one', 'M1'), frail('two', 'T3'), keeper],
+                [bomber(1), victim()],
+                2
+            );
+            expect(killed(events).sort()).toEqual(['one', 'two']);
+            expect(grantedCharges(events, id(carrier))).toBe(2);
+            expect(grantedCharges(events, keeper.id)).toBe(2);
+        });
     });
 });
 

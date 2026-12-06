@@ -10,6 +10,8 @@ export const UNRELEASED_CHANGES: string[] = [
     'Combat simulator: Defense Down now lowers defence-based damage and repairs.',
     'Combat simulator: Ties for highest attack, speed or most buffs now go by board position.',
     'Combat simulator: Defense Down now also lowers Terran Guard, Protection and highest-Defense targeting.',
+    'Bounty bosses: Abyssal Eelun Naphula (level 33) and her escorts can now be fought.',
+    'Bounty bosses: Eelun gains one charge per killing attack, however many allies die.',
 ];
 
 export const CHANGELOG: ChangelogEntry[] = [

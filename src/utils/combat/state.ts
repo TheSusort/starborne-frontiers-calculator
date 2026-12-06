@@ -597,7 +597,7 @@ export interface CombatActor {
     /** A bounty boss: its destruction defeats its whole side (see `sideIsWiped`). */
     isBoss?: boolean;
     /** The ship this actor fields (`Ship.id`, e.g. `npc:torpedo:135` for a bounty add). Read by
-     *  the summon (`processSummons`, engine.ts) to find the dead adds it re-arms. Absent → no
+     *  the summon (`rearmDeadAdds`, engine.ts) to find the dead adds it re-arms. Absent → no
      *  summon ever re-arms this actor. */
     shipId?: string;
     /** Attacker ignores Taunt forced targeting (ShipSkills.ignoresTaunt). Positional plumbing —
@@ -761,7 +761,7 @@ function startingShieldPool(maxHp: number, preFight: PreFightCombatModifiers | u
  * it would start the fight with, no charges, no DoTs, Bombs or Echoing Burst accumulators, and
  * its own-turn counter back at 0. Every container is REASSIGNED, never emptied in place (see
  * `burstContainerWiped`). Statuses live in the StatusEngine, the turn pool and the combat-start
- * gains in the engine — `processSummons` (engine.ts) resets those.
+ * gains in the engine — `rearmDeadAdds` (engine.ts) resets those.
  */
 export function reviveActor(actor: CombatActor, maxHp: number): void {
     actor.destroyedRound = undefined;

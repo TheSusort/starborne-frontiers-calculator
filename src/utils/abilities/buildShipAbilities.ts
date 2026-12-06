@@ -99,6 +99,7 @@ import {
     parseFirstInRowGate,
     parseSummon,
     parseRestoreAllies,
+    parseReviveNamedAlly,
     parseSelfDestruct,
     parseHighestAttackEnemyTarget,
     parseHighestDefenseEnemyTarget,
@@ -164,6 +165,7 @@ import {
     parseInsteadDamageReplacement,
     isInsteadReplacedGrant,
     parseDefenseSubstitution,
+    parseOtherAlliesDamageReduction,
     parseWhileShieldedFlatDefence,
     parseAllyDebuffResistShieldPenGain,
     findBuffNamePos,
@@ -3339,6 +3341,10 @@ function abilitiesFromText(
                 trigger: allyChargeGrant.trigger,
                 conditions: allyChargeGrant.conditions ?? [],
                 config: { type: 'charge', amount: allyChargeGrant.amount },
+                // One grant per action that kills, however many allies it destroys.
+                ...(allyChargeGrant.trigger === 'on-ally-destroyed'
+                    ? { oncePerRootCast: 'cast' as const }
+                    : {}),
                 autoFilled: true,
             },
             pos: grantPos >= 0 ? grantPos : MAX_POS,
@@ -3387,6 +3393,21 @@ function abilitiesFromText(
                 autoFilled: true,
             },
             pos: restore.pos,
+        });
+    }
+
+    for (const revive of parseReviveNamedAlly(text)) {
+        out.push({
+            ability: {
+                id: nextId(),
+                type: 'revive-ally',
+                target: 'self',
+                trigger: 'on-cast',
+                conditions: [],
+                config: { type: 'revive-ally', addId: revive.addId },
+                autoFilled: true,
+            },
+            pos: revive.pos,
         });
     }
 
@@ -3553,6 +3574,25 @@ function abilitiesFromText(
                 autoFilled: true,
             },
             pos: substitutionPos >= 0 ? substitutionPos : MAX_POS,
+        });
+    }
+
+    // "While this unit is alive, all other allies take N% less damage": a marker the engine reads
+    // per victim (`allyDamageAuraFactorFor`); never fired by the on-cast pipeline.
+    const otherAlliesReductionPct = parseOtherAlliesDamageReduction(text);
+    if (otherAlliesReductionPct !== undefined) {
+        const auraPos = text.search(/all\s+other\s+allies\s+take/i);
+        out.push({
+            ability: {
+                id: nextId(),
+                type: 'ally-damage-reduction',
+                target: 'all-allies',
+                trigger: 'on-cast',
+                conditions: [],
+                config: { type: 'ally-damage-reduction', pct: otherAlliesReductionPct },
+                autoFilled: true,
+            },
+            pos: auraPos >= 0 ? auraPos : MAX_POS,
         });
     }
 
@@ -4418,6 +4458,12 @@ export function buildShipAbilities(rawShip: Ship): ShipSkills {
         if (ability.trigger === 'on-cast' && rowText && !isAccumulatingBuff) {
             const preCombatTrigger = detectPreCombatBuffTrigger(rowText, buff.buffName, occurrence);
             if (preCombatTrigger) ability.trigger = preCombatTrigger;
+            // An enemy-directed grant has no seed seam like the self buffs above: it fires from
+            // the start-of-combat drain, once.
+            if (preCombatTrigger && ability.config.type === 'debuff') {
+                ability.trigger = 'start-of-round';
+                ability.config.oncePerCombat = true;
+            }
             // Meiying p2: "At the start of combat and every turn, this Unit gains Stealth for 2
             // turns" — detectPreCombatBuffTrigger already excludes this clause from the one-time
             // 'pre-combat' relabel above (its own "every turn" exclusion), but nothing previously

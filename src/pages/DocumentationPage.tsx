@@ -4837,18 +4837,19 @@ const DocumentationPage: React.FC = () => {
                                         escorts, or General Colosso (level 32) with three level 124
                                         Major Grand escorts, or Abyssal General Colosso (level 33)
                                         with four level 135 Major Grand escorts, or Eelun Naphula
-                                        (level 32) with two Sitri, Beleth and Corson. Mamma fills
-                                        four cells at level 32 and two at level 33, each Capo one,
-                                        Colosso fills four cells and each Major Grand one, and Eelun
-                                        fills four cells and each escort one, so the rest of the
-                                        enemy board stays closed and none of them can be moved or
-                                        removed alone. Shift+Click still opens the stat editor on
-                                        each. The enemy squad leader is replaced by a note that
-                                        bosses have none. Killing the boss wins the fight even with
-                                        escorts left standing. Mamma and the Capos hit a whole row
-                                        of your team: the fullest row for Mamma, the emptiest for
-                                        the Capos. Encounters need the normal board; None brings the
-                                        empty board back
+                                        (level 32) with two Sitri, Beleth and Corson, or Abyssal
+                                        Eelun Naphula (level 33) with two level 135 Sitri, Beleth
+                                        and Corson. Mamma fills four cells at level 32 and two at
+                                        level 33, each Capo one, Colosso fills four cells and each
+                                        Major Grand one, and Eelun fills four cells and each escort
+                                        one, so the rest of the enemy board stays closed and none of
+                                        them can be moved or removed alone. Shift+Click still opens
+                                        the stat editor on each. The enemy squad leader is replaced
+                                        by a note that bosses have none. Killing the boss wins the
+                                        fight even with escorts left standing. Mamma and the Capos
+                                        hit a whole row of your team: the fullest row for Mamma, the
+                                        emptiest for the Capos. Encounters need the normal board;
+                                        None brings the empty board back
                                     </li>
                                     <li>
                                         Abyssal Fenri Khaliriz: he starts with two Torpedoes beside
@@ -4881,6 +4882,18 @@ const DocumentationPage: React.FC = () => {
                                         the end of the round. A destroyed Major Grand shields him,
                                         he grows stronger for each destroyed ally and gains Enrage
                                         Damage every turn, and he takes half damage from Corrosion
+                                    </li>
+                                    <li>
+                                        Abyssal Eelun Naphula: her active and charged skills shield
+                                        every ally and put Acidic Decay on your whole team, and her
+                                        charged skill also revives Beleth and gives every other ally
+                                        an extra action at the end of the round. Each time one of
+                                        her allies dies she and her allies gain a charge, once per
+                                        killing action. Corson makes your ships target him with
+                                        Provoke at the start of combat, which lands only on ships
+                                        without the affinity advantage, and while he lives every
+                                        other ally takes 40% less damage. Beleth cleanses, buffs and
+                                        repairs the whole team
                                     </li>
                                     <li>
                                         Torpedo: cannot be damaged, debuffed or purged, and starts

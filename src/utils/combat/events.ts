@@ -919,7 +919,7 @@ export type CombatEvent =
            *  only when true. */
           selfDestruct?: boolean;
       } & ReactiveStamp)
-    /** A destroyed actor is back on the board: a summon re-armed it (`processSummons`, engine.ts)
+    /** A destroyed actor is back on the board: a summon or a named revive re-armed it (`rearmDeadAdds`, engine.ts)
      *  in its own cell with full HP, no statuses and its combat-start gains granted again. It is
      *  not a repair — no heal event accompanies it — and it undoes no death: the earlier
      *  `ship-destroyed` stands, and the actor can be destroyed again. `summonerId` is the caster

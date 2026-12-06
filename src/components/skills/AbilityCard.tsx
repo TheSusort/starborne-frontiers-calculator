@@ -61,6 +61,7 @@ const ABILITY_TYPE_LABELS: Record<Ability['type'], string> = {
     'extra-action': 'Extra Action',
     summon: 'Summon',
     'restore-allies': 'Restore allies',
+    'revive-ally': 'Revive ally',
     heal: 'Heal',
     shield: 'Shield',
     cleanse: 'Cleanse',
@@ -79,6 +80,7 @@ const ABILITY_TYPE_LABELS: Record<Ability['type'], string> = {
     'transform-incoming-to-dot': 'Transform Incoming to DoT',
     'convert-dot': 'Convert DoT',
     'defense-substitution': 'Defense Substitution',
+    'ally-damage-reduction': 'Ally Damage Reduction',
     'bomb-countdown-reduce': 'Bomb Countdown Reduce',
     // ship-kit wave 4 Task 8: wired directly at the engine's defensive-read seam, no editor UI
     // yet — placeholder label only, no editor UI (falls through to the `default:` "No editable

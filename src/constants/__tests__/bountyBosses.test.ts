@@ -409,3 +409,113 @@ describe('BOUNTY_ENCOUNTERS', () => {
         }
     });
 });
+
+describe('Abyssal Eelun Naphula', () => {
+    it('builds at level 33 from its own kit and stats', () => {
+        const ship = bossShip('eelun', 33)!;
+        expect(ship.id).toBe('boss:eelun:33');
+        expect(ship.name).toBe('Abyssal Eelun Naphula');
+        expect(ship.chargeSkillCharge).toBe(3);
+        expect(ship.baseStats).toMatchObject({
+            hp: 428966,
+            attack: 9535,
+            defence: 18530,
+            hacking: 301,
+            security: 244,
+            crit: 7,
+            critDamage: 13,
+            speed: 140,
+        });
+        expect(ship.activeSkillText).toContain('11%');
+        expect(ship.chargeSkillText).toContain('revives Beleth');
+        expect(ship.firstPassiveSkillText).toContain('<br />');
+        expect(ship.firstPassiveSkillText).not.toContain('start of each round');
+        expect(bossFootprint(ship)).toEqual(['T1', 'M1', 'M2', 'B1']);
+    });
+
+    it('leaves the level 32 name, kit and stats untouched', () => {
+        const ship = bossShip('eelun', 32)!;
+        expect(ship.name).toBe('Eelun Naphula');
+        expect(ship.baseStats.hp).toBe(219155);
+        expect(ship.activeSkillText).toContain('10.5%');
+        expect(ship.firstPassiveSkillText).toContain('start of each round');
+    });
+
+    it('places Sitri T4, Beleth M3, Corson M4, Sitri B4 at level 135', () => {
+        const encounter = BOUNTY_ENCOUNTERS.find((e) => e.bountyId === 'eelun' && e.level === 33)!;
+        expect(encounter.adds).toEqual([
+            { addId: 'sitri', level: 135, position: 'T4' },
+            { addId: 'beleth', level: 135, position: 'M3' },
+            { addId: 'corson', level: 135, position: 'M4' },
+            { addId: 'sitri', level: 135, position: 'B4' },
+        ]);
+    });
+
+    it.each([
+        ['sitri', 'Abyssal Sitri', 'ATTACKER', 46857, 130, 3],
+        ['beleth', 'Abyssal Beleth', 'SUPPORTER', 66664, 135, 2],
+        ['corson', 'Abyssal Corson', 'DEFENDER', 151386, 116, 2],
+    ])('resolves npc:%s:135 beside the level 124 entry', (id, name, type, hp, speed, charges) => {
+        expect(parseNpcShipId(`npc:${id}:135`)).toEqual({ id, level: 135 });
+        const ship = npcShip(id, 135)!;
+        expect(ship.id).toBe(`npc:${id}:135`);
+        expect(ship.name).toBe(name);
+        expect(ship.affinity).toBe('chemical');
+        expect(ship.type).toBe(type);
+        expect(ship.baseStats).toMatchObject({ hp, speed });
+        expect(ship.chargeSkillCharge).toBe(charges);
+        expect(npcShip(id, 124)!.name).not.toBe(name);
+    });
+
+    it('reads the escort stat screens', () => {
+        expect(npcShip('sitri', 135)!.baseStats).toMatchObject({
+            attack: 17112,
+            defence: 8492,
+            hacking: 250,
+            security: 88,
+            crit: 17,
+            critDamage: 55,
+        });
+        expect(npcShip('corson', 135)!.baseStats).toMatchObject({
+            attack: 9230,
+            defence: 15734,
+            hacking: 250,
+            security: 184,
+            crit: 1,
+            critDamage: 22,
+        });
+        expect(npcShip('beleth', 135)!.baseStats).toMatchObject({
+            attack: 5939,
+            defence: 13021,
+            hacking: 241,
+            security: 169,
+            crit: 9,
+            critDamage: 22,
+        });
+    });
+
+    it.each(['sitri', 'corson'])('%s at 135 skips defenders with a range-1 cone', (id) => {
+        expect(npcShip(id, 135)).toMatchObject({
+            activeTarget: 'front-skip-defenders',
+            activePattern: 'Pattern-Cone-Range-1',
+            chargedTarget: 'front-skip-defenders',
+            chargedPattern: 'Pattern-Cone-Range-1',
+        });
+    });
+
+    it('beleth at 135 targets all allies', () => {
+        expect(npcShip('beleth', 135)).toMatchObject({
+            activeTarget: 'all-allies',
+            activePattern: 'Pattern-Support-All',
+            chargedTarget: 'all-allies',
+            chargedPattern: 'Pattern-Support-All',
+        });
+    });
+
+    it('carries the Corson passive and the Beleth repair texts', () => {
+        expect(npcShip('corson', 135)!.firstPassiveSkillText).toContain('<br />');
+        expect(npcShip('corson', 135)!.firstPassiveSkillText).toContain('40% less damage');
+        expect(npcShip('beleth', 135)!.activeSkillText).toContain('repairs 20%');
+        expect(npcShip('beleth', 135)!.chargeSkillText).toContain('repairs 30%');
+    });
+});

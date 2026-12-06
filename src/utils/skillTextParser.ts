@@ -3153,6 +3153,21 @@ export function parseRestoreAllies(text: string | null | undefined): { pos: numb
     return m ? { pos: m.index } : null;
 }
 
+// Abyssal Eelun's charged "The Boss revives Beleth, …". The capitalised name separates it from
+// the cheat-death wording ("revives with X% HP"); no ship in docs/ship-skills.csv revives a named unit.
+const REVIVE_NAMED_ALLY_RE = /\brevives\s+([A-Z][A-Za-z]+)\b/g;
+
+/** The bounty add ids a skill text revives (lower-cased names) and where each clause starts. */
+export function parseReviveNamedAlly(
+    text: string | null | undefined
+): { addId: string; pos: number }[] {
+    if (!text) return [];
+    return [...text.matchAll(REVIVE_NAMED_ALLY_RE)].map((m) => ({
+        addId: m[1].toLowerCase(),
+        pos: m.index ?? 0,
+    }));
+}
+
 // The Torpedo's "if this Unit is the first in the row" gate and its "it destroys itself" rider.
 const FIRST_IN_ROW_RE = /\bif\s+this\s+unit\s+is\s+the\s+first\s+in\s+the\s+row\b/i;
 const DESTROYS_ITSELF_RE = /\bdestroys\s+itself\b/i;
@@ -4246,7 +4261,8 @@ export function parseStaticImmunities(text: string | null | undefined): {
 
 /** True iff this skill text says "ignores all targeting changing effects" (Torpedo's blast):
  *  Taunt, Provoke, Stealth and Concentrate Fire all stop steering that attack. */
-const IGNORES_ALL_TARGETING_RE = /\bignores all targeting changing effects\b/i;
+const IGNORES_ALL_TARGETING_RE =
+    /\bignor(?:es|ing)\s+(?:defenders\s+and\s+)?all\s+targeting\s+changing\s+effects\b/i;
 export function parseIgnoresAllTargetingEffects(text: string | null | undefined): boolean {
     return !!text && IGNORES_ALL_TARGETING_RE.test(stripUnitTags(text));
 }
@@ -4276,6 +4292,20 @@ export function parseDefenseSubstitution(text: string | null | undefined): boole
     if (!text) return false;
     const normalised = stripUnitTags(text).replace(/[‘’]/g, '\x27');
     return DEFENSE_SUBSTITUTION_RE.test(normalised);
+}
+
+// "While this unit is alive, all other allies take N% less damage" (Abyssal Corson). The carrier
+// is excluded; "alive" is the engine's rule, so the clause reads only the percentage.
+const OTHER_ALLIES_DAMAGE_REDUCTION_RE =
+    /all\s+other\s+allies\s+take\s+(\d+(?:\.\d+)?)%\s+less\s+damage/i;
+/** The percentage every OTHER ally of this unit takes less damage by, or undefined. */
+export function parseOtherAlliesDamageReduction(
+    text: string | null | undefined
+): number | undefined {
+    if (!text) return undefined;
+    const plain = stripUnitTags(text).replace(/<br\s*\/?>/gi, '. ');
+    const m = OTHER_ALLIES_DAMAGE_REDUCTION_RE.exec(plain);
+    return m ? parseFloat(m[1]) : undefined;
 }
 
 // FrontLine's passive: "while it has an active shield, it gains 2500 defense". A flat-points
@@ -4754,10 +4784,11 @@ export function parseChargeGain(text: string | null | undefined): ChargeGain | n
     };
 }
 
-// Eelun Naphula: "When an ally dies, the next Active also applies a second <DoT> for N turn(s)" —
+// Eelun Naphula: "When an ally dies, the next Active also applies a second <DoT> for N turn(s)" (or
+// "also inflicts <DoT> for N turn(s)") —
 // one extra copy of the named DoT on the owner's next ACTIVE cast after any own-side death.
 const ALLY_DEATH_PRIMED_ACTIVE_DOT_RE =
-    /\bwhen\s+an\s+ally\s+dies,\s+the\s+next\s+active\s+also\s+applies\s+a\s+second\s+([A-Za-z][A-Za-z ]*?\s+[IVX]+)\s+for\s+(\d+)\s+turns?\b/i;
+    /\bwhen\s+an\s+ally\s+dies,\s+the\s+next\s+active\s+also\s+(?:applies\s+a\s+second|inflicts)\s+([A-Za-z][A-Za-z ]*?\s+[IVX]+)\s+for\s+(\d+)\s+turns?\b/i;
 
 /** Parses the ally-death-primed extra DoT on the next active cast. Returns the DoT's status name
  *  and duration, or null. The engine side is the `ally-died-since-own-active` condition subject. */
@@ -4803,7 +4834,7 @@ export function parseAllyChargeOnEnemyDeath(
 //     every ally in the skill pattern, Hermes included (user ruling 2026-10-02).
 // Lookbehind-free; matches "to their Charged Skill" and "to the charged skill of [all] allies".
 const ALLY_CHARGE_GRANT_RE =
-    /(?:adds?|grants?|gives?)\s+(\d+|a|an)\s+charges?\s+to\s+(?:their\s+charged\s+skill|the\s+charged\s+skill\s+of\s+(?:all\s+)?allies)/i;
+    /(?:adds?|grants?|gives?)\s+(\d+|a|an)\s+charges?\s+to\s+(?:their\s+charged\s+skill|all\s+allies\b|the\s+charged\s+skill\s+of\s+(?:all\s+)?allies)/i;
 // Graphite's gate: "if an enemy (Unit) has Stealth".
 const ALLY_CHARGE_ENEMY_STEALTH_RE = /if\s+an\s+enemy\b[^.]*?\bhas\b[^.]*?\bStealth\b/i;
 // Shared on-enemy-death phrasing. Used both to EXCLUDE Liberator's
@@ -5269,13 +5300,19 @@ function maskStatusNameRepairs(text: string): string {
  * "gains Cheat Death" is deliberately NOT masked: that is the status LANDING on this Unit, which
  * is the revive shape the arm exists to suppress.
  *
+ * Also masks "revives <Name>" (a capitalised unit name, Abyssal Eelun's charged skill): reviving a
+ * named ally is a separate clause from the repair/shield sharing its sentence, so it must not
+ * disqualify them. Lower-case "revives with X%" (the cheat-death shape) is untouched.
+ *
  * Runs on the tag-STRIPPED text — a `<unit-skill>` boundary sits between the verb and the name in
  * the source, so the two are only adjacent after stripping. Like `maskStatusNameRepairs`, the
  * substitution is local to `parseHealAbilities` and cannot leak into buff-name parsing, which
  * reads the untouched text. "Renewal" is chosen because no other pattern in this file matches it.
  */
 function maskGrantedCheatDeath(text: string): string {
-    return text.replace(/\b(grants?)(\s+)cheat\s+death\b/gi, '$1$2Renewal');
+    return text
+        .replace(/\b(grants?)(\s+)cheat\s+death\b/gi, '$1$2Renewal')
+        .replace(/\brevives(\s+)(?=[A-Z])/g, 'summons$1');
 }
 
 // Repair amount: "repairs ... N%" or "repair N%" (caster heal). The `[^%]*?` between
