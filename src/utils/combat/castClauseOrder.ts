@@ -1,4 +1,5 @@
 import type { Ability } from '../../types/abilities';
+import type { ParsedBuffEffects } from '../../types/calculator';
 
 /**
  * Intra-cast clause order: within one firing slot, a clause resolves after the clauses written
@@ -58,3 +59,30 @@ export function isRemovalBeforeDamage(
             return false;
     }
 }
+
+/** A repair or shield clause sized on the cast. */
+export const isSupportClause = (ability: Ability): boolean =>
+    (ability.config.type === 'heal' || ability.config.type === 'shield') && ability.config.pct > 0;
+
+/** The buff effects a cast's repair or shield reads: the caster's attack, defence and max HP
+ *  bases, the repair crit, and the outgoing and incoming repair %. */
+const SUPPORT_FIGURE_EFFECTS = [
+    'attack',
+    'attackFlat',
+    'attackFlatPctOfCaster',
+    'defense',
+    'defenceFlat',
+    'defenceFlatPctOfCaster',
+    'defencePerSecurity',
+    'hp',
+    'crit',
+    'critDamage',
+    'outgoingHeal',
+    'incomingHeal',
+] as const satisfies readonly (keyof ParsedBuffEffects)[];
+
+/** Whether a buff moves a repair or shield figure, so a later-written one waits for that cast's
+ *  support clause (`afterSupportClause`). A buff that moves none (a Repair Over Time, Cheat
+ *  Death, a hacking gain) lands inline as before. */
+export const movesSupportFigure = (effects: ParsedBuffEffects): boolean =>
+    SUPPORT_FIGURE_EFFECTS.some((k) => (effects[k] ?? 0) !== 0);

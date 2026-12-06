@@ -186,7 +186,7 @@ import { normalizeTeamActorsToWalked } from './teamActorWalk';
 import { normalizeCombatRoster } from './normalizeRoster';
 import { buildBuffDurationExtensionByOwner } from './buffDurationExtension';
 import { buildDotDurationExtensionByOwner } from './dotDurationExtension';
-import { isDamageClause } from './castClauseOrder';
+import { isDamageClause, isSupportClause, movesSupportFigure } from './castClauseOrder';
 import {
     CastNamesBeforeDamage,
     DeferredEnemyApplication,
@@ -437,6 +437,8 @@ function registerActorAbilityStatuses(
         // stays false there.
         const isFiringSlot = slot.slot === 'active' || slot.slot === 'charged';
         let sawDamageClause = false;
+        /** A repair or shield clause written so far — see `afterSupportClause`. */
+        let sawSupportClause = false;
         /** The firing slot's DoT clauses written so far — see `afterDotClauseIds`. */
         const dotClauseIds: string[] = [];
         /** Index of the firing slot's last enemy infliction (a debuff or DoT on the enemy side) —
@@ -454,6 +456,7 @@ function registerActorAbilityStatuses(
         for (const [abilityIdx, ability] of slot.abilities.entries()) {
             const cfg = ability.config;
             if (isFiringSlot && isDamageClause(ability)) sawDamageClause = true;
+            if (isFiringSlot && isSupportClause(ability)) sawSupportClause = true;
             if (isFiringSlot && cfg.type === 'dot') dotClauseIds.push(ability.id);
             if (cfg.type !== 'buff' && cfg.type !== 'debuff') continue;
             // #399: the store side comes from the ONE classifier (abilityTargetSide.ts), not a
@@ -695,6 +698,12 @@ function registerActorAbilityStatuses(
                     // After targeting a defender, gains Crit Power Up II"). Consumed by
                     // playerTurn's timed-enemy and timed-self application loops.
                     ...(sawDamageClause ? { afterDamageClause: true } : {}),
+                    ...(side === 'self' &&
+                    sawSupportClause &&
+                    !ability.recipientFilter &&
+                    movesSupportFigure(cfg.parsedEffects)
+                        ? { afterSupportClause: true as const }
+                        : {}),
                     // The same slot's DoT clauses written before this one — what its debuff-count
                     // gate reads as already inflicted (owner ruling R29, Crocus).
                     ...(dotClauseIds.length > 0 ? { afterDotClauseIds: [...dotClauseIds] } : {}),

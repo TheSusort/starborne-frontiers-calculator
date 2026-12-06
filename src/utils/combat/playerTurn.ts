@@ -4918,7 +4918,9 @@ export function runPlayerTurn(args: PlayerTurnArgs): PlayerTurnResult {
     });
     // Self statuses that land at the end of this function, after every figure of this cast's
     // damage is fixed, in slot order:
-    //  - a passed status whose clause follows the damage clause (`afterDamageClause`);
+    //  - a passed status whose clause follows the damage clause (`afterDamageClause`) or a repair
+    //    or shield clause (`afterSupportClause`), so the support pass sizes that cast's repairs
+    //    and shields without it;
     //  - a crit-gated status (`critDecided`): its crit does not exist until the hit, so its whole
     //    gate is decided there, against postDebuffGateCtx with `roundCrit: anyVictimCrit` (a crit
     //    on any struck enemy; the one bound enemy's crit in the DPS calculator). Landing after the
@@ -4967,7 +4969,7 @@ export function runPlayerTurn(args: PlayerTurnArgs): PlayerTurnResult {
                 : conditionsMet(status.conditions, postDebuffGateCtx))
         )
             continue;
-        if (status.afterDamageClause === true) {
+        if (status.afterDamageClause === true || status.afterSupportClause === true) {
             endOfTurnSelfStatuses.push({ status, critDecided: false });
             continue;
         }
@@ -8144,9 +8146,9 @@ export function runPlayerTurn(args: PlayerTurnArgs): PlayerTurnResult {
         }
     };
 
-    // After-damage self/ally buffs, and crit-gated ones whose crit is now known, land now: the
-    // scalars above (and the aggregate damage) were computed without them, so they boost only
-    // later hits. DISPLAY ONLY afterwards: the round's reported self-buff list
+    // After-damage and after-repair self/ally buffs, and crit-gated ones whose crit is now known,
+    // land now: the scalars above, the aggregate damage and the support pass's repairs and
+    // shields were computed without them, so they boost only later hits and repairs. DISPLAY ONLY afterwards: the round's reported self-buff list
     // (`activeSelfBuffs`) gains/refreshes the caster's row for each, the same refresh a deferred
     // enemy debuff gives `landedEnemyDebuffs` — the buff was granted this round. Every gate ctx
     // and damage fold has already read its own copy.
