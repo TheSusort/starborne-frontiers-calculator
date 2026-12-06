@@ -2,6 +2,7 @@ import { Ship } from '../../types/ship';
 import { GearPiece } from '../../types/gear';
 import { EngineeringStat } from '../../types/stats';
 import { ShipTypeName } from '../../constants/shipTypes';
+import { isBossShipId, parseNpcShipId } from '../../constants/bountyBosses';
 import { calculateTotalStats, StatBreakdown } from './statsCalculator';
 
 /**
@@ -16,9 +17,14 @@ export interface CombatStatsDeps {
 /**
  * Resolve a ship's final stats by applying gear, refits, implants, and engineering.
  * Shared by the DPS calculator and combat simulator so the resolution can never diverge.
+ *
+ * A bounty boss's and an encounter add's base stats are their in-game stat screen, already
+ * final, so the player's engineering is not applied to them.
  */
 export const shipFinalStats = (ship: Ship, deps: CombatStatsDeps): StatBreakdown['final'] => {
-    const engineeringStats = ship.type ? deps.getEngineeringStatsForShipType(ship.type) : undefined;
+    const bountyUnit = isBossShipId(ship.id) || parseNpcShipId(ship.id) !== null;
+    const engineeringStats =
+        ship.type && !bountyUnit ? deps.getEngineeringStatsForShipType(ship.type) : undefined;
     return calculateTotalStats(
         ship.baseStats,
         ship.equipment || {},
