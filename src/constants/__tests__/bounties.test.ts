@@ -30,6 +30,12 @@ describe('bounty portraits', () => {
         expect(bountyImageKey('Abyssal Fenri Khaliriz')).toBe('Abyssal_Fenri_Khaliriz');
         expect(bountyImageKey('Torpedo')).toBe('Torpedo');
     });
+
+    it('finds the Abyssal Colosso and Abyssal Major Grand portraits, apart from their Lv32 forms', () => {
+        expect(bountyImageKey('Abyssal General Colosso')).toBe('Abyssal_General_Colosso');
+        expect(bountyImageKey('Abyssal Major Grand')).toBe('Abyssal_Major_Grand');
+        expect(bountyImageKey('Major Grand')).toBe('Major_Grand');
+    });
 });
 
 describe('parseDrops', () => {

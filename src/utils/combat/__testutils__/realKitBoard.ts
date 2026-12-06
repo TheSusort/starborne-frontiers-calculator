@@ -55,6 +55,8 @@ export interface BoardUnit {
     shipId?: string;
     /** A bounty boss, carried onto the engine actor. */
     isBoss?: boolean;
+    /** Display name, as the roster supplies it; omitted → the engine has no name for the unit. */
+    name?: string;
 }
 
 export const NO_KIT: ShipSkills = { slots: [{ slot: 'active', abilities: [] }] };
@@ -118,6 +120,7 @@ export function boardInput(
         startCharged: focus.startCharged ?? false,
         hasChargedSkill: focus.kit.slots.some((s) => s.slot === 'charged'),
         shipSkills: focus.kit,
+        ...(focus.name ? { name: focus.name } : {}),
         numRounds,
         ...actorFlags(focus),
         selfBuffs: [],
@@ -139,6 +142,7 @@ export function boardInput(
         pattern: pattern(focus),
         teamActors: focusTeam.map((u) => ({
             id: u.id,
+            ...(u.name ? { name: u.name } : {}),
             ...actorFlags(u),
             speed: u.speed,
             chargeCount: u.chargeCount ?? 0,
@@ -172,6 +176,7 @@ export function boardInput(
         })),
         enemyAttackers: enemies.map((u) => ({
             id: u.id,
+            ...(u.name ? { name: u.name } : {}),
             ...actorFlags(u),
             stats: {
                 attack: u.attack ?? 0,

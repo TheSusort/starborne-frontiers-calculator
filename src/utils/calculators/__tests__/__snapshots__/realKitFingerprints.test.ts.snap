@@ -3364,19 +3364,19 @@ exports[`kit fingerprints > Selenite 1`] = `
     "attack:active",
     "attack:charged",
     "charge-changed",
-    "debuff",
+    "debuff-resisted",
   ],
   "richEnemy": [
     "attack:active",
     "attack:charged",
     "charge-changed",
-    "debuff",
+    "debuff-resisted",
   ],
   "wounded": [
     "attack:active",
     "attack:charged",
     "charge-changed",
-    "debuff",
+    "debuff-resisted",
   ],
 }
 `;

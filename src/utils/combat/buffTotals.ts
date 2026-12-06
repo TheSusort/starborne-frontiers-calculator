@@ -207,9 +207,13 @@ export function incomingHealFactor(pct: number): number {
 //     (engine.ts's `applyCounterAttack` / `applyReactiveDamage`). TWO sites, one per path, and
 //     they are mutually exclusive by construction: a reactive hit has no cast, so it never
 //     reaches playerTurn's fold, and the turn loop never calls the accessor.
-//   • `defense` / `incomingDamage` — `toEnemyModifiers(victimEnemyBuffs)` vs
-//     `toSelfDefenseModifier`/`toSelfIncomingDamageModifier(victimSelfBuffs)`, combined in
-//     engine.ts's `victimIncomingModifiers`.
+//   • `incomingDamage` — `toEnemyModifiers(victimEnemyBuffs)` vs
+//     `toSelfIncomingDamageModifier(victimSelfBuffs)`, combined in engine.ts's
+//     `victimIncomingModifiers`. `defense` meets there too (`toSelfDefenseModifier`), and also at
+//     the turn fold: a unit's own enemy-applied Defense Down lowers its defence-scaled damage
+//     (playerTurn's fold adds `delta.defense` into `extras.defenceBuff`), and at
+//     `opposingDefencePctOf` for the readers of a unit's defence as a value outside its turn
+//     (`liveOwnDefenceOf`, `applierDefenceOf`).
 //   • `incomingHeal` / `outgoingHeal` — `victimOwnEnemyHealModifiers` vs the same named self
 //     statuses, combined in playerTurn's late fold (#367 folded them additively; #396 does not).
 // Every OTHER channel was checked and has NO meeting point: `incomingDotDamage` is read from the
@@ -218,8 +222,8 @@ export function incomingHealFactor(pct: number): number {
 // self/attacker list only.
 //
 // #398: `crit`, `critDamage`, `speed`, `hacking` and `security` read the enemy store via
-// `FOLD_SHADOW_CHANNELS` at the status-mode fold, and `crit`/`critDamage`/`security` additionally
-// via `TURN_SHADOW_CHANNELS` at the damage-mode fold. `hp` remains dead, with no corpus applier
+// `FOLD_SHADOW_CHANNELS` at the status-mode fold, and
+// `crit`/`critDamage`/`security`/`defense` additionally via `TURN_SHADOW_CHANNELS` at the damage-mode fold. `hp` remains dead, with no corpus applier
 // to switch on.
 //
 // Adding a channel here without a meeting point is inert; adding one when a new meeting point

@@ -65,6 +65,7 @@ import {
     foldActorBuffTotals,
     effectiveStatsOf,
     effectiveOutgoingStatsOf,
+    liveOwnDefenceOf,
     separateOutgoingModifiersOf,
     reactiveOutgoingModifiersOf,
     landsDespiteAffinity,
@@ -236,7 +237,8 @@ import {
 } from './triggers';
 import { adjacentAllyIds } from './adjacency';
 import { allyHpFraction, lowestHpAllyRecipients, narrowByFaction } from './supportRecipients';
-import { consumeExposed, exposedIncomingPct, EXPOSED } from './exposedStatus';
+import { consumeExposed, exposedIncomingPct } from './exposedStatus';
+import { ROUND_SCOPED_STATUSES } from './roundScopedStatus';
 import {
     HIT_MITIGATION_DOT_ROUNDS,
     consumeHitMitigation,
@@ -4276,6 +4278,13 @@ export function runCombat(rawInput: CombatEngineInput): {
     // round alongside repairedThisRound.
     const hitThisRound = new Set<string>();
 
+    // Actors that cast their charged skill this round (`restore-allies`' gate). Cleared at each
+    // round top.
+    const chargedCastThisRound = new Set<string>();
+    bus.on('skill-fired', (e) => {
+        if (e.slot === 'charged') chargedCastThisRound.add(e.actorId);
+    });
+
     // Once-per-attack guard. Cleared at every actor turn-start so all per-hit `attacked`
     // events of ONE sub-attack collapse to a single counter, while a separate later attack (a
     // different turn) counters again. NOT per-round. The key carries the triggering
@@ -6429,6 +6438,7 @@ export function runCombat(rawInput: CombatEngineInput): {
         // reactive heals fired by that emit correctly count toward THIS round (C2b-3).
         repairedThisRound.clear();
         hitThisRound.clear();
+        chargedCastThisRound.clear();
         // Reset the reactive dealt-amount slot each round so a
         // basis:'damage-dealt' shield can never read a stale value from a previous round if its
         // paired reactive-damage proc is gated out (differing procChance/oncePerRound/condition)
@@ -7169,11 +7179,13 @@ export function runCombat(rawInput: CombatEngineInput): {
                         damage,
                         targetMit,
                         protectors.map((p, i) => {
-                            const protectorDef = effectiveStatsOf(
+                            // The protector's live defence, its opponent's Defense Down included
+                            // (`liveOwnDefenceOf`): nothing upstream priced this chunk on it.
+                            const protectorDef = liveOwnDefenceOf(
                                 statusEngine,
                                 selfBuffLookup,
                                 p.actor
-                            ).defence;
+                            );
                             return {
                                 stacks: p.stacks,
                                 mit:
@@ -12047,6 +12059,37 @@ export function runCombat(rawInput: CombatEngineInput): {
             }
         };
 
+        /** Re-arms one dead actor as a fresh combatant (the state list in `rearmDeadAdds`' doc);
+         *  shared by summons and `processRestoreAllies`. */
+        const reArm = (summoner: CombatActor, actor: CombatActor, rt: PlayerActorRuntime): void => {
+            reviveActor(actor, maxHpOf(actor.id));
+            statusEngine.clearAll(actor.id);
+            cheatDeathConsumed.delete(actor.id);
+            cheatDeathConsumedRound.delete(actor.id);
+            // The round's row needs a focus turn: a focus re-armed before its slot came up
+            // gets the no-action turn its emptied pool no longer produces.
+            if (actor.id === focusActorId && pendingOf(actor.id) > 0) {
+                pushSynthesizedFocusSkipTurn();
+            }
+            pending.set(actor.id, 0);
+            endOfRoundPending.set(actor.id, 0);
+            bus.emit({
+                type: 'ship-revived',
+                actorId: actor.id,
+                round: r,
+                summonerId: summoner.id,
+            });
+            seedPassiveTimedStatuses(
+                [rt],
+                statusEngine,
+                bus,
+                actor.side === 'player' ? enemyType : undefined,
+                r,
+                factionOf
+            );
+            seedPreCombatShields([rt]);
+        };
+
         /**
          * A cast's summons ("summons two torpedoes in the top row"), run once the cast has
          * resolved, and a cast's named revive ("revives Beleth"), run at the START of the cast
@@ -12079,32 +12122,41 @@ export function runCombat(rawInput: CombatEngineInput): {
                 if (!add || !addIds.includes(add.id)) continue;
                 const rt = allRuntimesById.get(actor.id);
                 if (!rt) continue;
-                reviveActor(actor, maxHpOf(actor.id));
-                statusEngine.clearAll(actor.id);
-                cheatDeathConsumed.delete(actor.id);
-                cheatDeathConsumedRound.delete(actor.id);
-                // The round's row needs a focus turn: a focus re-armed before its slot came up
-                // gets the no-action turn its emptied pool no longer produces.
-                if (actor.id === focusActorId && pendingOf(actor.id) > 0) {
-                    pushSynthesizedFocusSkipTurn();
+                reArm(summoner, actor, rt);
+            }
+        };
+
+        /**
+         * `restore-allies` abilities (a passive's "if this Unit used its charged skill, all dead
+         * allies are restored"), run at the round tail after the end-of-round effects and the
+         * round-scoped status expiry. A living owner that cast its charged skill this round
+         * re-arms every dead ally on its side through `reArm`; an ally restored here took no
+         * end-of-round action, and its turn pool for the round is already spent.
+         */
+        const processRestoreAllies = (): void => {
+            for (const [ownerId, ownerRt] of allRuntimesById) {
+                const owner = ownerRt.actor;
+                if (owner.destroyedRound !== undefined) continue;
+                const restores = [
+                    ...ownerRt.castSkills.slots.flatMap((sl) => sl.abilities),
+                    ...ownerRt.reactiveAbilities.map((ra) => ra.ability),
+                ].filter((a) => a.config.type === 'restore-allies');
+                if (restores.length === 0) continue;
+                const charged = chargedCastThisRound.has(ownerId);
+                if (
+                    !restores.some(
+                        (a) =>
+                            a.config.type === 'restore-allies' &&
+                            (!a.config.requiresChargedCast || charged)
+                    )
+                ) {
+                    continue;
                 }
-                pending.set(actor.id, 0);
-                endOfRoundPending.set(actor.id, 0);
-                bus.emit({
-                    type: 'ship-revived',
-                    actorId: actor.id,
-                    round: r,
-                    summonerId: summoner.id,
-                });
-                seedPassiveTimedStatuses(
-                    [rt],
-                    statusEngine,
-                    bus,
-                    actor.side === 'player' ? enemyType : undefined,
-                    r,
-                    factionOf
-                );
-                seedPreCombatShields([rt]);
+                for (const actor of actorsBySide(owner.side)) {
+                    if (actor.destroyedRound === undefined || actor.id === ownerId) continue;
+                    const rt = allRuntimesById.get(actor.id);
+                    if (rt) reArm(owner, actor, rt);
+                }
             }
         };
         reviveAllyHook = (casterId, addId) => {
@@ -12228,6 +12280,7 @@ export function runCombat(rawInput: CombatEngineInput): {
                 // #396: the resolver `liveHealChannelPct` needs to shadow the live
                 // enemy-applied heal half against the actor's own named statuses.
                 selfNamedBuffsFor: (id) => victimSelfBuffs(statusEngine, id, selfBuffLookup),
+                liveOwnDefenceFor: (actor) => liveOwnDefenceOf(statusEngine, selfBuffLookup, actor),
                 reactiveDealtByOwner,
                 enemyType,
                 // Prophet (#591): side-agnostic — the same accumulator serves either
@@ -12454,10 +12507,16 @@ export function runCombat(rawInput: CombatEngineInput): {
         // oncePerRoundConsumed, shared across both drain sides.
         const perRoundFireCounts = new Map<string, number>();
 
+        // The roster in board-position order (`positionTurnRank`: top 1-4, middle 1-4, bottom
+        // 1-4), the game's universal tiebreak. Every "highest/most X" selector below scans this
+        // order, so a tie goes to the first ship by position. The sort is stable: actors with no
+        // position keep roster order among themselves.
+        const byBoardPosition = (roster: AliveRoster): CombatActor[] =>
+            [...roster].sort((x, y) => positionTurnRank(x.position) - positionTurnRank(y.position));
+
         // Opposing actor with the most buffs (Rhodium's enemy-most-buffs purge). Buff count via
         // actorBuffCount — one per stack (R37) — incl. unremovable (fine for SELECTION; removal
-        // still respects the unremovable set). Ties → first by roster order (deterministic for
-        // goldens).
+        // still respects the unremovable set). Ties → board position (`byBoardPosition`).
         // Returns undefined when no opposing actor carries ANY buff (the case that actually fires)
         // and for an empty roster; the executor NO-OPS on undefined. No live call site can hand it
         // an empty roster: both arguments (`enemyAttackerActors` / `allPlayerActors`) are fixed
@@ -12476,7 +12535,7 @@ export function runCombat(rawInput: CombatEngineInput): {
         const mostBuffsAmong = (roster: AliveRoster): string | undefined => {
             let best: string | undefined;
             let bestCount = -1;
-            for (const a of roster) {
+            for (const a of byBoardPosition(roster)) {
                 const n = actorBuffCount(statusEngine, a.id);
                 if (n > bestCount) {
                     bestCount = n;
@@ -12487,12 +12546,12 @@ export function runCombat(rawInput: CombatEngineInput): {
         };
 
         // Opposing actor with the greatest LIVE effective attack (Doomsayer's
-        // enemy-highest-attack target). Ties → roster order. #407: the roster arrives already
+        // enemy-highest-attack target). Ties → board position (`byBoardPosition`). #407: the roster arrives already
         // narrowed to the living by `aliveTargetsOf` at the seam, so this passes no
         // `destroyedRound` predicate of its own — see `mostBuffsAmong` above.
         const highestAttackInRoster = (roster: AliveRoster): string | undefined =>
             highestAttackAmong(
-                roster.map((a) => a.id),
+                byBoardPosition(roster).map((a) => a.id),
                 (id) => {
                     const a = roster.find((x) => x.id === id);
                     return a ? effectiveStatsOf(statusEngine, selfBuffLookup, a).attack : 0;
@@ -12501,29 +12560,27 @@ export function runCombat(rawInput: CombatEngineInput): {
 
         // Opposing actor with the greatest LIVE effective SPEED (Chakara's
         // enemy-highest-speed round-boundary hit). Reuses the generic highestAttackAmong picker (a
-        // max-of-a-stat selector) with a speed accessor. Ties → roster order. #407: pre-gated at
+        // max-of-a-stat selector) with a speed accessor. Ties → board position. #407: pre-gated at
         // the seam, same as its sibling above.
         const highestSpeedInRoster = (roster: AliveRoster): string | undefined =>
             highestAttackAmong(
-                roster.map((a) => a.id),
+                byBoardPosition(roster).map((a) => a.id),
                 (id) => {
                     const a = roster.find((x) => x.id === id);
                     return a ? effectiveStatsOf(statusEngine, selfBuffLookup, a).speed : 0;
                 }
             );
 
-        // Opposing actor with the greatest LIVE effective DEFENCE (Fenri's end-of-round Stasis).
-        // Ties go to the lowest `positionTurnRank`, then roster order. Pre-gated at the seam, same
-        // as its siblings above. Stealth does not exclude a ship: this is a selector, not a
-        // targeting skill.
+        // Opposing actor with the greatest LIVE defence (`liveOwnDefenceOf`: buffs and an
+        // opponent's Defense Down included) — Fenri's end-of-round Stasis. Ties → board position.
+        // Pre-gated at the seam, same as its siblings above. Stealth does not exclude a ship: this
+        // is a selector, not a targeting skill.
         const highestDefenseInRoster = (roster: AliveRoster): string | undefined =>
             highestAttackAmong(
-                [...roster]
-                    .sort((x, y) => positionTurnRank(x.position) - positionTurnRank(y.position))
-                    .map((a) => a.id),
+                byBoardPosition(roster).map((a) => a.id),
                 (id) => {
                     const a = roster.find((x) => x.id === id);
-                    return a ? effectiveStatsOf(statusEngine, selfBuffLookup, a).defence : 0;
+                    return a ? liveOwnDefenceOf(statusEngine, selfBuffLookup, a) : 0;
                 }
             );
 
@@ -12918,7 +12975,7 @@ export function runCombat(rawInput: CombatEngineInput): {
         })();
 
         bus.emit({ type: 'round-started', round: r });
-        // The round's stack gains (Overload, Blast, Warding Screen…) are a start-of-round effect,
+        // The round's stack gains (Overload, Blast…) are a start-of-round effect,
         // so they are announced granter by granter in turn order, both sides interleaved; one
         // granter's gains keep their banking order. Reactions they wake follow the same order
         // (`drainReactions` resolves by event order).
@@ -13076,8 +13133,9 @@ export function runCombat(rawInput: CombatEngineInput): {
                 bus.emit({ type: 'turn-started', actorId: actor.id, round: r });
                 announceAccumGains(statusEngine, bus);
                 // LOG-ONLY per-turn snapshot of the acting actor's live modelled stats
-                // (no listener subscribes — see the events.ts doc comment). Reads the SAME
-                // effectiveStatsOf fold every other live-stat call site in this file uses.
+                // (no listener subscribes — see the events.ts doc comment). The status-mode
+                // `effectiveStatsOf` fold, with defence from `liveOwnDefenceOf` so an opponent's
+                // Defense Down shows.
                 {
                     const snapshotEff = effectiveStatsOf(statusEngine, selfBuffLookup, actor);
                     bus.emit({
@@ -13086,7 +13144,7 @@ export function runCombat(rawInput: CombatEngineInput): {
                         round: r,
                         stats: {
                             attack: snapshotEff.attack,
-                            defence: snapshotEff.defence,
+                            defence: liveOwnDefenceOf(statusEngine, selfBuffLookup, actor),
                             crit: snapshotEff.crit,
                             critDamage: snapshotEff.critDamage,
                             defensePenetration: snapshotEff.defensePenetration,
@@ -14793,14 +14851,26 @@ export function runCombat(rawInput: CombatEngineInput): {
         // after the turn loop; it resolves in turn order (see `drainInTurnOrder`).
         bus.emit({ type: 'round-ended', round: r });
         if (!bossEndedMatch) drainEndOfRound();
-        // Exposed is "removed after taking direct damage or at the end of the round": whatever
-        // stacks no hit spent this round go now, after the round's last drain. The Post-Turn
-        // countdown skips it (statusEngine's decrementEnemy), so this is its only expiry.
+        // Round-scoped statuses (roundScopedStatus.ts) leave now, AFTER the end-of-round effects
+        // above have resolved: the Major Grands' hit on a Kill Command holder reads the status
+        // before it is removed. Whatever Exposed stacks no hit spent this round go here too. The
+        // Post-Turn countdown skips these (statusEngine's decrementEnemy), so this is their only
+        // expiry.
         for (const a of allActors) {
-            if (exposedIncomingPct(statusEngine, a.id) <= 0) continue;
-            statusEngine.removeTimedEnemyStatus(a.id, EXPOSED);
-            bus.emit({ type: 'buff-expired', actorId: a.id, round: r, buffName: EXPOSED });
+            const held = new Set(
+                statusEngine
+                    .timedAbilityStatuses('enemy', undefined, a.id)
+                    .map((s) => s.active.buffName)
+            );
+            for (const name of ROUND_SCOPED_STATUSES) {
+                if (!held.has(name)) continue;
+                statusEngine.removeTimedEnemyStatus(a.id, name);
+                bus.emit({ type: 'buff-expired', actorId: a.id, round: r, buffName: name });
+            }
         }
+        // The restore comes after the Major Grands' strike and Kill Command's removal, so a unit
+        // restored here has neither struck nor been struck by it this round.
+        if (!bossEndedMatch && !sideIsWiped()) processRestoreAllies();
 
         // LOG-ONLY per-actor status snapshot (see the events.ts doc). Emitted at the round TAIL —
         // after every turn, the round-ended reactives AND their drains — so it reports the statuses

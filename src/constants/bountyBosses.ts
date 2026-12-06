@@ -187,7 +187,38 @@ export const BOUNTY_BOSSES: readonly BountyBoss[] = [
         chargeSkillCharge: 2,
         passiveSkillText:
             'The Boss is immune to Control, damage over time effects and Charge Loss effects and has 100% Shield Penetration. Outgoing damage increases by 15% for each dead ally ship. With each ally death, the Boss gains <unit-skill>Defense Up III</unit-skill> and <unit-skill>Taunt</unit-skill> for 2 turns. After attacking, the Boss gains <unit-skill>Enrage Damage III</unit-skill>.',
+        kitByLevel: {
+            33: {
+                name: 'Abyssal General Colosso',
+                imageKey: 'Abyssal_General_Colosso',
+                activeSkillText:
+                    'General Colosso deals <unit-damage>damage equal to 200%</unit-damage> of his defense to all <unit-skill>Marked</unit-skill> enemies and removes the <unit-skill>Marked</unit-skill> status. If no enemies are <unit-skill>Marked</unit-skill>, General Colosso grants all allies <unit-skill>Hacking Up III</unit-skill> for 1 turn and deals <unit-damage>damage equal to 200%</unit-damage> of his defense.',
+                chargeSkillText:
+                    'General Colosso deals <unit-damage>damage equal to 225%</unit-damage> of his defense to all <unit-skill>Marked</unit-skill> enemies and removes the <unit-skill>Marked</unit-skill> status. Then inflicts <unit-skill>Kill Command</unit-skill> on the enemy with the highest attack. If no enemies are <unit-skill>Marked</unit-skill>, General Colosso grants all allies <unit-skill>Hacking Up III</unit-skill> for 1 turn and deals <unit-damage>damage equal to 225%</unit-damage> of his defense. Then inflicts <unit-skill>Kill Command</unit-skill> on the enemy with the highest attack.',
+                chargeSkillCharge: 2,
+                passiveSkillText:
+                    'General Colosso is immune to Control and Charge Loss effects. General Colosso has <unit-damage>50% defense penetration</unit-damage> and takes <unit-damage>50% less damage</unit-damage> from <unit-skill>Corrosion</unit-skill>.<br />General Colosso increases <unit-damage>outgoing damage by 15%</unit-damage> for each destroyed ally. When an ally is destroyed, General Colosso gains <unit-skill>Defense Up III</unit-skill> and <unit-skill>Taunt</unit-skill> for 2 turns. Every turn General Colosso gains 1 stack of <unit-skill>Enrage Damage V</unit-skill>. At the end of the round, if General Colosso used his charged skill, all dead allies are restored.',
+            },
+        },
         statsByLevel: {
+            33: {
+                hp: 529831,
+                // Stats are read off the in-game stat screen. His damage scales with defence, so attack never reaches a hit.
+                attack: 10016,
+                defence: 34075,
+                hacking: 255,
+                security: 230,
+                crit: 21,
+                critDamage: 13,
+                speed: 94,
+                hpRegen: 0,
+                shield: 0,
+                shieldPenetration: 0,
+                // Hardcoded Systems: "has 50% defense penetration". The unit-subject passive mints no
+                // modifier (refit-stat rule), so the stat is the only source.
+                defensePenetration: 50,
+                damageReduction: 0,
+            },
             32: {
                 hp: 251155,
                 // Stats are read off the in-game stat screen. His damage scales with defence, so attack never reaches a hit.
@@ -426,6 +457,40 @@ export const BOUNTY_ADDS: readonly BountyAdd[] = [
             crit: 10,
             critDamage: 32,
             speed: 106,
+            hpRegen: 0,
+            shield: 0,
+            shieldPenetration: 0,
+            defensePenetration: 0,
+            damageReduction: 0,
+        },
+    },
+    {
+        id: 'major-grand',
+        name: 'Abyssal Major Grand',
+        affinity: 'thermal',
+        type: 'DEBUFFER',
+        imageKey: 'Abyssal_Major_Grand',
+        level: 135,
+        activeTarget: 'front-unmarked',
+        activePattern: 'Pattern-Line-Range-1',
+        chargedTarget: 'front-unmarked',
+        chargedPattern: 'Pattern-Line-Range-1',
+        activeSkillText:
+            'Major Grand gains <unit-skill>Hacking Up III</unit-skill> for 1 turn, deals <unit-damage>80% damage</unit-damage>, and inflicts <unit-skill>Marked</unit-skill> for 10 turns, ignoring <unit-skill>Marked</unit-skill> enemies and all targeting changing effects. If Major Grand has 2 or more debuffs he instead <unit-aid>cleanses 2 debuffs</unit-aid> and gains <unit-skill>Security Up II</unit-skill> for 2 turns.',
+        chargeSkillText: '',
+        chargeSkillCharge: 0,
+        passiveSkillText:
+            "When Major Grand is destroyed he <unit-aid>cleanses 3 debuffs</unit-aid> from all allies except General Colosso and then grants General Colosso a <unit-damage>shield equal to 10%</unit-damage> of General Colosso's max HP. At the end of each round, Major Grand deals <unit-damage>160% damage</unit-damage> to any enemies with <unit-skill>Kill Command</unit-skill>.",
+        stats: {
+            hp: 72219,
+            // Stats are read off the in-game stat screen.
+            attack: 14607,
+            defence: 11149,
+            hacking: 266,
+            security: 88,
+            crit: 0,
+            critDamage: 0,
+            speed: 111,
             hpRegen: 0,
             shield: 0,
             shieldPenetration: 0,
@@ -682,6 +747,16 @@ export const BOUNTY_ENCOUNTERS: readonly BountyEncounter[] = [
             { addId: 'major-grand', level: 124, position: 'T1' },
             { addId: 'major-grand', level: 124, position: 'M2' },
             { addId: 'major-grand', level: 124, position: 'B1' },
+        ],
+    },
+    {
+        bountyId: 'colosso',
+        level: 33,
+        adds: [
+            { addId: 'major-grand', level: 135, position: 'T1' },
+            { addId: 'major-grand', level: 135, position: 'M1' },
+            { addId: 'major-grand', level: 135, position: 'M2' },
+            { addId: 'major-grand', level: 135, position: 'B1' },
         ],
     },
     {

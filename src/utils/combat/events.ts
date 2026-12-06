@@ -923,7 +923,8 @@ export type CombatEvent =
      *  in its own cell with full HP, no statuses and its combat-start gains granted again. It is
      *  not a repair — no heal event accompanies it — and it undoes no death: the earlier
      *  `ship-destroyed` stands, and the actor can be destroyed again. `summonerId` is the caster
-     *  whose summon re-armed it. */
+     *  whose summon re-armed it, or the unit whose end-of-round restore
+     *  (`processRestoreAllies`) brought it back. */
     | { type: 'ship-revived'; actorId: string; round: number; summonerId: string }
     /** Emitted when a Cheat Death passive intercepts what would have been a lethal
      *  hit, keeping the actor alive at 1 HP. `actorId` is the surviving actor. */

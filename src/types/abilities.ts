@@ -30,6 +30,9 @@ export type AbilityType =
     // A bounty boss's "summons two torpedoes in the top row" (Abyssal Fenri). See AbilityConfig's
     // 'summon' variant.
     | 'summon'
+    // "At the end of the round, if this Unit used its charged skill, all dead allies are
+    // restored" (Abyssal General Colosso). See AbilityConfig's 'restore-allies' variant.
+    | 'restore-allies'
     // A cast that revives a named dead ally ("revives Beleth"). See AbilityConfig's 'revive-ally'
     // variant.
     | 'revive-ally'
@@ -177,6 +180,13 @@ export interface RecipientFilter {
      *  A recipient whose HP cannot be read does NOT match (same conservative direction as
      *  `notRole`). */
     hpBelowPct?: number;
+    /** Recipient must NOT be the unit with this display name ("all allies except General
+     *  Colosso"). Names match through `sameUnitName` (an "Abyssal " prefix and case are ignored).
+     *  A recipient whose name is unknown is admitted: it cannot be shown to be the named unit. */
+    exceptName?: string;
+    /** Recipient must be the unit with this display name ("grants General Colosso a shield").
+     *  Matched like `exceptName`; a recipient whose name is unknown is excluded. */
+    onlyName?: string;
 }
 
 // NOTE on the live subset: `round-started` is the engine event key for the
@@ -709,6 +719,7 @@ export type IncomingCondition =
     | 'incoming-crit-by-stealthed' // Hyperion Gaze
     | 'nth-hit-2plus' // Ironclad (block)
     | 'dot-inferno-corrosion' // Vortex Veil
+    | 'dot-corrosion' // this hit is a Corrosion tick (Acidic Decay included)
     // Epic PR12 (C): the ATTACKER carries a live Corrosion/Inferno DoT stack (Anemone —
     // "takes 25% less direct damage from enemies debuffed with a Damage over Time effect").
     // Distinct from `dot-inferno-corrosion` (a fact about THIS hit being a DoT tick); this is a
@@ -1125,6 +1136,12 @@ export type AbilityConfig =
      *  caster's own side that is the bounty add `addId` (`BOUNTY_ADDS`), in its own cell, after
      *  the cast resolves (engine.ts `rearmDeadAdds`). A living one is left alone. */
     | { type: 'summon'; addId: string }
+    /** "all dead allies are restored" (Abyssal General Colosso). At the round tail, after the
+     *  end-of-round effects and the round-scoped status expiry, every DEAD ally of the owner is
+     *  re-armed exactly as a summon re-arms it (engine.ts `reArm`). `requiresChargedCast` gates
+     *  it on the owner having cast its charged skill that round. The engine reads it directly;
+     *  it is never queued as an intent. */
+    | { type: 'restore-allies'; requiresChargedCast: boolean }
     /** "revives Beleth" (Abyssal Eelun's charged): re-arms the dead actor on the caster's own side
      *  that is the bounty add `addId` (`BOUNTY_ADDS`), at the START of the cast, so the cast's own
      *  shields and extra actions reach it (engine.ts `rearmActor`). A living one is left alone. */

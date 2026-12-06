@@ -1578,3 +1578,125 @@ describe('replay: the owner team against Abyssal Eelun Naphula Lv33 and her esco
         );
     });
 });
+
+// Seed 3 is one where no Marked landing is resisted.
+describe('the four Abyssal Major Grands against five ships', () => {
+    setupKeyedRng(3);
+    const team = teamOf({ Judge: 'T1', Thresh: 'M2', Graphite: 'M3', Grif: 'M4', Zeolite: 'B1' });
+    const result = simulateBattle(
+        { playerTeam: team, enemyTeam: buildTeam(encounterBoard('colosso', 33)!, deps), rounds: 1 },
+        getGearPiece
+    );
+
+    it('Mark all five player ships before Colosso first acts', () => {
+        const entries = entriesOf(result).map(({ entry }) => entry);
+        const colosso = entries.findIndex(
+            (e) => e.kind === 'attack' && nameOf(result, e.actorId) === 'Abyssal General Colosso'
+        );
+        expect(colosso).toBeGreaterThan(-1);
+        const marked = new Set(
+            entries
+                .slice(0, colosso)
+                .filter((e) => e.kind === 'debuff' && e.note === 'Marked')
+                .flatMap((e) => e.targets.map((t) => nameOf(result, t.targetId)))
+        );
+        expect([...marked].sort()).toEqual(['Graphite', 'Grif', 'Judge', 'Thresh', 'Zeolite']);
+    });
+});
+
+const COLOSSO33_IMPLANTS: Record<string, Record<string, [string, string]>> = {
+    Judge: { implant_major: ['MENACE', 'legendary'], implant_ultimate: ['INTRUSION', 'epic'] },
+    Thresh: { implant_major: ['MENACE', 'legendary'], implant_ultimate: ['INTRUSION', 'epic'] },
+    Zeolite: { implant_ultimate: ['ARCANE_SIEGE', 'rare'] },
+};
+
+// Judge T1, Thresh M2, Graphite M3, Grif M4 and Zeolite B1 under Colonel II.
+describe('replay: the owner team against Abyssal General Colosso Lv33 and his Major Grands', () => {
+    // Seed 8 selects: Judge's Menace procs on his hit, Thresh's does not, Zeolite crits, and of
+    // Colosso's five hits only the one on Grif crits, as in game. No stat is overridden to force it.
+    setupKeyedRng(8);
+    const team = teamOf(
+        { Judge: 'T1', Thresh: 'M2', Graphite: 'M3', Grif: 'M4', Zeolite: 'B1' },
+        { Thresh: MAMMA33_FLEET.Thresh }
+    ).map((p) => ({
+        ...p,
+        ship: {
+            ...p.ship,
+            implants: Object.fromEntries(
+                Object.entries(COLOSSO33_IMPLANTS[p.ship.name] ?? {}).map(
+                    ([slot, [key, rarity]]) => [slot, implantId(key, rarity)]
+                )
+            ),
+        },
+    }));
+    const result = simulateBattle(
+        {
+            playerTeam: team,
+            enemyTeam: buildTeam(encounterBoard('colosso', 33)!, deps),
+            rounds: 1,
+            playerSquadLeader: { faction: 'FRONTIER_LEGION', name: 'Colonel', stage: 2 },
+        },
+        getMammaGearPiece
+    );
+    const entries = entriesOf(result).map(({ entry }) => entry);
+    const attacks = entries.filter((e) => e.kind === 'attack');
+    const castBy = (name: string) => attacks.find((e) => nameOf(result, e.actorId) === name)!;
+    const hitOn = (cast: CombatLogEntry, target: string) =>
+        cast.targets.find((t) => nameOf(result, t.targetId) === target);
+
+    it('Zeolite, Judge and Thresh act before every Major Grand, and Colosso acts last', () => {
+        const order = attacks.map((e) => nameOf(result, e.actorId));
+        const firstMajor = order.indexOf('Abyssal Major Grand');
+        for (const name of ['Zeolite', 'Judge', 'Thresh'])
+            expect(order.indexOf(name)).toBeLessThan(firstMajor);
+        expect(order[order.length - 1]).toBe('Abyssal General Colosso');
+    });
+
+    it("Zeolite's active crits Colosso for 24,352", () => {
+        const hit = hitOn(castBy('Zeolite'), 'Abyssal General Colosso');
+        expect(hit?.didCrit).toBe(true);
+        expectMeasured(hit?.amount, 24_352, TIGHT);
+    });
+
+    it("Judge's active crits Colosso for 205,724 with a Menace proc", () => {
+        const hit = hitOn(castBy('Judge'), 'Abyssal General Colosso');
+        expect(hit?.didCrit).toBe(true);
+        expectMeasured(hit?.amount, 205_724, TIGHT);
+    });
+
+    it("Thresh's active crits Colosso for 154,739", () => {
+        const hit = hitOn(castBy('Thresh'), 'Abyssal General Colosso');
+        expect(hit?.didCrit).toBe(true);
+        expectMeasured(hit?.amount, 154_739, TIGHT);
+    });
+
+    it('a Major Grand hits Judge for 4,214', () => {
+        const hit = hitOn(castBy('Abyssal Major Grand'), 'Judge');
+        expectMeasured(hit?.amount, 4_214, TIGHT);
+    });
+
+    it('every player ship is Marked before Colosso acts, and only his hit on Grif crits', () => {
+        const colosso = castBy('Abyssal General Colosso');
+        const before = entries.slice(0, entries.indexOf(colosso));
+        const marked = new Set(
+            before
+                .filter((e) => e.kind === 'debuff' && e.note === 'Marked')
+                .flatMap((e) => e.targets.map((t) => nameOf(result, t.targetId)))
+        );
+        expect([...marked].sort()).toEqual(['Graphite', 'Grif', 'Judge', 'Thresh', 'Zeolite']);
+        expect(
+            colosso.targets.filter((t) => t.didCrit).map((t) => nameOf(result, t.targetId))
+        ).toEqual(['Grif']);
+    });
+
+    // Zeolite's Defense Down III lowers the defence his 200%-of-defence hit scales from.
+    it.each([
+        ['Judge', 18_254],
+        ['Zeolite', 20_092],
+        ['Graphite', 23_736],
+        ['Thresh', 24_452],
+        ['Grif', 27_105],
+    ])("Colosso's hit on %s is %i", (name, measured) => {
+        expectMeasured(hitOn(castBy('Abyssal General Colosso'), name)?.amount, measured, TIGHT);
+    });
+});

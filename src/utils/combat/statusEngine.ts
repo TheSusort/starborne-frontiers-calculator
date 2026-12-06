@@ -9,7 +9,7 @@ import {
     isDurationCutImmune,
 } from './cheatDeathBuffs';
 import { isBuffProtection } from './buffProtectionBuffs';
-import { EXPOSED } from './exposedStatus';
+import { ROUND_SCOPED_STATUSES } from './roundScopedStatus';
 import { boostExtendsBuffFrom } from './buffDurationExtension';
 import type { CombatEventBus } from './events';
 
@@ -1826,9 +1826,9 @@ export function createStatusEngine(input: StatusEngineInput): StatusEngine {
         const expired: string[] = [];
         if (map) {
             for (const [key, s] of map) {
-                // Exposed has no turn clock: it leaves when a direct hit spends it or when the
-                // engine clears it at the end of the round (see exposedStatus.ts).
-                if (s.buffName === EXPOSED) continue;
+                // A round-scoped status has no turn clock: the engine clears it at the end of the
+                // round (see roundScopedStatus.ts; Exposed also leaves when a hit spends it).
+                if (ROUND_SCOPED_STATUSES.has(s.buffName)) continue;
                 if (s.appliedThisTurn) {
                     s.appliedThisTurn = false; // reprieve consumed; next Post-Turn decrements
                     continue;

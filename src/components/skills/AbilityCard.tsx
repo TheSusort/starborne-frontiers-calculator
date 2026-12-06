@@ -60,6 +60,7 @@ const ABILITY_TYPE_LABELS: Record<Ability['type'], string> = {
     'stat-gain': 'Stat Gain',
     'extra-action': 'Extra Action',
     summon: 'Summon',
+    'restore-allies': 'Restore allies',
     'revive-ally': 'Revive ally',
     heal: 'Heal',
     shield: 'Shield',

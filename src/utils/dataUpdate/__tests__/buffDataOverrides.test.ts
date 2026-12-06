@@ -69,7 +69,7 @@ describe('fetch-buffs manual additions', () => {
         }
     );
 
-    it("carries Pressing Onslaught, Mamma's two grants, Colosso's Enrage Damage III, Eelun's Enrage Hacking III, Marked, the White Phosphorus tiers, Defense Surge and the Reflect tiers", () => {
+    it("carries Pressing Onslaught, Mamma's two grants, Colosso's Enrage Damage III and V, Kill Command, Eelun's Enrage Hacking III, Marked, the White Phosphorus tiers, Defense Surge and the Reflect tiers", () => {
         expect(MANUAL_BUFF_ADDITIONS.map((b) => b.name)).toEqual([
             'Pressing Onslaught',
             'Repair Self Over Time I',
@@ -77,8 +77,10 @@ describe('fetch-buffs manual additions', () => {
             'Enrage Attack III',
             'Enrage Attack V',
             'Enrage Damage III',
+            'Enrage Damage V',
             'Enrage Hacking III',
             'Marked',
+            'Kill Command',
             'White Phosphorus I',
             'White Phosphorus II',
             'White Phosphorus III',

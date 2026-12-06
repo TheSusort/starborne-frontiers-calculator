@@ -850,9 +850,11 @@ const VICTIM_CONTEXT_KEYS = (
 ).filter((k) => CONDITION_CONTEXT_SUBJECT[k] === 'victim');
 
 /** Condition subjects a firing-slot hacking gain's gate may read and still land before the cast's
- *  landing rolls: the caster's own at-cast state, known before anything in the cast resolves. */
+ *  landing rolls: the at-cast state (the caster's own debuffs, the board's debuff-holder counts),
+ *  known before anything in the cast resolves. */
 const PRE_ROLL_GATE_SUBJECTS: ReadonlySet<ConditionSubject> = new Set<ConditionSubject>([
     'self-debuff',
+    'enemy-debuff-holder-count',
 ]);
 
 /** Condition subjects that ask about the enemy a cast strikes ("If the target has a shield", "If
@@ -3231,6 +3233,7 @@ export function runPlayerTurn(args: PlayerTurnArgs): PlayerTurnResult {
         effectiveCritRate: 0,
         selfDebuffNames: selfDebuffNamesArg,
         selfDebuffCount: selfDebuffCountArg,
+        enemyDebuffHolderCounts: enemyDebuffHolderCountsArg,
     });
     const decidableBeforeRolls = (conditions: TimedStatus['conditions']): boolean =>
         conditions.every((c) => PRE_ROLL_GATE_SUBJECTS.has(c.subject)) &&
@@ -5191,6 +5194,8 @@ export function runPlayerTurn(args: PlayerTurnArgs): PlayerTurnResult {
         extras.critBuff += delta.crit ?? 0;
         extras.critDamageBuff += delta.critDamage ?? 0;
         extras.securityBuff += delta.security ?? 0;
+        // The actor's own defence is the basis of defence-scaled damage and heals.
+        extras.defenceBuff += delta.defense ?? 0;
         // The EFFECTIVE enemy-applied contribution, published below so a cross-actor reader can
         // subtract exactly what this ctx contains (`liveHealChannelPct`, #367's staleness fence).
         // It is the DELTA, not the raw applied value: under shadowing those differ whenever the

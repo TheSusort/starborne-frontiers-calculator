@@ -86,6 +86,9 @@ describe('dead Stealth holders are not counted (Selenite)', () => {
             kit: holderKit(stealthy),
             position: 'M4',
             speed: 500,
+            // Above the body's attack (0), so Selenite's start-of-round Concentrate Fire ("the
+            // enemy with the highest attack") marks the holder and the Inferno follows it there.
+            attack: 1,
             hp: 2_000_000,
         };
         const body: BoardUnit = {

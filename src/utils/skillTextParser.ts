@@ -22,10 +22,10 @@ import {
 } from '../types/abilities';
 import type { ShipRoleCategory } from '../constants/shipTypes';
 import { FACTION_NAMES, factionSpellings, type FactionName } from '../constants/factions';
-import { parseBossShipId } from '../constants/bountyBosses';
+import { parseBossShipId, parseNpcShipId } from '../constants/bountyBosses';
 import { getShipSkillRows } from './ship/skillRows';
 import { CHEAT_DEATH_BUFFS } from './combat/cheatDeathBuffs';
-import { EXPOSED } from './combat/exposedStatus';
+import { ROUND_SCOPED_STATUSES } from './combat/roundScopedStatus';
 import { CONTROL_EFFECT_STATUSES } from './combat/controlImmunity';
 
 /**
@@ -1185,6 +1185,26 @@ export function detectCountGateBranches(text: string): CountGateBranch[] {
     for (let i = 0; i + 1 < spans.length; i++) {
         const first = masked.slice(spans[i].start, spans[i].end);
         const second = masked.slice(spans[i + 1].start, spans[i + 1].end);
+        // "If <it> has N or more debuffs it instead …" takes the whole preceding sentence as the
+        // other branch: "instead" makes the two exclusive.
+        const instead = /^\s*if\b[^.;]*?\b(?:it|he|this\s+unit)\s+instead\b/i.exec(second);
+        if (instead) {
+            const gate = countGateCondition(instead[0]);
+            if (gate?.countComparator === 'gte' && (gate.countThreshold ?? 0) >= 1) {
+                out.push(
+                    {
+                        ...spans[i],
+                        gate: {
+                            ...gate,
+                            countComparator: 'lte',
+                            countThreshold: gate.countThreshold! - 1,
+                        },
+                    },
+                    { ...spans[i + 1], gate }
+                );
+                continue;
+            }
+        }
         const lead = /^\s*if\b[^,]*,/i.exec(second);
         const trail = /\bif\b[^,]*[.;]?\s*$/i.exec(first);
         if (!lead || !trail) continue;
@@ -1474,7 +1494,7 @@ export function detectGrantConditions(
     // "If there are no <X> enemies present" (General Colosso): no living enemy holds debuff X.
     const noHolder = NO_STATUS_HOLDER_PRESENT_RE.exec(clause);
     if (noHolder) {
-        const name = noHolder[1].trim();
+        const name = (noHolder[1] ?? noHolder[2]).trim();
         return [
             {
                 subject: 'enemy-debuff-holder-count',
@@ -1680,6 +1700,11 @@ const END_OF_EACH_TURN_GAIN_RE = /\bat\s+the\s+end\s+of\s+each\s+turn,\s*this\s+
 // "every turn" / "each turn" — a per-own-turn recurring self-grant: the trailing-phrase form
 // Kinetik's per-turn shield and Cinya's per-turn heal use (docs/ship-skills.csv).
 const EVERY_TURN_RE = /\b(?:each|every)\s+turn\b/i;
+// A sentence "Every turn, this Unit gains N stack(s) of <X>": the stack lands at the END of the
+// owner's own turn, so the owner's first action carries none. The stack-less "Every turn, this
+// Unit gains <X>" form keeps its start-of-turn timing.
+const EVERY_TURN_STACK_GAIN_RE =
+    /(?:^|[.;]|<br\s*\/?>)\s*every\s+turn,?\s*this\s+unit\s+gains\s+\d+\s+stacks?\s+of\b/i;
 // "starts (each|every|the) round with <buff>" — a start-of-round self-grant whose governing
 // phrase uses no application verb (Chakara's R2 passive; unique in the corpus). findVerb treats
 // it as a self-receive ('gains') so the buff segments extract.
@@ -1930,7 +1955,7 @@ const AFTER_ATTACKING_RE = /\bafter\s+attacking\b/i;
 // General Colosso: "With each ally death, the Boss gains …" — another own-side unit's death.
 const WITH_EACH_ALLY_DEATH_RE = /\bwith\s+each\s+ally\s+death\b/i;
 // Eelun Naphula: "When an ally dies, …" — another own-side unit's death, any cause.
-const WHEN_AN_ALLY_DIES_RE = /\bwhen\s+an\s+ally\s+dies\b/i;
+const WHEN_AN_ALLY_DIES_RE = /\bwhen\s+an\s+ally\s+(?:dies|is\s+destroyed)\b/i;
 
 /**
  * Detects a reactive AbilityTrigger for the buff/debuff/DoT named `buffName`, scoped to the
@@ -2026,7 +2051,11 @@ export function detectReactiveTrigger(
     // ever seeded once at combat start (engine.ts's seedPassiveTimedStatuses, gated `r === 1`).
     // end-of-turn is a LIVE trigger (triggers.ts), so partitionReactiveAbilities routes it onto
     // the reactive path instead — it re-fires every one of the owner's turns, not just round 1.
-    if (END_OF_OWN_TURN_RE.test(clause) || END_OF_EACH_TURN_GAIN_RE.test(clause))
+    if (
+        END_OF_OWN_TURN_RE.test(clause) ||
+        END_OF_EACH_TURN_GAIN_RE.test(clause) ||
+        EVERY_TURN_STACK_GAIN_RE.test(clause)
+    )
         return 'end-of-turn';
     // DETONATOR-scoped "this Unit detonates a Bomb" (Lingshe) is checked BEFORE the
     // victim-scoped "bomb explodes" family — the two are mutually exclusive by phrasing, but this
@@ -2980,7 +3009,7 @@ export function detectDestroyedTrigger(
 }
 
 // The caster's own death, any cause: "Upon dying, this Unit …" / "When this Unit dies …".
-const SELF_DEATH_RE = /\bupon\s+dying\b|\bwhen\s+this\s+unit\s+dies\b/i;
+const SELF_DEATH_RE = /\bupon\s+dying\b|\bwhen\s+this\s+unit\s+(?:dies|is\s+destroyed)\b/i;
 
 /** 'on-destroyed' when `anchorPos` falls inside a sentence naming the caster's own death
  *  ("Upon dying, this Unit cleanses 3 debuffs from all allies"); otherwise undefined. */
@@ -3097,7 +3126,7 @@ export function detectAllyDebuffedTrigger(
 // "at the end of the round, … purges …" — Rhodium end-of-round purge. Position-scoped.
 // Verified against RAW CSV: 'At the end of the round, this Unit <unit-aid>purges 2</unit-aid> buffs …'
 // "of a round" is the Torpedo's wording of the same trigger.
-const END_OF_ROUND_RE = /\bat\s+the\s+end\s+of\s+(?:the|a)\s+round\b/i;
+const END_OF_ROUND_RE = /\bat\s+the\s+end\s+of\s+(?:the|a|each)\s+round\b/i;
 
 // Abyssal Fenri's charged "… and summons two torpedoes in the top row". Narrow to that wording:
 // no ship in docs/ship-skills.csv summons anything.
@@ -3110,6 +3139,18 @@ export function parseSummon(
     if (!text) return null;
     const m = SUMMON_TORPEDOES_RE.exec(text);
     return m ? { addId: 'torpedo', pos: m.index } : null;
+}
+
+// General Colosso's "At the end of the round, if this Unit used its charged skill, all dead
+// allies are restored." Scanned on the canonicalised text.
+const RESTORE_ALLIES_RE =
+    /\bat\s+the\s+end\s+of\s+the\s+round,\s+if\s+this\s+unit\s+used\s+its\s+charged\s+skill,\s+all\s+dead\s+allies\s+are\s+restored\b/i;
+
+/** Where the "all dead allies are restored" clause starts, or `null`. */
+export function parseRestoreAllies(text: string | null | undefined): { pos: number } | null {
+    if (!text) return null;
+    const m = RESTORE_ALLIES_RE.exec(text);
+    return m ? { pos: m.index } : null;
 }
 
 // Abyssal Eelun's charged "The Boss revives Beleth, …". The capitalised name separates it from
@@ -3191,6 +3232,20 @@ export function detectEveryTurnTrigger(
     // as that literal or undefined, so the narrowing cast here is safe.
     return phrasePosTrigger(text, EVERY_TURN_RE, anchorPos, 'start-of-turn') as
         'start-of-turn' | undefined;
+}
+
+/**
+ * 'end-of-turn' when `anchorPos` falls in a sentence of the "Every turn, this Unit gains N
+ * stack(s) of <X> and a shield ..." shape: one sentence has one trigger, so a shield or repair
+ * riding that sentence lands with the stack at the end of the owner's own turn
+ * (`EVERY_TURN_STACK_GAIN_RE`). Any other "every turn" sentence is `detectEveryTurnTrigger`'s.
+ */
+export function detectEveryTurnStackGainTrigger(
+    text: string,
+    anchorPos: number
+): 'end-of-turn' | undefined {
+    return phrasePosTrigger(text, EVERY_TURN_STACK_GAIN_RE, anchorPos, 'end-of-turn') as
+        'end-of-turn' | undefined;
 }
 
 /**
@@ -3335,7 +3390,8 @@ export function detectPurgeEnemyTypeCondition(
 // the gated clause's own sentence, whose "if" is the gate, so the phrase alone is enough. No
 // <unit-…> tags intervene in the phrase.
 const REPAIRED_THIS_ROUND_RE = /\brepaired\s+this\s+round\b/i;
-const NO_STATUS_HOLDER_PRESENT_RE = /\bif\s+there\s+are\s+no\s+(.+?)\s+enemies\s+present\b/i;
+const NO_STATUS_HOLDER_PRESENT_RE =
+    /\bif\s+there\s+are\s+no\s+(.+?)\s+enemies\s+present\b|\bif\s+no\s+enemies\s+are\s+(?:<unit-skill>)?([^<,.]+?)(?:<\/unit-skill>)?\s*[,.]/i;
 
 // "the enemy with the most buffs" — Rhodium most-buffs target axis. Crosses <unit-aid> tags.
 // Verified against RAW CSV: '… buffs from the enemy with the most buffs.'
@@ -5046,6 +5102,9 @@ export function detectExtraActionCoTrigger(
 
 export interface ParsedHealAbility {
     kind: 'heal' | 'shield';
+    /** The one ally a shield is granted to by name (the caster's death passive); the amount is
+     *  sized from that ally's max HP. */
+    namedAlly?: string;
     pct: number;
     basis: 'hp' | 'attack' | 'defense' | 'target-hp' | 'damage-dealt' | 'damage-taken';
     target: 'self' | 'ally' | 'all-allies' | 'lowest-hp-ally';
@@ -5458,6 +5517,27 @@ function parseHealEventCountScaling(
     return null;
 }
 
+// "grants General Colosso a shield equal to 10% of General Colosso's max HP": a shield on one NAMED
+// ally, sized from that ally's own max HP. The two names must be the same unit.
+const NAMED_ALLY_SHIELD_RE =
+    /\bgrants?\s+([^.;]+?)\s+an?\s+shield\s+equal\s+to\s+\d+(?:\.\d+)?\s*%\s+of\s+([^.;]+?)(?:'s|\u2019s)\s+max(?:imum)?\s*hp\b/gi;
+const NAMED_ALLY_PRONOUN_RE = /^(?:this|the|that|all|an?|its?|their|them)\b/i;
+
+/** The ally a shield match at `index` is granted to by name, when the sentence is the caster's own
+ *  death passive; otherwise undefined. */
+function namedAllyShieldAt(plain: string, index: number, sentence: string): string | undefined {
+    if (!SELF_DEATH_RE.test(sentence)) return undefined;
+    NAMED_ALLY_SHIELD_RE.lastIndex = 0;
+    let m: RegExpExecArray | null;
+    while ((m = NAMED_ALLY_SHIELD_RE.exec(plain)) !== null) {
+        if (index < m.index || index >= m.index + m[0].length) continue;
+        const name = m[1].trim();
+        if (NAMED_ALLY_PRONOUN_RE.test(name) || !sameUnitName(name, m[2])) return undefined;
+        return name;
+    }
+    return undefined;
+}
+
 export function parseHealAbilities(text: string | null | undefined): ParsedHealAbility[] {
     if (!text) return [];
     // Mask repair-bearing STATUS NAMES before the tags are stripped — see maskStatusNameRepairs
@@ -5501,6 +5581,19 @@ export function parseHealAbilities(text: string | null | undefined): ParsedHealA
             )
                 continue;
             const { start: sentenceStart, text: sentence } = sentenceBoundsAround(plain, m.index);
+            const namedAlly =
+                kind === 'shield' ? namedAllyShieldAt(plain, m.index, sentence) : undefined;
+            if (namedAlly !== undefined) {
+                results.push({
+                    kind,
+                    pct,
+                    basis: 'target-hp',
+                    target: 'all-allies',
+                    explicitTarget: true,
+                    namedAlly,
+                });
+                continue;
+            }
             if (HEAL_DISQUALIFY_RE.test(sentence)) continue;
             // Basis resolution and the continuation scan are scoped to the match's own
             // sentence, so a stat phrase or "additional repair" in a LATER sentence never
@@ -6041,6 +6134,8 @@ export function parseCleanse(text: string | null | undefined): {
     debuffType?: 'bomb' | 'dot';
     countScaling?: { stat: 'critDamage'; per: number };
     keep?: number;
+    /** "from all allies except <Name>": the named ally keeps its debuffs. */
+    exceptName?: string;
 }[] {
     if (!text) return [];
     const plain = stripUnitTags(text).replace(/<br\s*\/?>/gi, '. ');
@@ -6051,6 +6146,7 @@ export function parseCleanse(text: string | null | undefined): {
         debuffType?: 'bomb' | 'dot';
         countScaling?: { stat: 'critDamage'; per: number };
         keep?: number;
+        exceptName?: string;
     }[] = [];
     CLEANSE_RE.lastIndex = 0;
     let m: RegExpExecArray | null;
@@ -6086,10 +6182,15 @@ export function parseCleanse(text: string | null | undefined): {
         // "cleanses all but 5 debuffs": the cleanse leaves that many held rather than removing a
         // fixed number.
         const keepMatch = count === 'all' ? CLEANSE_KEEP_RE.exec(afterCount) : null;
+        const exceptMatch =
+            target === 'all-allies'
+                ? CLEANSE_EXCEPT_ALLY_RE.exec(sentenceAround(plain, m.index))
+                : null;
         results.push({
             count,
             target,
             explicitTarget,
+            ...(exceptMatch ? { exceptName: exceptMatch[1].trim() } : {}),
             ...(debuffType ? { debuffType } : {}),
             ...(countScaling ? { countScaling } : {}),
             ...(keepMatch ? { keep: parseInt(keepMatch[1], 10) } : {}),
@@ -6097,6 +6198,9 @@ export function parseCleanse(text: string | null | undefined): {
     }
     return results;
 }
+
+// "all allies except General Colosso": the exempt ally's name runs to the next clause.
+const CLEANSE_EXCEPT_ALLY_RE = /\ball\s+allies\s+except\s+([^,.;]+?)(?=\s+and\b|[,.;]|$)/i;
 
 // The "but N" that follows "cleanses all" (matched against the text after the count word).
 const CLEANSE_KEEP_RE = /^\s+but\s+(\d+)\b/i;
@@ -6403,6 +6507,10 @@ const AFTER_ATTACKING_GAIN_RE = /\bafter\s+attacking,\s*(?:this\s+unit\s+)?gains
 // The same banking for Eelun Naphula's durationless "At the end of each turn, this Unit gains <X>".
 const END_OF_EACH_TURN_GAIN_TAIL_RE =
     /\bat\s+the\s+end\s+of\s+each\s+turn,\s*this\s+unit\s+gains\s*$/i;
+// The tail form of EVERY_TURN_STACK_GAIN_RE, ending at the tag (no accumulator: the end-of-turn
+// listener grants each stack).
+const EVERY_TURN_STACK_GAIN_TAIL_RE =
+    /(?:^|[.;]|<br\s*\/?>)\s*every\s+turn,?\s*this\s+unit\s+gains\s+\d+\s+stacks?\s+of\s*$/i;
 // A sentence that opens "Every turn, this Unit gains" and ends at the tag (Fenri's Pressing
 // Onslaught). Sentence-opening only: "At the start of combat and every turn, …" is not it.
 const LEADING_EVERY_TURN_GAIN_RE =
@@ -6472,6 +6580,16 @@ export function canonicaliseStatusNames(text: string): string {
     });
 }
 
+/** A unit's display name minus an "Abyssal " prefix: the form a bounty skill text names it by. */
+export function unitBaseName(name: string): string {
+    return name.replace(/^Abyssal\s+/i, '').trim();
+}
+
+/** Whether two display names name the same unit, ignoring an "Abyssal " prefix and case. */
+export function sameUnitName(a: string, b: string): boolean {
+    return unitBaseName(a).toLowerCase() === unitBaseName(b).toLowerCase();
+}
+
 const SHIP_SKILL_TEXT_FIELDS = [
     'activeSkillText',
     'chargeSkillText',
@@ -6481,26 +6599,41 @@ const SHIP_SKILL_TEXT_FIELDS = [
 ] as const;
 
 /**
- * Rewrites a bounty boss's subject, "The Boss" (and its possessive), to the "This Unit" every
- * parser rule is written against. The first letter's case is kept, so a sentence-initial
- * "The Boss" stays sentence-initial.
+ * Rewrites a bounty unit's subject to the "This Unit" every parser rule is written against. A
+ * bounty boss's "The Boss" (and its possessive) always rewrites. When `ownName` is given, the
+ * unit's own display name (minus an "Abyssal " prefix) rewrites too, with its possessive "his"
+ * and its bare subject "he"; another unit's name is left alone. The first letter's case is kept
+ * for "The Boss", and a name is sentence-initial only at the start of the text or after a
+ * sentence end or tag.
  */
-export function canonicaliseSkillSubject(text: string): string {
-    return text.replace(/\b(t)he boss\b/gi, (_, t: string) =>
+export function canonicaliseSkillSubject(text: string, ownName?: string): string {
+    let out = text.replace(/\b(t)he boss\b/gi, (_, t: string) =>
         t === 'T' ? 'This Unit' : 'this Unit'
     );
+    const name = ownName ? unitBaseName(ownName) : undefined;
+    if (!name) return out;
+    out = out.replace(
+        new RegExp(`(^|[.!?>]\\s*|<br\\s*/?>\\s*)${escapeRegExp(name)}(?![\\w])`, 'g'),
+        (_, lead: string) => `${lead}This Unit`
+    );
+    out = out.replace(new RegExp(`${escapeRegExp(name)}(?![\\w])`, 'g'), 'this Unit');
+    return out.replace(/\bhis\b/g, 'its').replace(/\bhe\b/g, 'it');
 }
 
-/** `ship` with `canonicaliseStatusNames` applied to every skill text, and on a bounty boss also
- *  `canonicaliseSkillSubject`; the same object when no text changes. */
+/** `ship` with `canonicaliseStatusNames` applied to every skill text, and on a bounty boss or
+ *  bounty add also `canonicaliseSkillSubject`; the same object when no text changes. */
 export function withCanonicalSkillText(ship: Ship): Ship {
-    const isBoss = typeof ship.id === 'string' && parseBossShipId(ship.id) !== null;
+    const isBounty =
+        typeof ship.id === 'string' &&
+        (parseBossShipId(ship.id) !== null || parseNpcShipId(ship.id) !== null);
     let out: Ship | undefined;
     for (const field of SHIP_SKILL_TEXT_FIELDS) {
         const text = ship[field];
         if (!text) continue;
         const statusCanonical = canonicaliseStatusNames(text);
-        const canonical = isBoss ? canonicaliseSkillSubject(statusCanonical) : statusCanonical;
+        const canonical = isBounty
+            ? canonicaliseSkillSubject(statusCanonical, ship.name)
+            : statusCanonical;
         if (canonical === text) continue;
         out ??= { ...ship };
         out[field] = canonical;
@@ -6530,16 +6663,6 @@ function resolveBuffName(candidate: string): string | undefined {
     }
     return undefined;
 }
-
-/**
- * Statuses whose own definition ends them at the end of the round (Exposed: "removed after taking
- * direct damage or at the end of the round"). A cast's "inflict 1 stack of Exposed", with no
- * duration, lands for 1 turn. A durationless cast grant otherwise parses 'recurring', which the
- * engine registers as an aura, and Exposed is read only off the timed per-victim store
- * (`exposedIncomingPct`), so it would never amplify a hit. A reaction's durationless debuff
- * already lands for 1 turn in the reactive executor, so passives keep 'recurring'.
- */
-const ROUND_SCOPED_STATUSES: ReadonlySet<string> = new Set([EXPOSED]);
 
 /**
  * Scans forward from startIndex through connector-only text segments and non-text segments,
@@ -7379,12 +7502,14 @@ export function parseSkillEffects(
         // Only use 'recurring' from stacks if no finite duration was found — except a CAST's
         // durationless stack grant of a round-scoped status (ROUND_SCOPED_STATUSES), which lasts
         // the 1-turn window its own definition gives it.
+        const castRoundScoped =
+            (source === 'active' || source === 'charge') && ROUND_SCOPED_STATUSES.has(buffName);
         if (stacks !== undefined && duration === null) {
-            duration =
-                (source === 'active' || source === 'charge') && ROUND_SCOPED_STATUSES.has(buffName)
-                    ? 1
-                    : 'recurring';
+            duration = castRoundScoped ? 1 : 'recurring';
         }
+        // A cast's durationless grant of a round-scoped status without a stack count (Kill
+        // Command) lasts the same 1-turn window.
+        if (duration === null && castRoundScoped) duration = 1;
 
         // Cheat Death (and any CHEAT_DEATH_BUFFS member) is an until-triggered, no-payload
         // named buff: it is consumed only on a lethal hit, never by the StatusEngine's per-turn
@@ -7417,7 +7542,13 @@ export function parseSkillEffects(
         const currentClauseText =
             lastSentenceBoundary === -1 ? prevText : prevText.slice(lastSentenceBoundary + 1);
         const startOfCombatOneShot = START_OF_COMBAT_GRANT_RE.test(currentClauseText);
-        if (stacks !== undefined && duration === 'recurring' && !startOfCombatOneShot) {
+        const everyTurnStackGrant = EVERY_TURN_STACK_GAIN_TAIL_RE.test(currentClauseText);
+        if (
+            stacks !== undefined &&
+            duration === 'recurring' &&
+            !startOfCombatOneShot &&
+            !everyTurnStackGrant
+        ) {
             if (source === 'passive1' || source === 'passive2' || source === 'passive3') {
                 stackTrigger = 'per-round';
             } else if (source === 'active') {

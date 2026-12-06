@@ -26,6 +26,7 @@ const TYPE_LABELS: Record<AbilityType, string> = {
     'stat-gain': 'Stat Gain',
     'extra-action': 'Extra Action',
     summon: 'Summon',
+    'restore-allies': 'Restore allies',
     'revive-ally': 'Revive ally',
     heal: 'Heal',
     shield: 'Shield',
