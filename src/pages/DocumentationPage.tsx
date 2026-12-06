@@ -3221,6 +3221,11 @@ const DocumentationPage: React.FC = () => {
                                         &quot;When an ally critically hits&quot; (Sentinel, Hermes,
                                         Howler) also counts an ally&apos;s critting passive damage,
                                         such as Chakara&apos;s round-start hit or a counter-attack.
+                                        A ship&apos;s passive crit, crit power and defence
+                                        penetration bonuses also apply to its counter-attacks and
+                                        its gear and implant damage procs: Lodolite&apos;s extra
+                                        critical damage to defenders, and Thresh&apos;s penetration
+                                        for each buff he holds when the hit lands.
                                     </p>
                                     <p className="text-theme-text mb-2">
                                         <span className="text-primary">Stacking Reactions:</span> A

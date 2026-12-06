@@ -69,6 +69,7 @@ import {
     liveOwnAttackOf,
     separateOutgoingModifiersOf,
     reactiveOutgoingModifiersOf,
+    reactiveCritPenModifiersOf,
     standingAttackModifiersOf,
     standingDotModifiersOf,
     liveInflictionStatsOf,
@@ -2932,6 +2933,15 @@ export function runCombat(rawInput: CombatEngineInput): {
             ...(input.enemyAttackers ?? []).map((e) => ({ id: e.id, shipSkills: e.shipSkills })),
         ].map(({ id, shipSkills }) => [id, reactiveOutgoingModifiersOf(shipSkills)] as const)
     );
+    // Same actor set: each actor's own passive crit, crit-power and penetration modifiers a
+    // counter or reactive proc reads.
+    const reactiveCritPenModifiersById = new Map<string, Ability[]>(
+        [
+            { id: 'attacker', shipSkills: input.shipSkills },
+            ...teamActors.map((t) => ({ id: t.id, shipSkills: t.walk?.shipSkills })),
+            ...(input.enemyAttackers ?? []).map((e) => ({ id: e.id, shipSkills: e.shipSkills })),
+        ].map(({ id, shipSkills }) => [id, reactiveCritPenModifiersOf(shipSkills)] as const)
+    );
 
     // Same actor set: each actor's standing passive `attack` modifiers an out-of-turn repair or
     // shield sized from attack reads (`liveOwnAttackOf`).
@@ -3813,8 +3823,30 @@ export function runCombat(rawInput: CombatEngineInput): {
             reactiveOutgoingModifiersById.get(owner.id) ?? []
         );
         if (modifiers.length === 0) return 0;
-        const ctx = buildRoundContext({
-            selfBuffNames: [],
+        return modifierTotalsFromAbilities(modifiers, reactiveModifierCtx(owner, victim))
+            .outgoingDamage;
+    };
+    /** The crit rate, crit power and penetration a counter or reactive proc adds from its owner's
+     *  own passive modifiers (`reactiveCritPenModifiersOf`), gated at `reactiveModifierCtx`. */
+    const reactivePassiveCritPen = (
+        owner: CombatActor,
+        victim: CombatActor
+    ): { crit: number; critDamage: number; defensePenetration: number } => {
+        const modifiers = livePassiveEntries(
+            owner.id,
+            reactiveCritPenModifiersById.get(owner.id) ?? []
+        );
+        if (modifiers.length === 0) return { crit: 0, critDamage: 0, defensePenetration: 0 };
+        const t = modifierTotalsFromAbilities(modifiers, reactiveModifierCtx(owner, victim));
+        return { crit: t.crit, critDamage: t.critDamage, defensePenetration: t.defensePenetration };
+    };
+    /** The gate ctx for an owner's passive modifiers on a reactive hit: the victim's debuff names
+     *  and role class, the owner's own status names and buff count, all read live; nothing cast. */
+    function reactiveModifierCtx(owner: CombatActor, victim: CombatActor): ConditionContext {
+        return buildRoundContext({
+            selfBuffNames: selfBuffNamesForOwners(statusEngine, [owner.id]),
+            selfBuffCount: actorBuffCount(statusEngine, owner.id),
+            selfDebuffNames: ownerDebuffNames(owner.id),
             landedEnemyDebuffCount: 0,
             corrosionStacks: 0,
             infernoStacks: 0,
@@ -3830,8 +3862,7 @@ export function runCombat(rawInput: CombatEngineInput): {
                   }
                 : {}),
         });
-        return modifierTotalsFromAbilities(modifiers, ctx).outgoingDamage;
-    };
+    }
 
     /**
      * An actor's max HP: its post-prefight `stats.hp`, the same read for every actor on both
@@ -8567,13 +8598,20 @@ export function runCombat(rawInput: CombatEngineInput): {
             forceAffinityAdvantage: boolean;
             critRate: number;
         } => {
-            const ownerOutgoing = effectiveOutgoingStatsOf(
+            const outgoing = effectiveOutgoingStatsOf(
                 statusEngine,
                 selfBuffLookup,
                 owner,
                 liveSeparateOutgoingModifiers(owner.id),
                 liveStandingAttackModifiers(owner.id)
             );
+            const passive = reactivePassiveCritPen(owner, victim);
+            const ownerOutgoing = {
+                ...outgoing,
+                crit: outgoing.crit + passive.crit,
+                critDamage: outgoing.critDamage + passive.critDamage,
+                defensePenetration: outgoing.defensePenetration + passive.defensePenetration,
+            };
             const profile = victimDefenseProfileOf(victim, {
                 scheduledEnemyEffects: landedScheduledEnemyEffectsByActor.get(owner.id) ?? [],
                 includeExposed: true,
