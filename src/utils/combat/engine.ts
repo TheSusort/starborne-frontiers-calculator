@@ -1500,9 +1500,16 @@ export function tickDoTs(args: {
         }> = [];
         let total = 0;
         for (const e of entries) {
-            // The applier's figures at infliction; a hand-seeded entry without them reads its
-            // applier's latest turn, and is skipped before that applier has acted.
-            const ctx = e.appliedStats ?? args.ctxFor(e.sourceId);
+            // The applier's figures at infliction. `incomingDotPct` is victim-side (the debuffs
+            // the applier's casts land), so it stays live: its latest turn's, once it has one. A
+            // hand-seeded entry without figures reads that turn whole, and is skipped before the
+            // applier has acted.
+            const latest = args.ctxFor(e.sourceId);
+            const ctx = e.appliedStats
+                ? latest
+                    ? { ...e.appliedStats, incomingDotPct: latest.incomingDotPct }
+                    : e.appliedStats
+                : latest;
             if (!ctx) continue;
             const d = damageOf(e, ctx);
             let g = byTier.get(e.tier);
@@ -1546,9 +1553,8 @@ export function tickDoTs(args: {
             dotMultFor(ctx, 'inferno')
     );
 
-    // Tick generic DoTs — an ABSOLUTE per-tick amount, independent of stats/HP (no ctxFor
-    // gate: unlike corrosion/inferno, a generic tick doesn't need the applier's effective attack
-    // or affinity, so it ticks even before the applier's first turn this run).
+    // Tick generic DoTs — an ABSOLUTE per-tick amount, independent of stats/HP, so no applier
+    // figures are read.
     let genericSum = 0;
     let genericStacks = 0;
     const genericCredits: Array<{
@@ -6335,19 +6341,11 @@ export function runCombat(rawInput: CombatEngineInput): {
     // rebuilt per round and capture it by reference.
     let actingActorId: string | undefined;
 
-    // The figures of the cast whose turn is ending, published with its ctx: a DoT or Bomb that a
-    // reaction to that cast inflicts freezes them (owner ruling 2026-12-06: the stats at the time
-    // of infliction). Cleared at each turn start and once the cast's reactions have drained, so
-    // any other infliction reads the live figures (`inflictionStatsFor`).
+    // The acting ship's cast figures, published by `runPlayerTurn` before its first hit: a DoT or
+    // Bomb that a reaction to that cast inflicts freezes them (owner ruling 2026-12-06: the stats
+    // at the time of infliction). Cleared at each turn start and once the cast's reactions have
+    // drained, so any other infliction reads the live figures (`inflictionStatsFor`).
     let castInfliction: { actorId: string; stats: InflictionStats } | undefined;
-    const inflictionStatsOfCtx = (ctx: PlayerRoundCtx): InflictionStats => ({
-        effectiveAttack: ctx.effectiveAttack,
-        outgoingDotPct: ctx.outgoingDotPct,
-        incomingDotPct: ctx.incomingDotPct,
-        ...(ctx.victimGatedDotDamage ? { victimGatedDotDamage: ctx.victimGatedDotDamage } : {}),
-        detonationDamageModifier: ctx.detonationDamageModifier ?? 0,
-        splashModifier: ctx.bombSplashModifier ?? 0,
-    });
 
     // Engine-scope mutable round tracker: updated at the top of each round so the
     // buildSideContext closures (defined once outside the loop) can stamp the correct
@@ -11028,6 +11026,9 @@ export function runCombat(rawInput: CombatEngineInput): {
                 // self-shielding ship's own damage in the DPS calculator by a full step.
                 shieldedAllyCount: tb.shieldedAllyCount(),
                 standingDefencePct: standingDefencePctOf(a.id),
+                publishCastInfliction: (stats: InflictionStats) => {
+                    castInfliction = { actorId: a.id, stats };
+                },
                 // Judge R2 ("20% more direct damage for each destroyed enemy, up to max of
                 // 100%"): opposing actors destroyed SO FAR THIS BATTLE, regardless of who landed
                 // the kill and cumulative across rounds (owner ruling 2026-08-30); see
@@ -12468,8 +12469,8 @@ export function runCombat(rawInput: CombatEngineInput): {
                 // opposing focus). Combat-wide map — no per-side sideCtx field needed.
                 actorById: (id) => allActorsById.get(id),
                 inflictionStatsFor,
-                // Live attack (`liveAttackOf`), for a reactive bomb applied before its owner's
-                // first turn of the run (no lastTurnCtx to snapshot).
+                // Live attack (`liveAttackOf`): a reactive DoT's fallback when `inflictionStatsFor`
+                // resolves nothing.
                 effectiveAttackFor: (id) => {
                     const a = allActorsById.get(id);
                     return a ? liveAttackOf(a) : undefined;
@@ -13934,10 +13935,6 @@ export function runCombat(rawInput: CombatEngineInput): {
 
                             // Record this actor's round-scoped ctx for the enemy's DoT-tick attribution.
                             lastTurnCtxByActor.set(actor.id, turn.turnCtx);
-                            castInfliction = {
-                                actorId: actor.id,
-                                stats: inflictionStatsOfCtx(turn.turnCtx),
-                            };
                             // Record this cast's footprint size (aoeVictimIds — undefined in
                             // DPS/non-positional mode) for the enemies-hit-this-cast drain-time gate.
                             // `tgt` (not `aoeVictimIds`) is the "did a victim resolve"
@@ -14212,10 +14209,6 @@ export function runCombat(rawInput: CombatEngineInput): {
                             // Record this team actor's ctx for the enemy's per-entry DoT-tick attribution
                             // (its inferno entries tick with ITS effectiveAttack and DoT-damage sides).
                             lastTurnCtxByActor.set(actor.id, teamTurn.turnCtx);
-                            castInfliction = {
-                                actorId: actor.id,
-                                stats: inflictionStatsOfCtx(teamTurn.turnCtx),
-                            };
                             // Record this cast's footprint size (mirrors the focus site, including
                             // the `tgt`-gated 0-vs-1 fallback — see its note).
                             enemiesHitThisCastByActor.set(
@@ -14428,10 +14421,6 @@ export function runCombat(rawInput: CombatEngineInput): {
                             // The only consumer is an enemy DoT tick attributed to this actor, and
                             // a no-victim turn applies no DoT, so publishing on one costs nothing.
                             lastTurnCtxByActor.set(actor.id, enemyTurn.turnCtx);
-                            castInfliction = {
-                                actorId: actor.id,
-                                stats: inflictionStatsOfCtx(enemyTurn.turnCtx),
-                            };
                             // Record this cast's footprint size, with the same `tgt`-gated 0-vs-1
                             // fallback the two player sites use.
                             //

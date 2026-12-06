@@ -118,6 +118,7 @@ import {
     foldActorBuffTotals,
     landsDespiteAffinity,
     liveDebuffLandingChance,
+    type InflictionStats,
 } from './effectiveStats';
 import {
     targetCarriesBlockDebuff,
@@ -191,10 +192,6 @@ export interface PlayerRoundCtx {
      *  Inc. DoT Damage Up is NOT in it — a tick or detonation adds that victim's own live value
      *  (`victimIncomingDotDamagePct`) to this incoming side. */
     incomingDotPct: number;
-    /** The cast's Out. Detonation Damage and bomb-splash deltas (`effectiveDamageStatsOf`), which a
-     *  Bomb inflicted by a reaction to this cast freezes. Absent on a hand-built ctx: read as 0. */
-    detonationDamageModifier?: number;
-    bombSplashModifier?: number;
     /** Healing-calc seams (additive): the actor's current effective defence, and its
      *  outgoing/incoming-heal % as of its last turn — read by enemy attacks (target defence),
      *  outgoing-heal scaling, and incoming-heal amplification (corrosion applier-ctx rule). Max HP
@@ -1087,6 +1084,10 @@ export interface PlayerTurnArgs {
     /** The caster's standing passive "+N% defense" (engine.ts `standingDefencePctOf`), read by an
      *  "N% of the applying unit's Defense" grant (`applierDefenceOf`). Absent reads as 0. */
     standingDefencePct?: number;
+    /** Receives the cast's DoT and Bomb figures once they are folded, before any hit lands, so a
+     *  reaction to this cast (one drained between the hits of a multi-hit attack included)
+     *  inflicts with them (engine.ts `inflictionStatsFor`). */
+    publishCastInfliction?: (stats: InflictionStats) => void;
     /** NAMES on the opposing (primary) target for this actor's
      *  name-specific `enemy-debuff` condition gates (Tygr's "to enemies with Stasis or
      *  Disable", Incinerator's "to enemies afflicted with Inferno"). SENTINEL: `undefined`
@@ -2310,6 +2311,7 @@ export function runPlayerTurn(args: PlayerTurnArgs): PlayerTurnResult {
         stealthedEnemyCount: stealthedEnemyCountArg = 0,
         shieldedAllyCount: shieldedAllyCountArg = 0,
         standingDefencePct = 0,
+        publishCastInfliction,
         // No default — undefined is the DPS-parity sentinel (see PlayerTurnArgs doc).
         enemyDebuffNames: enemyDebuffNamesArg,
         selfDebuffNames: selfDebuffNamesIn = [],
@@ -5434,6 +5436,11 @@ export function runPlayerTurn(args: PlayerTurnArgs): PlayerTurnResult {
         incomingDotPct,
         ...(victimGatedDotDamage.length > 0 ? { victimGatedDotDamage } : {}),
     };
+    publishCastInfliction?.({
+        ...castDotStats,
+        detonationDamageModifier: dmgStats.detonationDamageModifier,
+        splashModifier: dmgStats.bombSplashModifier,
+    });
     // The direct-hit affinity mult; it honours the forced-affinity override (equals the runtime
     // scalar when no override). DoTs, Bombs and detonations never read it.
     const affinityMult = 1 + effAffinityDamageModifier / 100;
@@ -7992,8 +7999,6 @@ export function runPlayerTurn(args: PlayerTurnArgs): PlayerTurnResult {
         effectiveAttack,
         outgoingDotPct,
         incomingDotPct,
-        detonationDamageModifier: dmgStats.detonationDamageModifier,
-        bombSplashModifier: dmgStats.bombSplashModifier,
         effectiveDefence,
         outgoingHealPct: dmgStats.totals.outgoingHealBuff,
         incomingHealPct: dmgStats.totals.incomingHealBuff,

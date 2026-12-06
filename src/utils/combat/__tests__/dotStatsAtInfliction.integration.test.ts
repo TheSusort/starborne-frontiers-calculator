@@ -228,6 +228,39 @@ describe.each(['player', 'enemy'] as const)('DoTs inflicted out of turn (%s side
         expect(round1Tick([hit(), castDotMod])).toBeCloseTo(STAT * 0.3 * 1.5, 6);
     });
 
+    it('a DoT a reaction to the first hit of a multi-hit cast inflicts carries that cast’s figures', () => {
+        // Hit 1's reactions drain before hit 2 lands, inside the turn: both on-deal-damage
+        // Infernos carry the cast-only +50%.
+        const twoHits = ab({
+            type: 'damage',
+            config: { type: 'damage', multiplier: 100, hits: 2 },
+        });
+        const dealDamageInferno = ab({
+            type: 'dot',
+            trigger: 'on-deal-damage',
+            config: {
+                type: 'dot',
+                dotType: 'inferno',
+                tier: 30,
+                stacks: 1,
+                duration: 2,
+                application: 'apply',
+            },
+        });
+        const castDotMod = ab({
+            type: 'modifier',
+            target: 'self',
+            config: { type: 'modifier', channel: 'dotDamage', value: 50, isMultiplicative: false },
+        });
+        const { ticks } = run(
+            side,
+            fastHolder,
+            { active: [twoHits, castDotMod], passive: [dealDamageInferno] },
+            []
+        );
+        expect(ticks.find((t) => t.round === 1)?.damage).toBeCloseTo(2 * STAT * 0.3 * 1.5, 6);
+    });
+
     // Round 1: the faster opponent hits the holder, and the counter Inferno II (30% of attack)
     // lands on it before the holder has acted.
     const slowHolder = { holder: 50, opponent: 200 };
@@ -256,3 +289,182 @@ describe.each(['player', 'enemy'] as const)('DoTs inflicted out of turn (%s side
         );
     });
 });
+
+/**
+ * The same DoT inflicted on the cast and by a counter, with nothing changed in between, ticks the
+ * same: the out-of-turn fold (`liveInflictionStatsOf`) carries every layer the cast carries. The
+ * holder's active inflicts Inferno I (15%) on the opponent in each round; the opponent's round-1
+ * hit wakes its counter Inferno II (30%). Round 2's ticks read two cast stacks and the counter
+ * stack, so tier 30 equals tier 15.
+ */
+describe.each(['player', 'enemy'] as const)(
+    'cast and counter DoTs tick alike (%s side)',
+    (side) => {
+        const castInferno = ab({
+            type: 'dot',
+            config: {
+                type: 'dot',
+                dotType: 'inferno',
+                tier: 15,
+                stacks: 1,
+                duration: 3,
+                application: 'apply',
+            },
+        });
+        const counterInferno = ab({
+            type: 'dot',
+            trigger: 'on-attacked',
+            config: {
+                type: 'dot',
+                dotType: 'inferno',
+                tier: 30,
+                stacks: 1,
+                duration: 3,
+                application: 'apply',
+            },
+        });
+        const dotMod = (target: Ability['target'], value: number): Ability =>
+            ab({
+                type: 'modifier',
+                target,
+                config: { type: 'modifier', channel: 'dotDamage', value, isMultiplicative: false },
+            });
+        const heldStatus = ab({
+            type: 'buff',
+            target: 'self',
+            trigger: 'start-of-round',
+            config: {
+                type: 'buff',
+                buffName: 'Probe DoT Up',
+                parsedEffects: { dotDamage: 30 },
+                stacks: 1,
+                isStackable: false,
+                duration: 5,
+            },
+        });
+        const scheduled = {
+            id: 'sched',
+            buffName: 'Out. DoT Damage Up',
+            stacks: 1,
+            parsedEffects: { dotDamage: 20 },
+            isStackable: false,
+        };
+
+        /** Round-2 Inferno ticks on the opponent, by tier. */
+        const round2 = (layers: {
+            status?: boolean;
+            standing?: boolean;
+            aura?: boolean;
+            scheduled?: boolean;
+        }) => {
+            const bus = createEventBus();
+            const opponentId = side === 'player' ? 'e1' : 'attacker';
+            const byTier = new Map<number, number>();
+            bus.on('dot-ticked', (e) => {
+                if (e.targetId === opponentId && e.dotType === 'inferno' && e.round === 2)
+                    byTier.set(e.tier ?? 0, e.damage);
+            });
+            const holderSkills: ShipSkills = {
+                slots: [
+                    { slot: 'active', abilities: [castInferno] },
+                    {
+                        slot: 'passive',
+                        abilities: [
+                            counterInferno,
+                            ...(layers.status ? [heldStatus] : []),
+                            ...(layers.standing ? [dotMod('self', 10)] : []),
+                        ],
+                    },
+                ],
+            };
+            const allySkills: ShipSkills = {
+                slots: [
+                    { slot: 'active', abilities: [] },
+                    { slot: 'passive', abilities: layers.aura ? [dotMod('all-allies', 40)] : [] },
+                ],
+            };
+            const opponentSkills: ShipSkills = { slots: [{ slot: 'active', abilities: [hit()] }] };
+            const common = { ...BASE, chargeCount: 0, hasChargedSkill: false, numRounds: 2, bus };
+            const opponent = {
+                id: 'e1',
+                stats: stats(100, 100),
+                chargeCount: 0,
+                startCharged: false,
+                shipSkills: opponentSkills,
+            };
+            if (side === 'player') {
+                runCombat({
+                    ...common,
+                    ...stats(200, STAT),
+                    selfBuffs: layers.scheduled ? [scheduled] : [],
+                    shipSkills: holderSkills,
+                    enemyAttackers: [opponent],
+                    teamActors: [
+                        {
+                            id: 't1',
+                            speed: 10,
+                            chargeCount: 0,
+                            startCharged: false,
+                            selfBuffs: [],
+                            enemyDebuffs: [],
+                            walk: {
+                                shipSkills: allySkills,
+                                stats: {
+                                    ...stats(10, 0),
+                                    defensePenetration: 0,
+                                    hacking: 0,
+                                    security: 0,
+                                },
+                                affinityDamageModifier: 0,
+                                affinityCritCap: 100,
+                                affinityCritPenalty: 0,
+                                hasChargedSkill: false,
+                            },
+                        },
+                    ],
+                });
+            } else {
+                runCombat({
+                    ...common,
+                    ...stats(100, 100),
+                    shipSkills: opponentSkills,
+                    enemyAttackers: [
+                        {
+                            id: 'e1',
+                            stats: stats(200, STAT),
+                            chargeCount: 0,
+                            startCharged: false,
+                            shipSkills: holderSkills,
+                        },
+                        {
+                            id: 'e2',
+                            stats: stats(10, 0),
+                            chargeCount: 0,
+                            startCharged: false,
+                            shipSkills: allySkills,
+                        },
+                    ],
+                });
+            }
+            return { cast: byTier.get(15), counter: byTier.get(30) };
+        };
+
+        const all = { status: true, standing: true, aura: true, scheduled: side === 'player' };
+
+        it('every layer reaches both, so the counter stack ticks like two cast stacks', () => {
+            const { cast, counter } = round2(all);
+            const outPct = 30 + 10 + 40 + (all.scheduled ? 20 : 0);
+            expect(cast).toBeCloseTo(2 * STAT * 0.15 * (1 + outPct / 100), 6);
+            expect(counter).toBeCloseTo(cast!, 6);
+        });
+
+        it.each(['status', 'standing', 'aura', 'scheduled'] as const)(
+            'NON-VACUITY: dropping the %s layer changes the tick',
+            (layer) => {
+                if (!all[layer]) return;
+                const { counter } = round2(all);
+                expect(round2({ ...all, [layer]: false }).counter).toBeLessThan(counter!);
+            }
+        );
+    }
+);

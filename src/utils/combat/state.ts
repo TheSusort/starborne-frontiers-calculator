@@ -127,7 +127,8 @@ export interface ActiveDoTStack {
      *  uses the stats at the time of infliction for its whole duration (owner ruling 2026-12-06).
      *  A tick reads these instead of the applier's latest turn, so it also ticks before the
      *  applier's first turn. Absent (a hand-seeded entry) falls back to the applier's latest turn.
-     *  The ticking victim's own Inc. DoT Damage Up stays live at the tick (`victimDotMult`). */
+     *  The victim side stays live at the tick: `incomingDotPct` (read its doc) and the ticking
+     *  victim's own Inc. DoT Damage Up (`victimDotMult`). */
     appliedStats?: AppliedDotStats;
 }
 
@@ -138,7 +139,8 @@ export interface AppliedDotStats {
     /** The applier's own Out. DoT % (`composeDotDamageFactor`'s outgoing side). */
     outgoingDotPct: number;
     /** The victim-side Inc. DoT Damage Up baked at the applier's cast (scheduled picks and landed
-     *  aura debuffs). */
+     *  aura debuffs). Not an applier stat, so a tick reads the applier's latest turn value; this
+     *  one stands in until the applier has a turn. */
     incomingDotPct: number;
     /** The applier's victim-status-gated `dotDamage` modifiers (Wildfire), re-gated per victim
      *  at each tick. */

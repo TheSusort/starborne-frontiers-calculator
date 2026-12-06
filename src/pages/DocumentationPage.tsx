@@ -3494,10 +3494,12 @@ const DocumentationPage: React.FC = () => {
                                         the rest are wiped and never detonate. If the first destroys
                                         the ship instead, the rest still detonate, and every Bomb on
                                         a destroyed ship splashes its neighbours once, including
-                                        Bombs a skill detonated in the lethal blow. Each Inferno
-                                        stack is sized on its applier&apos;s attack when it was
-                                        applied, whoever ticks or detonates it. A detonation is cut
-                                        by the victim&apos;s own damage-over-time reductions (Voron,
+                                        Bombs a skill detonated in the lethal blow. Each DoT and
+                                        Bomb keeps its applier&apos;s attack and damage-over-time
+                                        bonuses from when it was inflicted, for its whole duration
+                                        and whoever ticks or detonates it; the victim&apos;s Inc.
+                                        DoT Damage Up is read at each tick. A detonation is cut by
+                                        the victim&apos;s own damage-over-time reductions (Voron,
                                         Vortex Veil) and raised by Wildfire&apos;s Scorching
                                         Radiation bonus exactly as a tick is, and Inc. DoT Damage Up
                                         increases the damage dealt by each tick of a hit converted
