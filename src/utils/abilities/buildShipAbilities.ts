@@ -163,6 +163,7 @@ import {
     parseInsteadDamageReplacement,
     isInsteadReplacedGrant,
     parseDefenseSubstitution,
+    parseOtherAlliesDamageReduction,
     parseWhileShieldedFlatDefence,
     parseAllyDebuffResistShieldPenGain,
     findBuffNamePos,
@@ -3514,6 +3515,25 @@ function abilitiesFromText(
         });
     }
 
+    // "While this unit is alive, all other allies take N% less damage": a marker the engine reads
+    // per victim (`allyDamageAuraFactorFor`); never fired by the on-cast pipeline.
+    const otherAlliesReductionPct = parseOtherAlliesDamageReduction(text);
+    if (otherAlliesReductionPct !== undefined) {
+        const auraPos = text.search(/all\s+other\s+allies\s+take/i);
+        out.push({
+            ability: {
+                id: nextId(),
+                type: 'ally-damage-reduction',
+                target: 'all-allies',
+                trigger: 'on-cast',
+                conditions: [],
+                config: { type: 'ally-damage-reduction', pct: otherAlliesReductionPct },
+                autoFilled: true,
+            },
+            pos: auraPos >= 0 ? auraPos : MAX_POS,
+        });
+    }
+
     // FrontLine passive: "while it has an active shield, it gains 2500 defense" — a
     // flat-points DEFENSIVE stat bonus gated on the owner currently holding a shield. No-op
     // marker config (mirrors defense-substitution above) — the engine collects every carrier
@@ -4376,6 +4396,12 @@ export function buildShipAbilities(rawShip: Ship): ShipSkills {
         if (ability.trigger === 'on-cast' && rowText && !isAccumulatingBuff) {
             const preCombatTrigger = detectPreCombatBuffTrigger(rowText, buff.buffName, occurrence);
             if (preCombatTrigger) ability.trigger = preCombatTrigger;
+            // An enemy-directed grant has no seed seam like the self buffs above: it fires from
+            // the start-of-combat drain, once.
+            if (preCombatTrigger && ability.config.type === 'debuff') {
+                ability.trigger = 'start-of-round';
+                ability.config.oncePerCombat = true;
+            }
             // Meiying p2: "At the start of combat and every turn, this Unit gains Stealth for 2
             // turns" — detectPreCombatBuffTrigger already excludes this clause from the one-time
             // 'pre-combat' relabel above (its own "every turn" exclusion), but nothing previously

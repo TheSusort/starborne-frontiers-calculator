@@ -5235,6 +5235,41 @@ export function runCombat(rawInput: CombatEngineInput): {
     const outgoingAbilitiesOf = (id: string): Ability[] =>
         livePassiveEntries(id, outgoingAbilitiesById.get(id) ?? []);
 
+    // "While this unit is alive, all other allies take N% less damage" (`ally-damage-reduction`):
+    // carrier id → the percentage its side's OTHER units take less. Built from BOTH runtime maps
+    // and keyed on the kit text, so either side can carry it.
+    const allyDamageAuraByOwnerId = new Map<string, number>();
+    for (const rt of [...runtimesById.values(), ...enemyPlayerRuntimeByActorId.values()]) {
+        for (const slot of rt.castSkills.slots) {
+            if (slot.slot !== 'passive') continue;
+            for (const a of slot.abilities) {
+                if (a.config.type !== 'ally-damage-reduction') continue;
+                allyDamageAuraByOwnerId.set(rt.actor.id, a.config.pct);
+            }
+        }
+    }
+    /** The carriers alive when the current turn's cast began, or null outside a turn (start/end of
+     *  round drains), where liveness is read live. A cast that kills a carrier still gives every
+     *  one of its victims the carrier's factor; the next cast does not. Set at each turn start,
+     *  cleared when the next turn is selected. */
+    let allyAuraCarriersAtCastStart: ReadonlySet<string> | null = null;
+    /** The product of `(1 - pct/100)` over every carrier on `victimId`'s side other than the victim
+     *  that counts as alive. Its own factor outside the non-defence cap: see
+     *  `IncomingReductionParts.livingAllyFactor`. */
+    const allyDamageAuraFactorFor = (victimId: string): number => {
+        if (allyDamageAuraByOwnerId.size === 0) return 1;
+        const side = allActorsById.get(victimId)?.side;
+        let factor = 1;
+        for (const [ownerId, pct] of allyDamageAuraByOwnerId) {
+            if (ownerId === victimId || allActorsById.get(ownerId)?.side !== side) continue;
+            const counts = allyAuraCarriersAtCastStart
+                ? allyAuraCarriersAtCastStart.has(ownerId)
+                : isActorAlive(ownerId);
+            if (!counts || isTurnBlocked(ownerId)) continue;
+            factor *= Math.max(0, 1 - pct / 100);
+        }
+        return factor;
+    };
     // Meatshield (R4 refit-active passive — APPROXIMATION): per-actor set of ids
     // carrying an active `defense-substitution` passive, side-agnostic (a carrier can be on
     // either team — mirrors incomingAbilitiesById/outgoingAbilitiesById above). Built once from
@@ -5465,7 +5500,7 @@ export function runCombat(rawInput: CombatEngineInput): {
     // The victim's own DoT reductions (Vortex Veil, Voron's passive) as one multiplier on a DoT
     // tick or detonation landing on it; the composition rule lives in `composeDotReductionFactor`.
     // A DoT has no single attacker, so the attacker-gated conditions read as unmet.
-    const incomingDotReductionFor = (victimId: string, dotType: TickableDoTType): number =>
+    const ownDotReductionFor = (victimId: string, dotType: TickableDoTType): number =>
         composeDotReductionFactor(
             incomingReductionPartsForHit(incomingAbilitiesOf(victimId), {
                 didCrit: false,
@@ -5487,7 +5522,7 @@ export function runCombat(rawInput: CombatEngineInput): {
      *  detonate-DoT burst takes the stronger of it and the victim's DoT reduction for that family,
      *  never both (`detonatedDotFactor`). `bomb` marks a Bomb burst or Bomb splash, the only
      *  detonations a `bombOnly` reduction applies to. */
-    const incomingDetonationReductionFor = (victimId: string, bomb = false): number =>
+    const ownDetonationReductionFor = (victimId: string, bomb = false): number =>
         composeDotReductionFactor(
             incomingReductionPartsForHit(incomingAbilitiesOf(victimId), {
                 didCrit: false,
@@ -5504,13 +5539,18 @@ export function runCombat(rawInput: CombatEngineInput): {
                 bombDetonation: bomb,
             })
         );
+    /** A DoT tick's factor: the victim's own DoT reductions, then an ally aura's factor
+     *  (`allyDamageAuraFactorFor`). */
+    const incomingDotReductionFor = (victimId: string, dotType: TickableDoTType): number =>
+        ownDotReductionFor(victimId, dotType) * allyDamageAuraFactorFor(victimId);
+    /** A detonation's factor: `ownDetonationReductionFor` times the ally aura's factor. */
+    const incomingDetonationReductionFor = (victimId: string, bomb = false): number =>
+        ownDetonationReductionFor(victimId, bomb) * allyDamageAuraFactorFor(victimId);
     /** A detonated DoT is both a DoT and a detonation; one "less damage from DoTs and
      *  Detonations" clause reduces it once, so the stronger of the two factors applies. */
     const detonatedDotFactor = (victimId: string, dotType: TickableDoTType): number =>
-        Math.min(
-            incomingDotReductionFor(victimId, dotType),
-            incomingDetonationReductionFor(victimId)
-        );
+        Math.min(ownDotReductionFor(victimId, dotType), ownDetonationReductionFor(victimId)) *
+        allyDamageAuraFactorFor(victimId);
     // Orel: does the given actor (the ATTACKER of an incoming hit) currently carry Taunt
     // (a self-buff it granted itself) or Provoke (a debuff placed on it by someone else)? Sibling
     // to attackerHasDot — same "evaluated against the attacker" shape, different status family.
@@ -5569,10 +5609,19 @@ export function runCombat(rawInput: CombatEngineInput): {
         if (baseline !== 0) leader.push(baseline);
         const critTerm = didCrit ? -(victimPre?.incomingCritDamage ?? 0) : 0;
         if (critTerm !== 0) leader.push(critTerm);
-        const composed =
+        const auraFactor = allyDamageAuraFactorFor(victimId);
+        const withLeader =
             leader.length === 0
                 ? kit
                 : mergeIncomingReductionParts(kit, { passivePct: 0, separatePcts: leader });
+        const composed =
+            auraFactor === 1
+                ? withLeader
+                : mergeIncomingReductionParts(withLeader, {
+                      passivePct: 0,
+                      separatePcts: [],
+                      livingAllyFactor: auraFactor,
+                  });
         // A bounty boss is exempt from the non-defence cap, whatever its kit carries.
         const parts: IncomingReductionParts =
             allActorsById.get(victimId)?.isBoss === true
@@ -12908,6 +12957,7 @@ export function runCombat(rawInput: CombatEngineInput): {
             // again picked by speed AMONG end-of-round actors but unconditionally after every normal
             // action. Returns undefined once both pools are empty → the round ends.
             const selectNext = (): CombatActor | undefined => {
+                allyAuraCarriersAtCastStart = null;
                 const normal = selectNextBySpeed(roundActors, pendingOf, effectiveSpeedOf);
                 if (normal) {
                     pending.set(normal.id, pendingOf(normal.id) - 1);
@@ -12980,6 +13030,9 @@ export function runCombat(rawInput: CombatEngineInput): {
                 // is the one intake that runs in this same turn yet passes byDirectDamage:false,
                 // so it never uses this value as a killer.
                 actingActorId = actor.id;
+                allyAuraCarriersAtCastStart = new Set(
+                    [...allyDamageAuraByOwnerId.keys()].filter(isActorAlive)
+                );
                 // The bounty adds this turn's cast summons (`rearmDeadAdds`).
                 let castSummons: readonly string[] = [];
                 // This turn's cast opens a new reaction chain per sub-attack (`castHitRoot`).

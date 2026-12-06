@@ -116,6 +116,8 @@ const makeDefaultConfig = (type: AbilityType): AbilityConfig => {
             };
         case 'defense-substitution':
             return { type };
+        case 'ally-damage-reduction':
+            return { type, pct: 10 };
         case 'bomb-countdown-reduce':
             return { type, turns: 1 };
         // ship-kit wave 4 Task 8: wired directly at the engine's defensive-read seam, no editor
@@ -161,6 +163,7 @@ const DEFAULT_TARGETS: Record<AbilityType, AbilityTarget> = {
     'transform-incoming-to-dot': 'self',
     'convert-dot': 'enemy',
     'defense-substitution': 'all-allies',
+    'ally-damage-reduction': 'all-allies',
     'bomb-countdown-reduce': 'all-enemies',
     // ship-kit wave 4 Task 8: wired directly at the engine's defensive-read seam, no editor UI
     // yet — placeholder default target only.

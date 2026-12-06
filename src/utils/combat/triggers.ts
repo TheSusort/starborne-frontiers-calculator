@@ -6185,6 +6185,10 @@ function resolveIntent(intent: Intent, rawCtx: IntentExecContext): void {
         // a future ability combines them, move this mark below the target-resolution guard so a
         // no-living-target round doesn't burn the charge.
         if (intent.ability.oncePerRound) ctx.oncePerRoundConsumed?.add(onceKey);
+        if (cfg.oncePerCombat) {
+            if (ctx.oncePerCombatFired?.has(onceKey)) return;
+            ctx.oncePerCombatFired?.add(onceKey);
+        }
         // "once per round per enemy" cap (Ruiner's Bomb-on-repair). A DEDICATED
         // flag — not the plain oncePerRound gate above, which caps once per round OVERALL — so a
         // DIFFERENT enemy repairing still procs even if one enemy already consumed the cap this
@@ -6251,13 +6255,15 @@ function resolveIntent(intent: Intent, rawCtx: IntentExecContext): void {
         const applicationTargetIds: (string | undefined)[] =
             intent.ability.repairedRecipientTargeted && intent.eventCtx?.repairedEnemyIds?.length
                 ? intent.eventCtx.repairedEnemyIds
-                : intent.ability.target === 'adjacent-enemies'
-                  ? intent.eventCtx?.victimId !== undefined
-                      ? (ctx.adjacentOpposingIdsFor?.(intent.eventCtx.victimId) ?? [])
-                      : []
-                  : !selectsOwnTarget && intent.eventCtx?.critVictimIds !== undefined
-                    ? intent.eventCtx.critVictimIds
-                    : [counterTargetId];
+                : intent.ability.target === 'all-enemies' && cfg.oncePerCombat
+                  ? (ctx.livingOpposingActorIds?.(intent.ownerId) ?? [])
+                  : intent.ability.target === 'adjacent-enemies'
+                    ? intent.eventCtx?.victimId !== undefined
+                        ? (ctx.adjacentOpposingIdsFor?.(intent.eventCtx.victimId) ?? [])
+                        : []
+                    : !selectsOwnTarget && intent.eventCtx?.critVictimIds !== undefined
+                      ? intent.eventCtx.critVictimIds
+                      : [counterTargetId];
         // The recipient's role, lifted off the global gate by `liftsEnemyRoleGate` (Amartya's
         // "on that defender"), is asked of each recipient on its own.
         const recipientRoleConditions = RECIPIENT_ROLE_DEBUFF_TRIGGERS.has(intent.ability.trigger)

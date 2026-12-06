@@ -79,6 +79,9 @@ export type AbilityType =
     // AbilityConfig's 'defense-substitution' variant (a no-op marker — consumed at the engine's
     // defence-read sites, never through the ability-fold/executor pipeline).
     | 'defense-substitution'
+    // Abyssal Corson: "While this unit is alive, all other allies take N% less damage". Marker
+    // config; the engine composes it per victim as its own factor outside the non-defence cap.
+    | 'ally-damage-reduction'
     // Lingshe: "reduces all Bomb on the enemy targets by 1 turn. This reduction effect requires
     // hacking." Enemy-targeted (all-enemies), hacking-gated (runtime always draws the 'inflict'
     // landing roll — see AbilityConfig's 'bomb-countdown-reduce' variant). Structurally distinct
@@ -1004,6 +1007,9 @@ export type AbilityConfig =
           clearAllOnRedirect?: boolean;
           application: 'inflict' | 'apply';
           duration?: number | 'recurring';
+          /** "At the start of combat, this Unit applies X to all enemies": fires once, on the
+           *  `start-of-round` trigger, in the start-of-combat drain before round 1. */
+          oncePerCombat?: boolean;
       }
     | {
           type: 'dot';
@@ -1411,6 +1417,9 @@ export type AbilityConfig =
     // dedicated per-owner set and substitutes the carrier's effective defence for a living
     // non-defender ally's own defence at every defence-read site.
     | { type: 'defense-substitution' }
+    // Every OTHER unit on the carrier's side takes `pct`% less damage (hits and DoT ticks) while
+    // the carrier counts as alive. Composes like `perLivingAlly` (`livingAllyFactor`).
+    | { type: 'ally-damage-reduction'; pct: number }
     // FrontLine passive: "while it has an active shield, it gains 2500 defense" — a
     // flat-points DEFENSIVE stat bonus, gated on the owner CURRENTLY holding a shield
     // (CombatActor.shieldPool > 0). Distinct from every existing stat-bonus path: `modifier` is

@@ -132,6 +132,28 @@ describe('Abyssal Corson kit (Lv135)', () => {
         }
     );
 
+    it('the passive is a 40% ally damage aura and gives Corson no reduction of his own', () => {
+        const passive = abilitiesOf(skills, 'passive');
+        expect(passive.filter((a) => a.config.type === 'ally-damage-reduction')).toHaveLength(1);
+        expect(passive.find((a) => a.config.type === 'ally-damage-reduction')?.config).toEqual({
+            type: 'ally-damage-reduction',
+            pct: 40,
+        });
+        expect(passive.filter((a) => a.config.type === 'incoming-reduction')).toEqual([]);
+    });
+
+    it('the passive applies Provoke to all enemies at the start of combat, with no landing roll', () => {
+        const provokes = abilitiesOf(skills, 'passive').filter(
+            (a) => a.config.type === 'debuff' && a.config.buffName === 'Provoke'
+        );
+        expect(provokes).toHaveLength(1);
+        expect(provokes[0]).toMatchObject({
+            target: 'all-enemies',
+            trigger: 'start-of-round',
+            config: { duration: 1, application: 'apply', oncePerCombat: true },
+        });
+    });
+
     it('skips defenders on both slots', () => {
         expect(ship.activeTarget).toBe('front-skip-defenders');
         expect(ship.chargedTarget).toBe('front-skip-defenders');

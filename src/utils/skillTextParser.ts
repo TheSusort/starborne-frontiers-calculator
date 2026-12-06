@@ -4238,6 +4238,20 @@ export function parseDefenseSubstitution(text: string | null | undefined): boole
     return DEFENSE_SUBSTITUTION_RE.test(normalised);
 }
 
+// "While this unit is alive, all other allies take N% less damage" (Abyssal Corson). The carrier
+// is excluded; "alive" is the engine's rule, so the clause reads only the percentage.
+const OTHER_ALLIES_DAMAGE_REDUCTION_RE =
+    /all\s+other\s+allies\s+take\s+(\d+(?:\.\d+)?)%\s+less\s+damage/i;
+/** The percentage every OTHER ally of this unit takes less damage by, or undefined. */
+export function parseOtherAlliesDamageReduction(
+    text: string | null | undefined
+): number | undefined {
+    if (!text) return undefined;
+    const plain = stripUnitTags(text).replace(/<br\s*\/?>/gi, '. ');
+    const m = OTHER_ALLIES_DAMAGE_REDUCTION_RE.exec(plain);
+    return m ? parseFloat(m[1]) : undefined;
+}
+
 // FrontLine's passive: "while it has an active shield, it gains 2500 defense". A flat-points
 // DEFENSIVE stat grant, gated on the owner CURRENTLY holding a shield — distinct from the
 // percentage-of-a-stat DAMAGE "additional damage equal to N% of its Defense/Shield"
