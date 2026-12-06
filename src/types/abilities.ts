@@ -763,6 +763,9 @@ export interface IncomingHitContext {
      *  defaults 100 (full HP) where unused/inapplicable — inert unless an ability's config
      *  carries `hpScaling`. */
     selfHpPct: number;
+    /** The victim's other living units on its own side at hit time. Read only by a
+     *  `perLivingAlly` reduction; absent → 0. */
+    victimLivingAllies?: number;
     /** Meatshield: true when THIS hit is a chunk redirected onto the victim via Protection
      *  (engine sets it from `cause.isProtectionTransfer` at the transform block). Absent →
      *  false in conditionMet. */
@@ -1256,6 +1259,10 @@ export type AbilityConfig =
            *  Requires `condition: 'always'`. Absent → flat `pct` (unchanged for every ability
            *  without it). */
           hpScaling?: { perUnit: number; cap: number };
+          /** The reduction is `pct` for each OTHER living unit on the victim's side (Abyssal Mamma:
+           *  "reduced by 30% for each alive ally"). Composes as its own factor
+           *  (`IncomingReductionParts.livingAllyFactor`), outside the non-defence cap. */
+          perLivingAlly?: true;
       }
     // SP-E: Voron/Orel "transforms the [incoming direct] damage into a DoT lasting N turns".
     // Reactive self-ability (trigger:'on-attacked', target:'self'). At the apply site the direct

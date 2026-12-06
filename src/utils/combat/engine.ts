@@ -141,6 +141,7 @@ import {
     composeDotReductionFactor,
     composeIncomingFactor,
     composeIncomingFactorWithBlock,
+    incomingFactorFloor,
 } from './victimDamage';
 import {
     incomingReductionPartsForHit,
@@ -5523,6 +5524,14 @@ export function runCombat(rawInput: CombatEngineInput): {
      * attacker's squad-leader crit term is returned apart because it is not a reduction the
      * victim owns and is never capped. Team-symmetric: reads only ids and the live state.
      */
+    /** The victim's other living units on its own side right now. */
+    const livingAlliesOf = (victimId: string): number => {
+        const side = allActorsById.get(victimId)?.side;
+        if (side === undefined) return 0;
+        return actorsBySide(side).filter(
+            (x) => x.id !== victimId && x.currentHp > 0 && x.destroyedRound === undefined
+        ).length;
+    };
     const hitReductionFor = (
         attackerId: string,
         victimId: string,
@@ -5544,6 +5553,7 @@ export function runCombat(rawInput: CombatEngineInput): {
                 victimHasShield: hasShield(victimId),
                 selfHpPct: selfHpPctOf(victimId),
                 attackerTauntedOrProvoked: attackerTauntedOrProvoked(attackerId),
+                victimLivingAllies: livingAlliesOf(victimId),
                 ...ctxOverrides,
             };
             kit = incomingReductionPartsForHit(victimIncoming, ctx);
@@ -5555,10 +5565,15 @@ export function runCombat(rawInput: CombatEngineInput): {
         if (baseline !== 0) leader.push(baseline);
         const critTerm = didCrit ? -(victimPre?.incomingCritDamage ?? 0) : 0;
         if (critTerm !== 0) leader.push(critTerm);
-        const parts =
+        const composed =
             leader.length === 0
                 ? kit
                 : mergeIncomingReductionParts(kit, { passivePct: 0, separatePcts: leader });
+        // A bounty boss is exempt from the non-defence cap, whatever its kit carries.
+        const parts: IncomingReductionParts =
+            allActorsById.get(victimId)?.isBoss === true
+                ? { ...composed, uncapped: true }
+                : composed;
         const attackerCritPenaltyPct = didCrit ? -leaderOutgoingCritDamagePct(attackerId) : 0;
         return { parts, attackerCritPenaltyPct };
     };
@@ -6963,8 +6978,19 @@ export function runCombat(rawInput: CombatEngineInput): {
                         // Protection cascade below divides by the blocked one. A basis-less hit
                         // folded no incoming composition: its factor reads as 1.
                         const before = redirectBasis?.incomingFactor ?? 1;
-                        const after = composeIncomingFactorWithBlock(before, blocked);
-                        damage = damage * (after / before);
+                        const after = composeIncomingFactorWithBlock(
+                            before,
+                            blocked,
+                            redirectBasis
+                                ? hitReductionFor(
+                                      cause?.killerId ?? '',
+                                      victim.id,
+                                      redirectBasis.didCrit
+                                  ).parts
+                                : {}
+                        );
+                        // A zero composed factor already zeroed the hit; it stays 0.
+                        damage = before > 0 ? damage * (after / before) : 0;
                         if (redirectBasis) {
                             redirectBasis = { ...redirectBasis, incomingFactor: after };
                         }
@@ -7007,6 +7033,10 @@ export function runCombat(rawInput: CombatEngineInput): {
                     victimId: victim.id,
                     round: currentRound,
                     factor: redirectBasis.incomingFactor,
+                    floor: incomingFactorFloor(
+                        hitReductionFor(cause?.killerId ?? '', victim.id, redirectBasis.didCrit)
+                            .parts
+                    ),
                     block: blockOutcome,
                 });
             }
@@ -7112,6 +7142,10 @@ export function runCombat(rawInput: CombatEngineInput): {
                                 victimId: p.actor.id,
                                 round: currentRound,
                                 factor: protectorFactors[i],
+                                floor: incomingFactorFloor(
+                                    hitReductionFor(cause.killerId ?? '', p.actor.id, basis.didCrit)
+                                        .parts
+                                ),
                                 block: 'none',
                             });
                         }

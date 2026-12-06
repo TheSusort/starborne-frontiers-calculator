@@ -589,7 +589,8 @@ const CAP_EPSILON = 1e-9;
 
 /**
  * Non-defence damage reduction is capped at 70%: every direct hit's composed incoming factor
- * (`result.audit.hitIncomingFactors`, absent → nothing checked) is at least 0.30. The factor
+ * (`result.audit.hitIncomingFactors`, absent → nothing checked) is at least its row's `floor`
+ * (`incomingFactorFloor`; a hand-built row without one is held to 0.30). The factor
  * includes a partial incoming block (Ironclad), which composes inside the cap. A full block
  * (Shadowguard) zeroes the hit outside the cap and leaves the factor as composed, so it is held
  * to the same floor.
@@ -597,9 +598,10 @@ const CAP_EPSILON = 1e-9;
 function incomingReductionCap(result: BattleResult): InvariantViolation[] {
     const audit = result.audit;
     if (!audit) return [];
-    const floor = 1 - NON_DEFENCE_REDUCTION_CAP_PCT / 100;
+    const standardFloor = 1 - NON_DEFENCE_REDUCTION_CAP_PCT / 100;
     const out: InvariantViolation[] = [];
     for (const h of audit.hitIncomingFactors) {
+        const floor = h.floor ?? standardFloor;
         if (h.factor >= floor - CAP_EPSILON) continue;
         out.push({
             invariant: 'incoming-reduction-cap',

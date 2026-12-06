@@ -60,3 +60,19 @@ describe('composeIncomingFactorWithBlock (R202)', () => {
         expect(composeIncomingFactorWithBlock(0.3, 0.5)).toBeCloseTo(0.3, 12);
     });
 });
+
+describe('an uncapped victim never takes a negative factor', () => {
+    const uncapped = { passivePct: 120, separatePcts: [], uncapped: true as const };
+
+    it('floors a passive sum past 100% at 0', () => {
+        expect(composeIncomingFactor(0, uncapped)).toBe(0);
+    });
+
+    it('floors a buff channel past -100% at 0', () => {
+        expect(composeIncomingFactor(-150, { ...uncapped, passivePct: 0 })).toBe(0);
+    });
+
+    it('floors the block-composed factor at 0', () => {
+        expect(composeIncomingFactorWithBlock(-0.5, 0.2, { uncapped: true })).toBe(0);
+    });
+});

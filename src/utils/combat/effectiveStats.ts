@@ -339,8 +339,8 @@ function separateOutgoingPct(separateModifiers: readonly Ability[], actor: Comba
 
 /** True for an actor whose debuffs land whatever the affinity matchup (`alwaysLandsDebuffs`,
  *  owner ruling 2026-11-11: infinite Hacking beats affinity). An `apply` debuff's
- *  affinity-disadvantage resist and a purge's affinity spare ask this before resisting. Duration
- *  extension, buff steals and charge manipulation keep their affinity gate. */
+ *  affinity-disadvantage resist asks this before resisting. Purges, duration extension, buff
+ *  steals and charge manipulation keep their affinity gate (purge: owner ruling 2026-12-05). */
 export const landsDespiteAffinity = (
     actor: { alwaysLandsDebuffs?: boolean } | undefined
 ): boolean => actor?.alwaysLandsDebuffs === true;
@@ -366,8 +366,8 @@ export const landsDespiteAffinity = (
  * clauses, see its doc), never a pre-baked landing scalar.
  *
  * An `alwaysLandsDebuffs` attacker ("infinite Hacking") lands at 1 against anyone. Its `apply`
- * debuffs and purges also ignore the affinity matchup; those arms read the flag at their own
- * decision sites (`landsDespiteAffinity`).
+ * debuffs also ignore the affinity matchup; that arm reads the flag at its own decision sites
+ * (`landsDespiteAffinity`).
  */
 export function liveDebuffLandingChance(
     statusEngine: StatusEngine,

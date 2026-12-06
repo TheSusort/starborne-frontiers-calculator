@@ -916,6 +916,8 @@ interface ParsedIncomingDamageReduction {
     matchIndex: number;
     /** The 'detonation' scope covers Bomb detonations only ("… and Bombs"). */
     bombOnly?: true;
+    /** `pct` applies once per other living unit on the victim's side ("for each alive ally"). */
+    perLivingAlly?: true;
     /** #363 (Fuying): the reduction applies to ALLIES, not the carrier. Absent → 'self', which
      *  is what all six pre-existing phrasings (Iridium/Anemone/Panon/Wusheng/Tormenter/Voron)
      *  are. */
@@ -1001,6 +1003,22 @@ function parseIncomingDamageReductionPhrasings(text: string): ParsedIncomingDama
             condition: 'always',
             hpScaling: { perUnit: cap / selfHpScalingSpan(sentence), cap },
             matchIndex: tormenterM.index,
+        });
+    }
+
+    // "has all incoming damage reduced by N% for each alive ally" (Abyssal Mamma): direct damage
+    // only — DoT ticks and detonations keep their own clause.
+    const perAllyM =
+        /has\s+all\s+incoming\s+damage\s+reduced\s+by\s+(\d+(?:\.\d+)?)%\s+for\s+each\s+alive\s+ally/i.exec(
+            plain
+        );
+    if (perAllyM) {
+        out.push({
+            scopes: ['direct'],
+            condition: 'always',
+            pct: parseFloat(perAllyM[1]),
+            perLivingAlly: true,
+            matchIndex: perAllyM.index,
         });
     }
 
@@ -3441,6 +3459,7 @@ function abilitiesFromText(
                         pct: dir.pct ?? 0,
                         critFamily: false,
                         ...(dir.hpScaling ? { hpScaling: dir.hpScaling } : {}),
+                        ...(dir.perLivingAlly ? { perLivingAlly: true as const } : {}),
                     },
                     autoFilled: true,
                 },

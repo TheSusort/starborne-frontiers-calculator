@@ -925,8 +925,18 @@ export const BUFFS: Buff[] = [
         type: 'buff',
     },
     {
+        name: 'Repair Self Over Time II',
+        description: '15% Applying Unit HP%',
+        type: 'buff',
+    },
+    {
         name: 'Enrage Attack III',
         description: '+6% Attack, Stackable',
+        type: 'buff',
+    },
+    {
+        name: 'Enrage Attack V',
+        description: '+10% Attack, Stackable',
         type: 'buff',
     },
     {

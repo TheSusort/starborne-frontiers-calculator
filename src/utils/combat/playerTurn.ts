@@ -3079,7 +3079,8 @@ export function runPlayerTurn(args: PlayerTurnArgs): PlayerTurnResult {
             const victim = victimOf(vid);
             // A purge-immune ship is never purged: nothing removed, and no affinity row either.
             if (victim?.purgeImmune === true) return { vid, victim, removed: 0, blocked: false };
-            const immune = extensionImmune(vid) && !landsDespiteAffinity(actor);
+            // Purge never bypasses the affinity spare, infinite Hacking included (owner 2026-12-05).
+            const immune = extensionImmune(vid);
             return {
                 vid,
                 victim,

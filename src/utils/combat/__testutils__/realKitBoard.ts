@@ -53,6 +53,8 @@ export interface BoardUnit {
     role?: ShipTypeName;
     /** `Ship.id` (e.g. a bounty add's `npc:<id>:<level>`), carried onto the engine actor. */
     shipId?: string;
+    /** A bounty boss, carried onto the engine actor. */
+    isBoss?: boolean;
 }
 
 export const NO_KIT: ShipSkills = { slots: [{ slot: 'active', abilities: [] }] };
@@ -102,6 +104,7 @@ export function boardInput(
     // the engine itself.
     const actorFlags = (u: BoardUnit) => ({
         ...(u.shipId ? { shipId: u.shipId } : {}),
+        ...(u.isBoss ? { isBoss: true } : {}),
         doesntBreakStasis: u.kit.doesntBreakStasis,
         stasisBreakExemptWhen: u.kit.stasisBreakExemptWhen,
         chargeLossImmune: u.kit.chargeLossImmune,

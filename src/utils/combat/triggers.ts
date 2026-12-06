@@ -7758,11 +7758,10 @@ function resolveIntent(intent: Intent, rawCtx: IntentExecContext): void {
             // A purge-immune ship is never purged (`CombatActor.purgeImmune`), and gets no
             // attempt row either.
             if (ctx.actorById?.(targetId)?.purgeImmune === true) continue;
-            // A purge lands like an 'apply' debuff: nothing at an affinity disadvantage.
-            // An `alwaysLandsDebuffs` owner purges whatever the matchup (`landsDespiteAffinity`).
+            // A purge lands like an 'apply' debuff: nothing at an affinity disadvantage. Infinite
+            // Hacking (`alwaysLandsDebuffs`) does not lift that for a purge (owner 2026-12-05).
             const purger = ctx.actorById?.(intent.ownerId);
             const disadvantaged =
-                purger?.alwaysLandsDebuffs !== true &&
                 getAffinityMatchup(purger?.affinity, ctx.affinityOf?.(targetId)) === 'disadvantage';
             removals.push({
                 targetId,

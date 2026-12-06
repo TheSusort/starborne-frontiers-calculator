@@ -1,8 +1,9 @@
 import { describe, it, expect } from 'vitest';
 import {
-    BOUNTY_ADDS,
+    bountyAdd,
     BOUNTY_ENCOUNTERS,
     bossFootprint,
+    bossFootprintOfId,
     bossShip,
     bossShipId,
     isBossShipId,
@@ -69,6 +70,70 @@ describe('Mamma Maglienza', () => {
     });
 });
 
+describe('Abyssal Mamma Maglienza', () => {
+    it('builds at level 33 from its own kit and stats on a two-cell footprint anchored at M2', () => {
+        const ship = bossShip('maglienza', 33)!;
+        expect(ship.id).toBe('boss:maglienza:33');
+        expect(ship.name).toBe('Abyssal Mamma Maglienza');
+        expect(ship.chargeSkillCharge).toBe(2);
+        expect(ship.baseStats).toMatchObject({
+            hp: 415633,
+            attack: 24256,
+            defence: 15949,
+            security: 209,
+            crit: 28,
+            critDamage: 33,
+            speed: 121,
+        });
+        expect(bossFootprint(ship)).toEqual(['M2', 'M3']);
+        expect(bossFootprintOfId('boss:maglienza:33')).toEqual(['M2', 'M3']);
+        expect(ship.firstPassiveSkillText).toContain('Repair Self Over Time II');
+    });
+
+    it('leaves the level 32 footprint, name and kit untouched', () => {
+        const ship = bossShip('maglienza', 32)!;
+        expect(bossFootprint(ship)).toEqual(['T1', 'M2', 'M3', 'B1']);
+        expect(ship.name).toBe('Mamma Maglienza');
+        expect(ship.activeSkillText).not.toContain('purges 1 buff');
+        expect(ship.firstPassiveSkillText).toContain('Repair Self Over Time I<');
+    });
+
+    it('lists the level 33 encounter with three level 135 Capos on T2, M4, B2', () => {
+        const encounter = BOUNTY_ENCOUNTERS.find(
+            (e) => e.bountyId === 'maglienza' && e.level === 33
+        )!;
+        expect(encounter.adds).toEqual([
+            { addId: 'capo', level: 135, position: 'T2' },
+            { addId: 'capo', level: 135, position: 'M4' },
+            { addId: 'capo', level: 135, position: 'B2' },
+        ]);
+    });
+});
+
+describe('Abyssal Capo', () => {
+    it('resolves npc:capo:135 and npc:capo:124 to their own entries', () => {
+        expect(parseNpcShipId('npc:capo:135')).toEqual({ id: 'capo', level: 135 });
+        const abyssal = npcShip('capo', 135)!;
+        expect(abyssal.id).toBe('npc:capo:135');
+        expect(abyssal.name).toBe('Abyssal Capo');
+        expect(abyssal.baseStats).toMatchObject({
+            hp: 105793,
+            attack: 8508,
+            defence: 14896,
+            hacking: 213,
+            security: 147,
+            crit: 10,
+            critDamage: 4,
+            speed: 87,
+        });
+        expect(abyssal.activeSkillText).toContain('110%');
+        const old = npcShip('capo', 124)!;
+        expect(old.name).toBe('Capo');
+        expect(old.baseStats.hp).toBe(60170);
+        expect(old.firstPassiveSkillText).toContain('Stasis');
+    });
+});
+
 describe('General Colosso', () => {
     it('builds at level 32 with the stat-screen stats', () => {
         const ship = bossShip('colosso', 32)!;
@@ -91,9 +156,9 @@ describe('General Colosso', () => {
             (e) => e.bountyId === 'colosso' && e.level === 32
         )!;
         expect(encounter.adds).toEqual([
-            { addId: 'major-grand', position: 'T1' },
-            { addId: 'major-grand', position: 'M2' },
-            { addId: 'major-grand', position: 'B1' },
+            { addId: 'major-grand', level: 124, position: 'T1' },
+            { addId: 'major-grand', level: 124, position: 'M2' },
+            { addId: 'major-grand', level: 124, position: 'B1' },
         ]);
         expect(bossFootprint(bossShip('colosso', 32)!)![0]).toBe('T3');
     });
@@ -115,10 +180,10 @@ describe('Eelun Naphula', () => {
     it('places Sitri T3, Beleth M3, Corson M4, Sitri B3', () => {
         const encounter = BOUNTY_ENCOUNTERS.find((e) => e.bountyId === 'eelun' && e.level === 32)!;
         expect(encounter.adds).toEqual([
-            { addId: 'sitri', position: 'T3' },
-            { addId: 'beleth', position: 'M3' },
-            { addId: 'corson', position: 'M4' },
-            { addId: 'sitri', position: 'B3' },
+            { addId: 'sitri', level: 124, position: 'T3' },
+            { addId: 'beleth', level: 124, position: 'M3' },
+            { addId: 'corson', level: 124, position: 'M4' },
+            { addId: 'sitri', level: 124, position: 'B3' },
         ]);
     });
 
@@ -230,8 +295,8 @@ describe('Abyssal Fenri Khaliriz', () => {
     it('places a torpedo at T2 and T4, and the torpedo resolves', () => {
         const encounter = BOUNTY_ENCOUNTERS.find((e) => e.bountyId === 'fenri' && e.level === 33)!;
         expect(encounter.adds).toEqual([
-            { addId: 'torpedo', position: 'T2' },
-            { addId: 'torpedo', position: 'T4' },
+            { addId: 'torpedo', level: 135, position: 'T2' },
+            { addId: 'torpedo', level: 135, position: 'T4' },
         ]);
         expect(parseNpcShipId('npc:torpedo:135')).toEqual({ id: 'torpedo', level: 135 });
         expect(npcShip('torpedo', 135)).not.toBeNull();
@@ -244,9 +309,9 @@ describe('BOUNTY_ENCOUNTERS', () => {
         expect(fenri.adds).toEqual([]);
         const mamma = BOUNTY_ENCOUNTERS.find((e) => e.bountyId === 'maglienza' && e.level === 32)!;
         expect(mamma.adds).toEqual([
-            { addId: 'capo', position: 'T2' },
-            { addId: 'capo', position: 'M4' },
-            { addId: 'capo', position: 'B2' },
+            { addId: 'capo', level: 124, position: 'T2' },
+            { addId: 'capo', level: 124, position: 'M4' },
+            { addId: 'capo', level: 124, position: 'B2' },
         ]);
     });
 
@@ -258,8 +323,8 @@ describe('BOUNTY_ENCOUNTERS', () => {
             const cells = [...footprint, ...encounter.adds.map((a) => a.position)];
             expect(new Set(cells).size).toBe(cells.length);
             for (const add of encounter.adds) {
-                const def = BOUNTY_ADDS.find((candidate) => candidate.id === add.addId)!;
-                expect(npcShip(def.id, def.level)).not.toBeNull();
+                expect(bountyAdd(add.addId, add.level)).toBeDefined();
+                expect(npcShip(add.addId, add.level)).not.toBeNull();
             }
         }
     });

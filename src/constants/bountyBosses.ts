@@ -22,6 +22,8 @@ export interface BountyBoss {
     type: ShipTypeName;
     /** Occupied board cells; the first is the anchor. */
     footprint: readonly Position[];
+    /** A level's own footprint; a level without an entry uses `footprint`. */
+    footprintByLevel?: Partial<Record<number, readonly Position[]>>;
     activeTarget: string;
     activePattern: string;
     chargedTarget: string;
@@ -107,6 +109,7 @@ export const BOUNTY_BOSSES: readonly BountyBoss[] = [
         affinity: 'electric',
         type: 'DEBUFFER',
         footprint: ['T1', 'M2', 'M3', 'B1'],
+        footprintByLevel: { 33: ['M2', 'M3'] },
         activeTarget: 'row-most',
         activePattern: 'Pattern-Row',
         chargedTarget: 'row-most',
@@ -118,7 +121,37 @@ export const BOUNTY_BOSSES: readonly BountyBoss[] = [
         chargeSkillCharge: 2,
         passiveSkillText:
             'The Boss has infinite Hacking, is immune to Control debuffs and Charge Loss effects, and takes <unit-damage>50% less damage</unit-damage> from DoTs and Detonations. Whenever any ship dies, the Boss gains <unit-skill>Repair Self Over Time I</unit-skill> for 6 turns, and after attacking, gains <unit-skill>Enrage Attack III</unit-skill>.',
+        kitByLevel: {
+            33: {
+                name: 'Abyssal Mamma Maglienza',
+                imageKey: 'Abyssal_Mamma_Maglienza',
+                activeSkillText:
+                    'The Boss targets the row with the most enemies, dealing <unit-damage>120% damage</unit-damage> and inflicting <unit-skill>Inferno II</unit-skill> twice for 12 turns each, then <unit-skill>purges 1 buff</unit-skill> from the enemy.',
+                chargeSkillText:
+                    'The Boss deals <unit-damage>155% damage</unit-damage> to all enemies in the row with the most enemies, <unit-aid>purges 3</unit-aid> buffs from each enemy, and inflicts <unit-skill>Reverse Repairs</unit-skill> on them for 3 turns.',
+                chargeSkillCharge: 2,
+                passiveSkillText:
+                    'The Boss has infinite Hacking, is immune to Control debuffs and Charge Loss effects, takes <unit-damage>50% less damage</unit-damage> from damage over time effects and Detonations, and has all incoming damage reduced by 30% for each alive ally. Whenever any ship dies, the Boss gains <unit-skill>Repair Self Over Time II</unit-skill> for 6 turns, and after attacking, gains <unit-skill>Enrage Attack V</unit-skill>.',
+            },
+        },
         statsByLevel: {
+            33: {
+                hp: 415633,
+                // Read off the in-game stat screen. Hacking is shown as 9,339 and is infinite per
+                // the passive, which the engine applies from its text.
+                attack: 24256,
+                defence: 15949,
+                hacking: 9339,
+                security: 209,
+                crit: 28,
+                critDamage: 33,
+                speed: 121,
+                hpRegen: 0,
+                shield: 0,
+                shieldPenetration: 0,
+                defensePenetration: 0,
+                damageReduction: 0,
+            },
             32: {
                 hp: 225450,
                 // Attack, defence and crit damage are fitted to measured in-game hits (#519).
@@ -303,6 +336,41 @@ export const BOUNTY_ADDS: readonly BountyAdd[] = [
         },
     },
     {
+        id: 'capo',
+        name: 'Abyssal Capo',
+        affinity: 'electric',
+        type: 'DEFENDER',
+        imageKey: 'Abyssal_Capo',
+        level: 135,
+        activeTarget: 'row-least',
+        activePattern: 'Pattern-Row',
+        chargedTarget: 'row-least',
+        chargedPattern: 'Pattern-Row',
+        activeSkillText:
+            'This Unit deals <unit-damage>damage equal to 110%</unit-damage> of its Defense to all enemies in the row with the least enemies and <unit-skill>removes 2 charges</unit-skill> from the enemy.',
+        chargeSkillText:
+            'This Unit deals <unit-damage>damage equal to 130%</unit-damage> of its Defense to all enemies in the row with the least enemies and inflicts <unit-skill>Disable</unit-skill> on them for 2 turns.',
+        chargeSkillCharge: 2,
+        passiveSkillText:
+            'This Unit inflicts <unit-skill>Disable</unit-skill> for 2 turns when killed by direct Damage.',
+        stats: {
+            hp: 105793,
+            // Its damage scales with defence, so attack never reaches a hit.
+            attack: 8508,
+            defence: 14896,
+            hacking: 213,
+            security: 147,
+            crit: 10,
+            critDamage: 4,
+            speed: 87,
+            hpRegen: 0,
+            shield: 0,
+            shieldPenetration: 0,
+            defensePenetration: 0,
+            damageReduction: 0,
+        },
+    },
+    {
         id: 'major-grand',
         name: 'Major Grand',
         affinity: 'thermal',
@@ -443,8 +511,8 @@ export const BOUNTY_ADDS: readonly BountyAdd[] = [
 export interface BountyEncounter {
     bountyId: BountyId;
     level: number;
-    /** Each add stands on one cell. */
-    adds: readonly { addId: string; position: Position }[];
+    /** Each add stands on one cell; an add is the `(addId, level)` entry of `BOUNTY_ADDS`. */
+    adds: readonly { addId: string; level: number; position: Position }[];
 }
 
 export const BOUNTY_ENCOUNTERS: readonly BountyEncounter[] = [
@@ -453,36 +521,45 @@ export const BOUNTY_ENCOUNTERS: readonly BountyEncounter[] = [
         bountyId: 'fenri',
         level: 33,
         adds: [
-            { addId: 'torpedo', position: 'T2' },
-            { addId: 'torpedo', position: 'T4' },
+            { addId: 'torpedo', level: 135, position: 'T2' },
+            { addId: 'torpedo', level: 135, position: 'T4' },
         ],
     },
     {
         bountyId: 'maglienza',
         level: 32,
         adds: [
-            { addId: 'capo', position: 'T2' },
-            { addId: 'capo', position: 'M4' },
-            { addId: 'capo', position: 'B2' },
+            { addId: 'capo', level: 124, position: 'T2' },
+            { addId: 'capo', level: 124, position: 'M4' },
+            { addId: 'capo', level: 124, position: 'B2' },
+        ],
+    },
+    {
+        bountyId: 'maglienza',
+        level: 33,
+        adds: [
+            { addId: 'capo', level: 135, position: 'T2' },
+            { addId: 'capo', level: 135, position: 'M4' },
+            { addId: 'capo', level: 135, position: 'B2' },
         ],
     },
     {
         bountyId: 'colosso',
         level: 32,
         adds: [
-            { addId: 'major-grand', position: 'T1' },
-            { addId: 'major-grand', position: 'M2' },
-            { addId: 'major-grand', position: 'B1' },
+            { addId: 'major-grand', level: 124, position: 'T1' },
+            { addId: 'major-grand', level: 124, position: 'M2' },
+            { addId: 'major-grand', level: 124, position: 'B1' },
         ],
     },
     {
         bountyId: 'eelun',
         level: 32,
         adds: [
-            { addId: 'sitri', position: 'T3' },
-            { addId: 'beleth', position: 'M3' },
-            { addId: 'corson', position: 'M4' },
-            { addId: 'sitri', position: 'B3' },
+            { addId: 'sitri', level: 124, position: 'T3' },
+            { addId: 'beleth', level: 124, position: 'M3' },
+            { addId: 'corson', level: 124, position: 'M4' },
+            { addId: 'sitri', level: 124, position: 'B3' },
         ],
     },
 ];
@@ -492,6 +569,10 @@ const NPC_ID_PREFIX = 'npc:';
 
 /** True for the id of a bounty boss; adds and owned ships are not bosses. */
 export const isBossShipId = (shipId: string): boolean => parseBossShipId(shipId) !== null;
+
+/** The add entry for `id` at `level`; the same id can exist at several levels. */
+export const bountyAdd = (id: string, level: number): BountyAdd | undefined =>
+    BOUNTY_ADDS.find((candidate) => candidate.id === id && candidate.level === level);
 
 export const npcShipId = (id: string, level: number): string => `${NPC_ID_PREFIX}${id}:${level}`;
 
@@ -506,8 +587,8 @@ export function parseNpcShipId(shipId: string): { id: string; level: number } | 
 
 /** `null` when the add does not exist at that level. */
 export function npcShip(id: string, level: number): Ship | null {
-    const add = BOUNTY_ADDS.find((candidate) => candidate.id === id);
-    if (!add || add.level !== level) return null;
+    const add = bountyAdd(id, level);
+    if (!add) return null;
     return {
         id: npcShipId(id, level),
         name: add.name,
@@ -587,5 +668,15 @@ export function bossFootprint(ship: Ship): readonly Position[] | undefined {
 export function bossFootprintOfId(shipId: string): readonly Position[] | undefined {
     const parsed = parseBossShipId(shipId);
     if (!parsed) return undefined;
-    return BOUNTY_BOSSES.find((boss) => boss.id === parsed.id)?.footprint;
+    const boss = BOUNTY_BOSSES.find((candidate) => candidate.id === parsed.id);
+    return boss?.footprintByLevel?.[parsed.level] ?? boss?.footprint;
 }
+
+/** Every cell a boss can be anchored on across its levels. */
+export const bossAnchors = (boss: BountyBoss): Position[] => [
+    ...new Set(
+        [boss.footprint, ...Object.values(boss.footprintByLevel ?? {})].flatMap((cells) =>
+            cells ? [cells[0]] : []
+        )
+    ),
+];

@@ -322,6 +322,8 @@ export interface BattleAuditTrail {
         attackerId?: string;
         victimId: string;
         factor: number;
+        /** Absent on a hand-built row → the standard 0.30 floor. */
+        floor?: number;
         block: 'none' | 'partial' | 'full';
     }[];
 }
@@ -345,6 +347,7 @@ export function buildAuditTrail(events: readonly CombatEvent[]): BattleAuditTrai
                 ...(e.attackerId !== undefined ? { attackerId: e.attackerId } : {}),
                 victimId: e.victimId,
                 factor: e.factor,
+                floor: e.floor,
                 block: e.block,
             });
         }

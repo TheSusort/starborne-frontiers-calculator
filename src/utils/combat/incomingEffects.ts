@@ -160,9 +160,10 @@ export function incomingReductionPartsForHit(
     let passivePct = 0;
     const separatePcts: number[] = [];
     let critFamilyMax = 0;
+    let livingAllyFactor = 1;
     for (const a of victimAbilities) {
         if (a.config.type !== 'incoming-reduction') continue;
-        const { scope, condition, pct, hpScaling, bombOnly } = a.config;
+        const { scope, condition, pct, hpScaling, bombOnly, perLivingAlly } = a.config;
         if ((scope === 'detonation') !== (ctx.detonation === true)) continue;
         if (bombOnly && ctx.bombDetonation !== true) continue;
         if (scope !== 'detonation' && (scope === 'dot') !== isDot) continue;
@@ -172,14 +173,25 @@ export function incomingReductionPartsForHit(
             ? Math.min(hpScaling.cap, hpScaling.perUnit * (100 - ctx.selfHpPct))
             : pct;
         if (effectivePct === 0) continue;
+        if (perLivingAlly) {
+            livingAllyFactor *= Math.max(
+                0,
+                1 - (effectivePct / 100) * (ctx.victimLivingAllies ?? 0)
+            );
+            continue;
+        }
         if (a.config.critFamily) critFamilyMax = Math.max(critFamilyMax, effectivePct);
         else if (a.source === 'equipment') separatePcts.push(effectivePct);
         else passivePct += effectivePct;
     }
     if (critFamilyMax > 0) separatePcts.push(critFamilyMax);
-    return passivePct === 0 && separatePcts.length === 0
-        ? NO_INCOMING_REDUCTION
-        : { passivePct, separatePcts };
+    if (passivePct === 0 && separatePcts.length === 0 && livingAllyFactor === 1)
+        return NO_INCOMING_REDUCTION;
+    return {
+        passivePct,
+        separatePcts,
+        ...(livingAllyFactor !== 1 ? { livingAllyFactor } : {}),
+    };
 }
 
 /**

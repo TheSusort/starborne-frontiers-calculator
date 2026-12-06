@@ -166,6 +166,40 @@ const FLEET: Record<string, FleetShip> = {
     // Hayyan and Sentinel: planner final stats read 2026-11-16 (`starborne` MCP, get_my_fleet,
     // main profile), when the ships above were re-read and still matched. Hayyan's heal
     // modifier is part of her planner stats.
+    Asphodel: {
+        position: 'T2',
+        affinity: 'chemical',
+        type: 'ATTACKER',
+        refits: 2,
+        stats: {
+            hp: 20375.36,
+            attack: 20616.4065,
+            defence: 3154.016,
+            hacking: 144,
+            security: 6,
+            crit: 117,
+            critDamage: 236,
+            speed: 117,
+            defensePenetration: 0,
+        },
+    },
+    Zeolite: {
+        position: 'M4',
+        affinity: 'electric',
+        type: 'DEBUFFER',
+        refits: 4,
+        stats: {
+            hp: 24189.032,
+            attack: 9947.2884,
+            defence: 2794.3,
+            hacking: 418,
+            security: 89,
+            crit: 94,
+            critDamage: 139,
+            speed: 148.122,
+            defensePenetration: 0,
+        },
+    },
     Hayyan: {
         position: 'T1',
         affinity: 'electric',
@@ -1111,4 +1145,190 @@ describe('replay: Grif, Sentinel, Asphyxiator, Judge and Thresh against Abyssal 
     // 1), yet Judge's active reads 255,673, 5.2% low: about 5.4 more defence penetration than the
     // sim gives him would close it.
     it.todo("Judge's crit on Fenri is 269,777");
+});
+
+const MAMMA33_FLEET = {
+    // The owner's fleet at planner final stats (2026-12-05): Sentinel, Thresh and Grif differ from
+    // the ships of the same name above.
+    Sentinel: { ...FLEET.Sentinel.stats, speed: 305.1375 },
+    Thresh: {
+        hp: 22418.552,
+        attack: 23334.85,
+        defence: 3730.05,
+        hacking: 157,
+        security: 18,
+        crit: 101,
+        critDamage: 245,
+        speed: 110.24,
+        defensePenetration: 7,
+    },
+    Grif: { ...FLEET.Grif.stats, speed: 331.525 },
+} satisfies Partial<Record<string, BattlePlacement['statOverrides']>>;
+
+/** Implant pieces by ship: the pieces carry no stats, only the proc each implant brings. */
+const MAMMA33_IMPLANTS: Record<string, Record<string, [string, string]>> = {
+    Asphodel: {
+        implant_major: ['DOOMSAYER', 'legendary'],
+        implant_ultimate: ['ARCANE_SIEGE', 'epic'],
+    },
+    Sentinel: {
+        implant_major: ['FONT_OF_POWER', 'legendary'],
+        implant_ultimate: ['MARTYRDOM', 'legendary'],
+    },
+    Zeolite: {
+        implant_major: ['DOOMSAYER', 'legendary'],
+        implant_ultimate: ['ARCANE_SIEGE', 'rare'],
+    },
+    Thresh: { implant_major: ['MENACE', 'legendary'], implant_ultimate: ['INTRUSION', 'epic'] },
+    Grif: { implant_major: ['SHADOWGUARD', 'legendary'], implant_ultimate: ['MARTYRDOM', 'rare'] },
+};
+const implantId = (key: string, rarity: string) => `replay-implant-${key}-${rarity}`;
+const getMammaGearPiece = (id: string) => {
+    const m = /^replay-implant-([A-Z_]+)-(\w+)$/.exec(id);
+    return m ? ({ id, setBonus: m[1], rarity: m[2] } as unknown as GearPiece) : getGearPiece(id);
+};
+
+// Asphodel T2, Sentinel M3, Zeolite M4, Thresh B2 and Grif B4 under Viper Lv3. Rows hold one (T),
+// two (M) and two (B) ships, so Mamma's row-most tie goes to M and the Capo's row-least is T.
+describe('replay: the owner team against Abyssal Mamma Maglienza Lv33 and her Capos', () => {
+    // Seed 2: Mamma's hit on Sentinel crits and her hit on Zeolite does not, as in game; every
+    // player-side hit measured as a crit crits, and no stat is overridden to force any of it.
+    setupKeyedRng(2);
+    const team = teamOf(
+        { Asphodel: 'T2', Sentinel: 'M3', Zeolite: 'M4', Thresh: 'B2', Grif: 'B4' },
+        MAMMA33_FLEET
+    ).map((p) => ({
+        ...p,
+        ship: {
+            ...p.ship,
+            implants: Object.fromEntries(
+                Object.entries(MAMMA33_IMPLANTS[p.ship.name]).map(([slot, [key, rarity]]) => [
+                    slot,
+                    implantId(key, rarity),
+                ])
+            ),
+        },
+    }));
+    const result = simulateBattle(
+        {
+            playerTeam: team,
+            enemyTeam: buildTeam(encounterBoard('maglienza', 33)!, deps),
+            rounds: 1,
+            playerSquadLeader: { faction: 'XAOC', name: 'Viper', stage: 3 },
+        },
+        getMammaGearPiece
+    );
+    const entries = entriesOf(result);
+    const mamma = idOf(result, 'Abyssal Mamma Maglienza');
+    const capoIds = new Set(
+        result.roster.filter((r) => r.name === 'Abyssal Capo').map((r) => r.actorId)
+    );
+    const castBy = (name: string) =>
+        entries.find(
+            ({ entry }) => entry.kind === 'attack' && nameOf(result, entry.actorId) === name
+        )!.entry;
+    const hitOn = (cast: CombatLogEntry, target: string | Set<string>) =>
+        cast.targets.find((t) =>
+            typeof target === 'string'
+                ? nameOf(result, t.targetId) === target
+                : target.has(t.targetId)
+        );
+    const firstCapoCast = entries.find(
+        ({ entry }) => entry.kind === 'attack' && capoIds.has(entry.actorId)
+    )!.entry;
+
+    it('every player ship acts before Mamma and the Capos, and all three Capos are alive for the Zeolite and Asphodel casts', () => {
+        const order = entries
+            .filter(({ entry }) => entry.kind === 'attack')
+            .map(({ entry }) => entry.actorId);
+        const firstEnemy = order.findIndex((id) => id === mamma || capoIds.has(id));
+        expect(firstEnemy).toBeGreaterThanOrEqual(0);
+        for (const name of ['Asphodel', 'Sentinel', 'Zeolite', 'Thresh']) {
+            const at = order.indexOf(idOf(result, name));
+            expect(at).toBeGreaterThanOrEqual(0);
+            expect(at).toBeLessThan(firstEnemy);
+        }
+        expect(capoIds.size).toBe(3);
+        const firstDeath = entries.findIndex(({ entry }) => entry.kind === 'death');
+        expect(
+            entries.indexOf(entries.find(({ entry }) => entry === castBy('Asphodel'))!)
+        ).toBeLessThan(firstDeath);
+    });
+
+    it("Zeolite's active crits the M4 Capo for 41,063 and splashes Mamma for 1,621", () => {
+        const cast = castBy('Zeolite');
+        const capo = hitOn(cast, capoIds);
+        expect(capo?.didCrit).toBe(true);
+        expectMeasured(capo?.amount, 41_063, TIGHT);
+        expectMeasured(hitOn(cast, 'Abyssal Mamma Maglienza')?.amount, 1_621, TIGHT);
+    });
+
+    it("Asphodel's active crits the T2 Capo for 97,723 and splashes Mamma for 7,324", () => {
+        const cast = castBy('Asphodel');
+        const capo = hitOn(cast, capoIds);
+        expect(capo?.didCrit).toBe(true);
+        expectMeasured(capo?.amount, 97_723, TIGHT);
+        expectMeasured(hitOn(cast, 'Abyssal Mamma Maglienza')?.amount, 7_324, TIGHT);
+    });
+
+    // The ratio carries the 90% per-ally reduction while all three Capos live: it does not depend
+    // on either ship's own attack.
+    it('Mamma takes the same share of the Capo hit as in game in both casts', () => {
+        for (const [name, capoHit, mammaHit] of [
+            ['Zeolite', 41_063, 1_621],
+            ['Asphodel', 97_723, 7_324],
+        ] as const) {
+            const cast = castBy(name);
+            const ratio =
+                hitOn(cast, 'Abyssal Mamma Maglienza')!.amount! / hitOn(cast, capoIds)!.amount!;
+            expectMeasured(ratio, mammaHit / capoHit, 0.001);
+        }
+    });
+
+    it("Thresh's crit kills a Capo for 192,558", () => {
+        const hit = hitOn(castBy('Thresh'), capoIds);
+        expect(hit?.didCrit).toBe(true);
+        expectMeasured(hit?.amount, 192_558, TIGHT);
+    });
+
+    // Rows T, M and B hold one, two and two ships: the row-most tie goes to M.
+    it("Mamma's first cast strikes row M: Sentinel and Zeolite", () => {
+        const cast = castBy('Abyssal Mamma Maglienza');
+        expect(cast.targets.map((t) => nameOf(result, t.targetId)).sort()).toEqual([
+            'Sentinel',
+            'Zeolite',
+        ]);
+    });
+
+    it("Mamma's first cast hits Zeolite for 16,186 and crits Sentinel for 20,082", () => {
+        const cast = castBy('Abyssal Mamma Maglienza');
+        const zeolite = hitOn(cast, 'Zeolite');
+        const sentinel = hitOn(cast, 'Sentinel');
+        expect(zeolite?.didCrit).not.toBe(true);
+        expect(sentinel?.didCrit).toBe(true);
+        expectMeasured(zeolite?.amount, 16_186, TIGHT);
+        expectMeasured(sentinel?.amount, 20_082, TIGHT);
+    });
+
+    it("a Capo's first cast strikes row T and hits Asphodel for 6,464", () => {
+        expect(firstCapoCast.targets.map((t) => nameOf(result, t.targetId))).toEqual(['Asphodel']);
+        const hit = firstCapoCast.targets[0];
+        expect(hit.didCrit).not.toBe(true);
+        expectMeasured(hit.amount, 6_464, TIGHT);
+    });
+
+    // The Capo's active removes charges; chemical Asphodel has the affinity advantage over the
+    // electric Capo, so the removal resists and her pool is untouched.
+    it("the Capo's charge removal leaves Asphodel's charges untouched", () => {
+        const drops = entries.filter(({ entry }) => {
+            const m = /charge (\d+)→(\d+) \(manip\)/.exec(entry.note ?? '');
+            return (
+                entry.kind === 'charge-changed' &&
+                nameOf(result, entry.actorId) === 'Asphodel' &&
+                m !== null &&
+                Number(m[2]) < Number(m[1])
+            );
+        });
+        expect(drops).toEqual([]);
+    });
 });
