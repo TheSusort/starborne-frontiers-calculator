@@ -2409,7 +2409,17 @@ export function registerReactiveListeners(args: {
                     bus.on('ship-destroyed', (e) => {
                         // Owner-excluded (a destroyed ship cannot take the extra-action grant) —
                         // see the trigger doc block's on-ally-destroyed entry.
-                        if (isSameSideAlly(e.actorId, ownerId)) enqueue(intent);
+                        if (!isSameSideAlly(e.actorId, ownerId)) return;
+                        // The action that destroyed it, for `oncePerRootCast` (see the
+                        // on-enemy-destroyed stamp below).
+                        enqueue({
+                            ...intent,
+                            eventCtx: {
+                                ...intent.eventCtx,
+                                inflictorId: e.killerId ?? e.actorId,
+                                ...inflictionReactionCtx(e),
+                            },
+                        });
                     });
                     break;
                 case 'on-enemy-destroyed':

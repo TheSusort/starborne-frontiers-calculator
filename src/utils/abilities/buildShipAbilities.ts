@@ -3293,6 +3293,10 @@ function abilitiesFromText(
                 trigger: allyChargeGrant.trigger,
                 conditions: allyChargeGrant.conditions ?? [],
                 config: { type: 'charge', amount: allyChargeGrant.amount },
+                // One grant per action that kills, however many allies it destroys.
+                ...(allyChargeGrant.trigger === 'on-ally-destroyed'
+                    ? { oncePerRootCast: 'cast' as const }
+                    : {}),
                 autoFilled: true,
             },
             pos: grantPos >= 0 ? grantPos : MAX_POS,
