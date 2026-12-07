@@ -5,7 +5,7 @@ import { ChangelogEntry } from '../types/changelog';
 // together, because a bumped version whose entries are still unreleased shows users a what's-new
 // dialog listing nothing. Do it by hand only if that script cannot.
 export const UNRELEASED_CHANGES: string[] = [
-    'Combat simulator: the Menace implant now boosts critical counter-attacks and procs.',
+    'Combat simulator: the Menace implant can now boost critical counter-attacks and procs.',
 ];
 
 export const CHANGELOG: ChangelogEntry[] = [
