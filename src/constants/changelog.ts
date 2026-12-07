@@ -4,20 +4,17 @@ import { ChangelogEntry } from '../types/changelog';
 // top of CHANGELOG, bumps CURRENT_VERSION in `version.ts` and empties this array — all three
 // together, because a bumped version whose entries are still unreleased shows users a what's-new
 // dialog listing nothing. Do it by hand only if that script cannot.
-export const UNRELEASED_CHANGES: string[] = [
-    'Combat simulator: passive crit, crit power and penetration bonuses now apply to counters and procs.',
-    'Combat simulator: a ship detonating its own DoTs now uses their infliction-time DoT bonuses.',
-    'Combat simulator: Attack Down now lowers highest-attack targeting and attack comparisons.',
-    'Combat simulator: reactive attack-based grants now read the caster’s attack at that moment.',
-    'Combat simulator: Terran Guard now counts custom passive Defense modifiers on its caster.',
-    'Combat simulator: DoTs now keep their applier’s stats from when they were inflicted.',
-    'Combat simulator: reactive Bombs now use their applier’s attack and detonation bonuses when inflicted.',
-    'Combat simulator: Custom passive Attack and Defense modifiers now apply outside the ship’s turn.',
-    'Combat simulator: your engineering no longer boosts bounty bosses and their escorts.',
-    'AI assistants: the simulator tools can now fight bounty boss encounters.',
-];
+export const UNRELEASED_CHANGES: string[] = [];
 
 export const CHANGELOG: ChangelogEntry[] = [
+    {
+        version: '1.96.0',
+        date: '2026-12-07',
+        changes: [
+            '9 combat simulator fixes and adjustments.',
+            'AI assistants: the simulator tools can now fight bounty boss encounters.',
+        ],
+    },
     {
         version: '1.95.0',
         date: '2026-12-06',
