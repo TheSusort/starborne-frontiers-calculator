@@ -8638,6 +8638,27 @@ export function runCombat(rawInput: CombatEngineInput): {
             return { ownerOutgoing, profile, forceAffinityAdvantage, critRate };
         };
 
+        /** The owner's crit-gated outgoing amplification (Menace: "when critically damaging an
+         *  enemy, there is a N% chance to increase that damage") for one counter or reactive
+         *  proc hit, added into the hit's Out. Damage sum (R198) as on a cast hit. 0 on a
+         *  non-crit, so a hit that did not crit never advances the proc gate; the gate is the
+         *  cast path's (`procChanceGates`, keyed owner and ability), one stream per implant. */
+        const reactiveCritAmplificationPct = (owner: CombatActor, didCrit: boolean): number => {
+            if (!didCrit) return 0;
+            const onCrit = outgoingAbilitiesOf(owner.id).filter(
+                (a) =>
+                    a.config.type === 'outgoing-amplification' &&
+                    a.config.condition === 'amplify-on-crit'
+            );
+            if (onCrit.length === 0) return 0;
+            return outgoingAmplificationForHit(
+                onCrit,
+                { didCrit: true, targetHigherAttack: false },
+                (abilityId, chance) =>
+                    rollRateGate(procChanceGates, `${owner.id}:${abilityId}`, chance)
+            );
+        };
+
         /**
          * A counter's, proc's or direct reflect's hit is aimed at `victimId`, so it is a
          * primary-target hit when it is the first aimed hit on that victim in its chain
@@ -8790,7 +8811,9 @@ export function runCombat(rawInput: CombatEngineInput): {
                     // `effectiveOutgoingStatsOf` folds both, shadowed per named family.
                     // No ship kit in the corpus produces a suppressed counter owner, so
                     // `reactiveOutgoingFold.test.ts` hand-authors that shape.
-                    outgoingDamageBuffPct: ownerOutgoing.outgoingDamageBuffPct,
+                    outgoingDamageBuffPct:
+                        ownerOutgoing.outgoingDamageBuffPct +
+                        reactiveCritAmplificationPct(owner, didCrit),
                     outgoingSeparateFactor: ownerOutgoing.outgoingSeparateFactor,
                     // Unread: the profile below carries the victim's own incoming channel.
                     incomingDamageModifierPct: 0,
@@ -9040,10 +9063,12 @@ export function runCombat(rawInput: CombatEngineInput): {
                         // (it never reaches `victimHitDamageParts`, being a copy of an
                         // already-resolved number rather than a new attack).
                         // Plus the owner's own passive damage modifiers
-                        // (`reactivePassiveOutgoingPct`).
+                        // (`reactivePassiveOutgoingPct`) and its crit-gated amplification
+                        // (`reactiveCritAmplificationPct`).
                         outgoingDamageBuffPct:
                             ownerOutgoing.outgoingDamageBuffPct +
-                            reactivePassiveOutgoingPct(owner, victim),
+                            reactivePassiveOutgoingPct(owner, victim) +
+                            reactiveCritAmplificationPct(owner, didCrit),
                         outgoingSeparateFactor: ownerOutgoing.outgoingSeparateFactor,
                         // Unread: the profile below carries the victim's own incoming channel.
                         incomingDamageModifierPct: 0,
