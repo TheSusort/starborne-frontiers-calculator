@@ -3225,7 +3225,9 @@ const DocumentationPage: React.FC = () => {
                                         penetration bonuses also apply to its counter-attacks and
                                         its gear and implant damage procs: Lodolite&apos;s extra
                                         critical damage to defenders, and Thresh&apos;s penetration
-                                        for each buff he holds when the hit lands.
+                                        for each buff he holds when the hit lands. The Menace
+                                        implant&apos;s chance to boost a critical hit applies to
+                                        them too.
                                     </p>
                                     <p className="text-theme-text mb-2">
                                         <span className="text-primary">Stacking Reactions:</span> A

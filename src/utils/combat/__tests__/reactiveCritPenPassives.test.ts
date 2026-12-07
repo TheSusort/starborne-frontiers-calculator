@@ -4,7 +4,9 @@
  *   - Lodolite's "10% more critical damage to defenders" (the real parsed modifier) raises a
  *     critical counter or proc on a Defender, and not on any other role;
  *   - Thresh's "7.5% defense penetration for each buff it has, up to 45%" (the real parsed
- *     modifier) counts the buffs it holds when the counter lands.
+ *     modifier) counts the buffs it holds when the counter lands;
+ *   - the same modifiers from a gear set or implant (`source: 'equipment'`) apply too, as does
+ *     Menace's crit-gated amplification (owner ruling 2026-12-07).
  * Each arm differs from its control ONLY in the one reading the gate asks about.
  */
 import { describe, it, expect, beforeAll, beforeEach } from 'vitest';
@@ -239,6 +241,69 @@ describe.each(['player', 'enemy'] as const)(
                 taken(15) / taken(0),
                 10
             );
+        });
+
+        it('a crit-power modifier from equipment reaches a critical counter', () => {
+            const gearLodolite: Ability = {
+                ...lodolite,
+                id: 'rcp-gear-lodolite',
+                source: 'equipment',
+            };
+            const amount = (passive: Ability[]) => {
+                const hits = reactiveHits(placement, kit([], [...passive, counter]), crits, {
+                    role: 'DEFENDER',
+                });
+                expect(hits).toHaveLength(1);
+                expect(hits[0].didCrit).toBe(true);
+                return hits[0].amount;
+            };
+            expect(amount([gearLodolite]) / amount([])).toBeCloseTo(2.1 / 2.0, 10);
+        });
+
+        describe('Menace amplifies a critical counter and gear proc', () => {
+            /** Menace with its proc chance at 100%, so every eligible hit is amplified. */
+            const menace: Ability = {
+                id: 'rcp-menace',
+                type: 'outgoing-amplification',
+                target: 'self',
+                trigger: 'on-cast',
+                conditions: [],
+                source: 'equipment',
+                config: {
+                    type: 'outgoing-amplification',
+                    condition: 'amplify-on-crit',
+                    ampPct: 45,
+                    procChance: 1,
+                },
+            };
+            const amount = (
+                active: Ability[],
+                reaction: Ability,
+                withMenace: boolean,
+                crit: number
+            ) => {
+                const passive = withMenace ? [menace, reaction] : [reaction];
+                const hits = reactiveHits(
+                    placement,
+                    kit(active, passive),
+                    { crit, critDamage: 100 },
+                    {}
+                );
+                expect(hits).toHaveLength(1);
+                expect(hits[0].didCrit).toBe(crit > 0);
+                return hits[0].amount;
+            };
+            it.each([
+                ['counter', [] as Ability[], counter],
+                ['gear proc', [marker], debuffProc],
+            ])('%s: +45% on a crit, nothing on a non-crit', (_label, active, reaction) => {
+                expect(
+                    amount(active, reaction, true, 100) / amount(active, reaction, false, 100)
+                ).toBeCloseTo(1.45, 10);
+                expect(
+                    amount(active, reaction, true, 0) / amount(active, reaction, false, 0)
+                ).toBeCloseTo(1, 10);
+            });
         });
     }
 );
