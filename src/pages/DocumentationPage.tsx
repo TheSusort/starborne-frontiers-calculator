@@ -4431,6 +4431,35 @@ const DocumentationPage: React.FC = () => {
                                         </li>
                                     </ul>
                                 </div>
+
+                                <div className="card">
+                                    <h4 className="font-semibold text-primary mb-2">
+                                        Rank-Up Calculator
+                                    </h4>
+                                    <p className="text-theme-text mb-2">
+                                        Counts how many of your imported common and uncommon ships
+                                        can reach rank 6 and level 60 with your XP bits and
+                                        mainframes.
+                                    </p>
+                                    <ul className="text-theme-text list-disc pl-4 space-y-1">
+                                        <li>
+                                            <strong>Rank-ups:</strong> going from rank N to N+1 uses
+                                            N fodder ships of rank N. A mainframe of rank N replaces
+                                            one fodder ship, but never the ship that ranks up.
+                                        </li>
+                                        <li>
+                                            <strong>XP bits:</strong> each rank-up levels the ship
+                                            10 levels and costs bits; rank 6 is levelled from 50 to
+                                            60 with bits alone. Ships already part-way through their
+                                            levels only pay for what is left.
+                                        </li>
+                                        <li>
+                                            <strong>Plan:</strong> the most-levelled ships rank up,
+                                            mainframes are used as fodder before ships, and the page
+                                            shows what one more ship would need.
+                                        </li>
+                                    </ul>
+                                </div>
                             </div>
 
                             <div className="mt-4 p-4 bg-blue-900/50 border border-blue-700">
