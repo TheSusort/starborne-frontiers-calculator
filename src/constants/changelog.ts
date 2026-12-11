@@ -4,12 +4,17 @@ import { ChangelogEntry } from '../types/changelog';
 // top of CHANGELOG, bumps CURRENT_VERSION in `version.ts` and empties this array — all three
 // together, because a bumped version whose entries are still unreleased shows users a what's-new
 // dialog listing nothing. Do it by hand only if that script cannot.
-export const UNRELEASED_CHANGES: string[] = [
-    'Combat simulator: the Menace implant can now boost critical counter-attacks and procs.',
-    'Rank-Up Calculator: see how many common and uncommon ships reach rank 6.',
-];
+export const UNRELEASED_CHANGES: string[] = [];
 
 export const CHANGELOG: ChangelogEntry[] = [
+    {
+        version: '1.97.0',
+        date: '2026-12-11',
+        changes: [
+            'Combat simulator: the Menace implant can now boost critical counter-attacks and procs.',
+            'Rank-Up Calculator: see how many common and uncommon ships reach rank 6.',
+        ],
+    },
     {
         version: '1.96.0',
         date: '2026-12-07',
