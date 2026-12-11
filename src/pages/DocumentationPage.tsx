@@ -4449,9 +4449,10 @@ const DocumentationPage: React.FC = () => {
                                         </li>
                                         <li>
                                             <strong>XP bits:</strong> each rank-up levels the ship
-                                            10 levels and costs bits; rank 6 is levelled from 50 to
-                                            60 with bits alone. Ships already part-way through their
-                                            levels only pay for what is left.
+                                            to the top of its rank (10, 20, 30, 40, 50) and costs
+                                            bits; rank 6 is levelled from 50 to 60 with bits alone.
+                                            Ships already part-way through their levels only pay for
+                                            what is left, and that remainder is an estimate.
                                         </li>
                                         <li>
                                             <strong>Plan:</strong> the most-levelled ships rank up,
