@@ -74,6 +74,7 @@ const ChronoReaverCalculatorPage = lazy(
 const BountyCreditsCalculatorPage = lazy(
     () => import('./pages/calculators/BountyCreditsCalculatorPage')
 );
+const RankUpCalculatorPage = lazy(() => import('./pages/calculators/RankUpCalculatorPage'));
 const SimulatorPage = lazy(() => import('./pages/SimulatorPage'));
 const AdminPanel = lazy(() => import('./pages/admin/AdminPanel'));
 const ClassifiedPage = lazy(() => import('./pages/ClassifiedPage'));
@@ -308,6 +309,12 @@ const App: React.FC = () => {
                                                                                         path="/bounty-credits"
                                                                                         element={
                                                                                             <BountyCreditsCalculatorPage />
+                                                                                        }
+                                                                                    />
+                                                                                    <Route
+                                                                                        path="/rank-up"
+                                                                                        element={
+                                                                                            <RankUpCalculatorPage />
                                                                                         }
                                                                                     />
                                                                                     <Route

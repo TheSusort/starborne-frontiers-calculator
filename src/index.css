@@ -308,6 +308,29 @@
 }
 
 @layer components {
+    /* The rank-up tower's rising streams: dashes travel from the lower tier into the upper one. */
+    .rankup-stream {
+        stroke-dasharray: 3 17;
+        animation: rankup-stream 1.4s linear infinite;
+    }
+
+    @keyframes rankup-stream {
+        from {
+            stroke-dashoffset: 40;
+        }
+        to {
+            stroke-dashoffset: 0;
+        }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+        .rankup-stream {
+            animation: none;
+            stroke-dasharray: none;
+            stroke-opacity: 0.55;
+        }
+    }
+
     /* The arcade's "YOU DIED" screen: a dark band fading in across the middle, and the words in
        Orbitron with the synthwave sun's purple-to-orange, fading in slowly while they grow. */
     .arcade-you-died-band {

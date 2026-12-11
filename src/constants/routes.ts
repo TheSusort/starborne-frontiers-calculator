@@ -24,6 +24,7 @@ export const ROUTE_PATTERNS = [
     '/speed',
     '/chrono-reaver',
     '/bounty-credits',
+    '/rank-up',
     '/arcade',
     '/simulator',
     '/shared-encounters',

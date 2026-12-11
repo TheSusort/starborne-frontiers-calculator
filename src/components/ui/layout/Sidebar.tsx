@@ -289,6 +289,7 @@ export const Sidebar: React.FC = () => {
                     { path: '/speed', label: 'Speed Calculator' },
                     { path: '/chrono-reaver', label: 'Chrono Reaver' },
                     { path: '/bounty-credits', label: 'Bounty Credits' },
+                    { path: '/rank-up', label: 'Rank-Up Calculator' },
                     { path: '/simulator', label: 'Combat Simulator' },
                 ],
             },

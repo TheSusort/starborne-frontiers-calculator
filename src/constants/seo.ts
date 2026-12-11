@@ -152,6 +152,12 @@ export const SEO_CONFIG = {
         keywords:
             'bounty calculator, credits farming, gear sell price, auto-sell, starborne frontiers',
     },
+    rankUp: {
+        title: 'Rank-Up Calculator',
+        description:
+            'Find how many of your common and uncommon ships can reach rank 6 and level 60 in Starborne Frontiers with your XP bits and mainframes.',
+        keywords: 'rank up calculator, xp bits, mainframes, fodder ships, starborne frontiers',
+    },
     arcade: {
         title: 'Arcade',
         description:

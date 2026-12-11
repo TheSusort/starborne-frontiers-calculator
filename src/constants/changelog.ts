@@ -6,6 +6,7 @@ import { ChangelogEntry } from '../types/changelog';
 // dialog listing nothing. Do it by hand only if that script cannot.
 export const UNRELEASED_CHANGES: string[] = [
     'Combat simulator: the Menace implant can now boost critical counter-attacks and procs.',
+    'Rank-Up Calculator: see how many common and uncommon ships reach rank 6.',
 ];
 
 export const CHANGELOG: ChangelogEntry[] = [
