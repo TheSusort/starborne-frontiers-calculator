@@ -73,6 +73,34 @@ describe('ChronoReaverCalculatorPage crown', () => {
         expect(crown()).toBe('Never charges in 5 rounds');
     });
 
+    it('prints a negative damage gain with a minus sign, never "+-"', () => {
+        renderPage();
+        setField('Active %', '300');
+        setField('Charged %', '100');
+        const figures = screen.getByTestId('chrono-crown-figures').textContent ?? '';
+        expect(figures).toMatch(/[−-]\d+\.\d%/);
+        expect(figures).not.toContain('+-');
+        expect(figures).not.toContain('+−');
+        expect(lanes()[0].textContent).not.toContain('+-');
+    });
+
+    it('shows a placeholder instead of NaN when both skill percentages are 0', () => {
+        renderPage();
+        setField('Active %', '0');
+        setField('Charged %', '0');
+        expect(screen.getByTestId('chrono-crown-figures').textContent).not.toContain('NaN');
+        expect(lanes()[0].textContent).not.toContain('NaN');
+        expect(screen.getByTestId('chrono-crown-figures')).toHaveTextContent('—');
+    });
+
+    it('does not say "down from" when Chrono makes no difference to the frequency', () => {
+        renderPage();
+        setField('Rounds', '5');
+        const sub = screen.getByTestId('chrono-crown-sub');
+        expect(sub).not.toHaveTextContent('down from');
+        expect(sub).toHaveTextContent('same as without Chrono');
+    });
+
     it('hides the "down from" line and the ghost row when Chrono is None', () => {
         renderPage();
         expect(screen.getByTestId('chrono-ghost')).toBeInTheDocument();
@@ -122,6 +150,30 @@ describe('ChronoReaverCalculatorPage lanes', () => {
         expect(screen.queryByRole('tooltip')).toBeNull();
         fireEvent.focus(within(lane).getByTestId('chrono-round-5'));
         expect(screen.getByRole('tooltip')).toHaveTextContent(/Round 5/);
+    });
+
+    it('links a focused round to its details through aria-describedby', () => {
+        renderPage();
+        const round2 = within(lanes()[0]).getByTestId('chrono-round-2');
+        expect(round2).not.toHaveAttribute('aria-describedby');
+        fireEvent.focus(round2);
+        const id = round2.getAttribute('aria-describedby');
+        expect(id).toBeTruthy();
+        const described = document.getElementById(id as string);
+        expect(described).toHaveTextContent('Charges 1 → 3');
+    });
+
+    it('gives every round of every lane a distinct tooltip id', () => {
+        renderPage();
+        addFastShip();
+        const ids = new Set<string>();
+        for (const lane of lanes()) {
+            const round = within(lane).getByTestId('chrono-round-2');
+            fireEvent.focus(round);
+            ids.add(round.getAttribute('aria-describedby') as string);
+            fireEvent.blur(round);
+        }
+        expect(ids.size).toBe(2);
     });
 });
 

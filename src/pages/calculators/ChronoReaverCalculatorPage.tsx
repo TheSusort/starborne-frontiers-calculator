@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect, useRef } from 'react';
+import React, { useState, useMemo, useEffect, useRef, useId } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Ship } from '../../types/ship';
 import { CalculatorLayout, CloseIcon, PageLayout, SegmentedControl } from '../../components/ui';
@@ -65,6 +65,16 @@ const MESSAGE = 'text-[clamp(1.5rem,3.5vw,2.25rem)] !leading-tight';
 
 const fmtFrequency = (n: number) => n.toFixed(1);
 const fmtPercent = (n: number) => `${Math.round(n)}%`;
+
+/** Signed percentage for a damage gain; "—" when the value is not a finite number. */
+const formatGain = (n: number) => {
+    if (!Number.isFinite(n)) return '—';
+    const text = Math.abs(n).toFixed(1);
+    if (Number(text) === 0) return `${text}%`;
+    return `${n > 0 ? '+' : '−'}${text}%`;
+};
+
+const gainSign = (n: number) => (Number.isFinite(n) ? Math.sign(Number(n.toFixed(1))) : 0);
 
 const summaryLine = (c: ShipConfig) =>
     `${c.chargesRequired} charges · ${c.crRarity === 'none' ? 'No Chrono' : RARITY_LABEL[c.crRarity]} · ${c.activeSkillPercent} / ${c.chargedSkillPercent}%`;
@@ -450,8 +460,13 @@ const Crown: React.FC<{ best: Analysis; rounds: number; shipCount: number }> = (
             ? [
                   {
                       label: 'Damage gain',
-                      value: `+${dpsIncreasePercent.toFixed(1)}%`,
-                      tone: dpsIncreasePercent > 0 ? ('good' as const) : ('default' as const),
+                      value: formatGain(dpsIncreasePercent),
+                      tone:
+                          gainSign(dpsIncreasePercent) > 0
+                              ? ('good' as const)
+                              : gainSign(dpsIncreasePercent) < 0
+                                ? ('bad' as const)
+                                : ('default' as const),
                   },
               ]
             : []),
@@ -470,9 +485,17 @@ const Crown: React.FC<{ best: Analysis; rounds: number; shipCount: number }> = (
     const sub =
         !never && hasChrono && baselineFrequency > 0 ? (
             <span data-testid="chrono-crown-sub">
-                down from{' '}
-                <span className="font-numeric tabular-nums">{fmtFrequency(baselineFrequency)}</span>{' '}
-                without Chrono
+                {chargedFrequency < baselineFrequency ? (
+                    <>
+                        down from{' '}
+                        <span className="font-numeric tabular-nums">
+                            {fmtFrequency(baselineFrequency)}
+                        </span>{' '}
+                        without Chrono
+                    </>
+                ) : (
+                    'same as without Chrono'
+                )}
                 {shipCount > 1 ? ` · best of ${shipCount} ships` : ''}
             </span>
         ) : shipCount > 1 ? (
@@ -591,8 +614,12 @@ const Lane: React.FC<{
                     {hasChrono &&
                         stat(
                             'Gain',
-                            `+${dpsIncreasePercent.toFixed(1)}%`,
-                            dpsIncreasePercent > 0 ? 'text-rarity-uncommon' : 'text-theme-text'
+                            formatGain(dpsIncreasePercent),
+                            gainSign(dpsIncreasePercent) > 0
+                                ? 'text-rarity-uncommon'
+                                : gainSign(dpsIncreasePercent) < 0
+                                  ? 'text-red-300'
+                                  : 'text-theme-text'
                         )}
                     {stat('Avg', fmtPercent(avgDamagePerRound))}
                     {stat(
@@ -661,6 +688,7 @@ const RoundColumn: React.FC<{ round: CRRoundData; chargesRequired: number }> = (
 }) => {
     const [target, setTarget] = useState<HTMLElement | null>(null);
     const [shown, setShown] = useState(false);
+    const tooltipId = `${useId()}-round-${round.round}`;
     const charged = round.action === 'charged';
     const gained = round.crProc && !round.wastedProc;
 
@@ -670,6 +698,7 @@ const RoundColumn: React.FC<{ round: CRRoundData; chargesRequired: number }> = (
             tabIndex={0}
             data-testid={`chrono-round-${round.round}`}
             aria-label={`Round ${round.round}: ${round.action} skill, ${round.damage}%`}
+            aria-describedby={shown ? tooltipId : undefined}
             className="flex flex-col items-center gap-1 outline-none focus-visible:ring-1 focus-visible:ring-primary"
             onMouseEnter={() => setShown(true)}
             onMouseLeave={() => setShown(false)}
@@ -719,7 +748,11 @@ const RoundColumn: React.FC<{ round: CRRoundData; chargesRequired: number }> = (
                 targetElement={target}
                 className="bg-dark border border-dark-border px-2.5 py-2 text-xs shadow-lg whitespace-nowrap"
             >
-                <div role="tooltip" className="font-numeric tabular-nums space-y-0.5">
+                <div
+                    id={tooltipId}
+                    role="tooltip"
+                    className="font-numeric tabular-nums space-y-0.5"
+                >
                     <div className="font-semibold text-theme-text">
                         Round {round.round} · {charged ? 'Charged skill' : 'Active skill'}
                     </div>
