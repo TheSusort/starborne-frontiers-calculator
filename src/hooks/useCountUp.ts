@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { useMediaQuery } from '../../hooks/useMediaQuery';
+import { useMediaQuery } from './useMediaQuery';
 
 /** Eases a displayed number toward `value` over `duration` ms (exponential ease-out). Jumps
  *  straight to the value under `prefers-reduced-motion`. */

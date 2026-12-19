@@ -127,20 +127,22 @@ function toSelectedBuffs(
     return result;
 }
 
+/** A buff's family: its name without the trailing tier numeral ("Speed Up II" → "Speed Up").
+ *  A buff list holds one tier per family. */
+export const buffFamily = (name: string): string => name.replace(/\s+[IVX]+$/, '');
+
 /**
  * Merges auto-filled buff entries into an existing list.
- * Stale auto-filled entries whose buffName appears in the new set are replaced.
- * Manually-added entries always take precedence over auto-filled ones.
+ * Every stale auto-filled entry is dropped. Manually-added entries always take precedence: an
+ * incoming auto-fill is skipped when a manual entry holds any tier of its family.
  */
 export function mergeAutoFill(
     existing: SelectedGameBuff[],
     autoFilled: SelectedGameBuff[]
 ): SelectedGameBuff[] {
-    // Remove ALL stale auto-filled entries; keep only manual ones
     const kept = existing.filter((b) => !b.autoFilled);
-    // Append new auto-filled entries that aren't already present (manual entries take precedence)
-    const keptNames = new Set(kept.map((b) => b.buffName));
-    return [...kept, ...autoFilled.filter((b) => !keptNames.has(b.buffName))];
+    const keptFamilies = new Set(kept.map((b) => buffFamily(b.buffName)));
+    return [...kept, ...autoFilled.filter((b) => !keptFamilies.has(buffFamily(b.buffName)))];
 }
 
 // Maps parsed buff names to their DoT type and numeric tier.
