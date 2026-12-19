@@ -4400,6 +4400,42 @@ const DocumentationPage: React.FC = () => {
 
                                 <div className="card">
                                     <h4 className="font-semibold text-primary mb-2">
+                                        Chrono Reaver Calculator
+                                    </h4>
+                                    <p className="text-theme-text mb-2">
+                                        Compare how fast ships reach their charged skill with the
+                                        Chrono Reaver implant. Set one number of rounds for the
+                                        whole fight; every ship is simulated over the same rounds.
+                                    </p>
+                                    <ul className="text-theme-text list-disc pl-4 space-y-1">
+                                        <li>
+                                            <strong>Ships:</strong> Add ships in the sidebar. Only
+                                            the selected ship is expanded; the others show a
+                                            one-line summary. Picking a ship fills in its charges
+                                            and skill damage from its skill text.
+                                        </li>
+                                        <li>
+                                            <strong>Ranking:</strong> The ship that fires its
+                                            charged skill in the fewest rounds comes first. A tie
+                                            goes to the higher average damage per round, and a ship
+                                            that never charges comes last. The big number is the
+                                            best ship&apos;s rounds per charged skill.
+                                        </li>
+                                        <li>
+                                            <strong>Reading the lanes:</strong> Each lane is one
+                                            ship, round by round. The hexagon shows the action (a
+                                            filled one is the charged skill), the stacked bars show
+                                            the charge meter, and a purple +1 marks a Chrono charge
+                                            that landed. A red × is a proc wasted because the meter
+                                            was already full. The thin row underneath marks where
+                                            the charged skill would land without Chrono. Hover or
+                                            focus a round for its charges, damage and running total.
+                                        </li>
+                                    </ul>
+                                </div>
+
+                                <div className="card">
+                                    <h4 className="font-semibold text-primary mb-2">
                                         Bounty Credits
                                     </h4>
                                     <p className="text-theme-text mb-2">
