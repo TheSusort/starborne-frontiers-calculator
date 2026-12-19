@@ -1,35 +1,28 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Button } from '../../components/ui/Button';
 import { Checkbox } from '../../components/ui/Checkbox';
 import { Input } from '../../components/ui/Input';
-import { CloseIcon, PageLayout, StatCard } from '../../components/ui';
+import { AlertPulse } from '../../components/ui/AlertPulse';
+import { ResultCrown } from '../../components/ui/ResultCrown';
+import { WaterfallLadder, WaterfallRow } from '../../components/ui/charts/WaterfallLadder';
+import { CalculatorLayout, PageLayout } from '../../components/ui';
+import { ModifierList } from '../../components/calculator/ModifierList';
 import Seo from '../../components/seo/Seo';
 import { SEO_CONFIG } from '../../constants/seo';
-import { calculateDamageReduction } from '../../utils/autogear/scoring';
-import { defenseForDamageReduction } from '../../utils/autogear/statResolution';
 import { useShips } from '../../contexts/ShipsContext';
 import { useInventory } from '../../contexts/InventoryProvider';
 import { useEngineeringStats } from '../../hooks/useEngineeringStats';
 import { calculateTotalStats } from '../../utils/ship/statsCalculator';
-import { composeIncomingFactor } from '../../utils/combat/victimDamage';
-interface BuffDebuff {
-    value: number;
-    description: string;
-}
-
-interface DamageDeconstructionForm {
-    actualDamage: number;
-    shipAttack: number;
-    attackBuffs: BuffDebuff[];
-    skillAttackPercent: number;
-    isCrit: boolean;
-    critDamagePercent: number;
-    defensePenetration: number;
-    outgoingDamageBuffs: BuffDebuff[];
-    enemyDefenseBuffs: BuffDebuff[];
-    enemyIncomingDamageBuffs: BuffDebuff[];
-}
+import { useCountUp } from '../../hooks/useCountUp';
+import {
+    DamageDeconstructionForm,
+    Deconstruction,
+    deconstructHit,
+    EMPTY_DECONSTRUCTION_FORM,
+    formatCount,
+    HitStep,
+    SolveCard,
+} from '../../utils/calculators/damageDeconstruction';
 
 const DamageDeconstructionPage: React.FC = () => {
     const [searchParams, setSearchParams] = useSearchParams();
@@ -70,18 +63,7 @@ const DamageDeconstructionPage: React.FC = () => {
                 };
             }
         }
-        return {
-            actualDamage: 0,
-            shipAttack: 0,
-            attackBuffs: [],
-            skillAttackPercent: 0,
-            isCrit: false,
-            critDamagePercent: 0,
-            defensePenetration: 0,
-            outgoingDamageBuffs: [],
-            enemyDefenseBuffs: [],
-            enemyIncomingDamageBuffs: [],
-        };
+        return EMPTY_DECONSTRUCTION_FORM;
     };
 
     const [initialForm] = useState(getInitialForm);
@@ -97,140 +79,93 @@ const DamageDeconstructionPage: React.FC = () => {
         }
     }, [searchParams, setSearchParams]);
 
-    const [results, setResults] = useState<{
-        damageReduction: number;
-        baseDamageReduction: number;
-        enemyDefense: number;
-        hasModifiers: boolean;
-    } | null>(null);
-    const [resultError, setResultError] = useState<string | null>(null);
+    const set = <K extends keyof DamageDeconstructionForm>(
+        key: K,
+        value: DamageDeconstructionForm[K]
+    ) => setForm((prev) => ({ ...prev, [key]: value }));
 
-    const addBuffDebuff = (
-        type: keyof DamageDeconstructionForm,
-        value: number,
-        description: string
-    ) => {
-        setForm((prev) => ({
-            ...prev,
-            [type]: [...(prev[type] as BuffDebuff[]), { value, description }],
-        }));
-    };
+    const hit = useMemo(() => deconstructHit(form), [form]);
 
-    const removeBuffDebuff = (type: keyof DamageDeconstructionForm, index: number) => {
-        setForm((prev) => ({
-            ...prev,
-            [type]: (prev[type] as BuffDebuff[]).filter((_: BuffDebuff, i: number) => i !== index),
-        }));
-    };
-
-    const calculateDamage = () => {
-        // Calculate base attack with buffs
-        let totalAttack = form.shipAttack;
-        // Sum all attack buffs first, then apply to base attack
-        const attackBuffSum = form.attackBuffs.reduce((sum, buff) => sum + buff.value, 0);
-        totalAttack *= 1 + attackBuffSum / 100;
-        // Apply skill attack
-        totalAttack *= form.skillAttackPercent / 100;
-        // Apply crit if applicable
-        if (form.isCrit) {
-            totalAttack *= 1 + form.critDamagePercent / 100;
-        }
-
-        // Apply outgoing damage buffs
-        const outgoingDamageBuffSum = form.outgoingDamageBuffs.reduce(
-            (sum, buff) => sum + buff.value,
-            0
-        );
-        totalAttack *= 1 + outgoingDamageBuffSum / 100;
-
-        // Apply incoming damage buffs — the simulator's own composition (`composeIncomingFactor`).
-        const incomingDamageMultiplier = composeIncomingFactor(
-            form.enemyIncomingDamageBuffs.reduce((sum, buff) => sum + buff.value, 0)
-        );
-
-        // Calculate the effective damage that would have been dealt without defense
-        const effectiveDamage = totalAttack * incomingDamageMultiplier;
-
-        // Calculate the damage reduction that would result in the actual damage
-        const damageReduction = (1 - form.actualDamage / effectiveDamage) * 100;
-
-        // Defence can only remove part of a hit: a reading at or above the undefended damage, or
-        // a zero reading, has no defence that explains it.
-        if (!Number.isFinite(damageReduction) || damageReduction <= 0 || damageReduction >= 100) {
-            setResults(null);
-            setResultError(
-                'Actual damage must be above 0 and below the damage the hit would deal with no defense. Check the attack, skill and buff inputs.'
-            );
-            return;
-        }
-        setResultError(null);
-
-        const effectiveDefense = defenseForDamageReduction(damageReduction);
-
-        // Now we need to work backwards to find the base defense
-        // If we have defense debuffs and penetration, we need to find the base defense that would result in this effective defense
-        // effectiveDefense = (baseDefense * (1 + defenseDebuffSum/100)) * (1 - defensePenetration/100)
-        // Therefore: baseDefense = effectiveDefense / ((1 + defenseDebuffSum/100) * (1 - defensePenetration/100))
-        const defenseDebuffSum = form.enemyDefenseBuffs.reduce((sum, buff) => sum + buff.value, 0);
-        const baseDefense =
-            effectiveDefense / ((1 + defenseDebuffSum / 100) * (1 - form.defensePenetration / 100));
-
-        const hasModifiers = form.defensePenetration > 0 || defenseDebuffSum !== 0;
-        const baseDamageReduction = calculateDamageReduction(baseDefense);
-
-        setResults({
-            damageReduction,
-            baseDamageReduction,
-            enemyDefense: baseDefense,
-            hasModifiers,
-        });
-    };
-
-    const renderBuffDebuffSection = (
-        title: string,
-        type: keyof DamageDeconstructionForm,
-        helpText?: string
-    ) => (
-        <div className="card space-y-2">
-            <div>
-                <h5 className="text-sm font-semibold">{title}</h5>
-                {helpText && <p className="text-xs text-theme-text-secondary mt-1">{helpText}</p>}
+    const sidebar = (
+        <>
+            <div className="space-y-1.5">
+                <Input
+                    label="Observed hit"
+                    type="number"
+                    value={form.actualDamage}
+                    className="border-primary bg-primary/5 font-numeric text-xl font-semibold tabular-nums"
+                    onChange={(e) => set('actualDamage', Number(e.target.value))}
+                />
+                <p className="text-[0.6875rem] text-theme-text-secondary">
+                    The number you saw in the battle log
+                </p>
             </div>
-            {(form[type] as BuffDebuff[]).map((buff, index) => (
-                <div key={index} className="grid grid-cols-[5rem_1fr_auto] gap-2 items-end">
+
+            <div className="space-y-3">
+                <SidebarHeading dot="bg-blue-400">Attacker</SidebarHeading>
+                <div className="grid grid-cols-2 gap-3">
                     <Input
+                        label="Attack"
                         type="number"
-                        value={buff.value}
-                        onChange={(e) => {
-                            const newBuffs = [...(form[type] as BuffDebuff[])];
-                            newBuffs[index] = { ...buff, value: Number(e.target.value) };
-                            setForm((prev) => ({ ...prev, [type]: newBuffs }));
-                        }}
-                        placeholder="%"
+                        value={form.shipAttack}
+                        className="font-numeric tabular-nums"
+                        onChange={(e) => set('shipAttack', Number(e.target.value))}
                     />
                     <Input
-                        type="text"
-                        value={buff.description}
-                        onChange={(e) => {
-                            const newBuffs = [...(form[type] as BuffDebuff[])];
-                            newBuffs[index] = { ...buff, description: e.target.value };
-                            setForm((prev) => ({ ...prev, [type]: newBuffs }));
-                        }}
-                        placeholder="Description"
+                        label="Skill %"
+                        type="number"
+                        value={form.skillAttackPercent}
+                        className="font-numeric tabular-nums"
+                        onChange={(e) => set('skillAttackPercent', Number(e.target.value))}
                     />
-                    <Button
-                        variant="danger"
-                        onClick={() => removeBuffDebuff(type, index)}
-                        aria-label="Remove"
-                    >
-                        <CloseIcon />
-                    </Button>
+                    <Input
+                        label="Defence pen %"
+                        type="number"
+                        value={form.defensePenetration}
+                        className="font-numeric tabular-nums"
+                        onChange={(e) => set('defensePenetration', Number(e.target.value))}
+                    />
+                    <Input
+                        label="Crit damage %"
+                        type="number"
+                        value={form.critDamagePercent}
+                        className="font-numeric tabular-nums"
+                        onChange={(e) => set('critDamagePercent', Number(e.target.value))}
+                    />
                 </div>
-            ))}
-            <Button variant="secondary" size="sm" onClick={() => addBuffDebuff(type, 0, '')}>
-                Add entry
-            </Button>
-        </div>
+                <Checkbox
+                    label="The hit was a crit"
+                    checked={form.isCrit}
+                    onChange={(checked) => set('isCrit', checked)}
+                />
+                <ModifierList
+                    title="Attack buffs/debuffs %"
+                    value={form.attackBuffs}
+                    onChange={(v) => set('attackBuffs', v)}
+                />
+                <ModifierList
+                    title="Outgoing damage %"
+                    value={form.outgoingDamageBuffs}
+                    onChange={(v) => set('outgoingDamageBuffs', v)}
+                />
+            </div>
+
+            <div className="space-y-3">
+                <SidebarHeading dot="bg-red-400">Defender</SidebarHeading>
+                <ModifierList
+                    title="Defence buffs/debuffs %"
+                    helpText="Positive = defence buff, negative = debuff (Defense Down 2 = -20)."
+                    value={form.enemyDefenseBuffs}
+                    onChange={(v) => set('enemyDefenseBuffs', v)}
+                />
+                <ModifierList
+                    title="Incoming damage %"
+                    helpText="Negative = damage reduction (-45), positive = amplification."
+                    value={form.enemyIncomingDamageBuffs}
+                    onChange={(v) => set('enemyIncomingDamageBuffs', v)}
+                />
+            </div>
+        </>
     );
 
     return (
@@ -244,163 +179,211 @@ const DamageDeconstructionPage: React.FC = () => {
                 Remember affinity disadvantage/advantage on the attacker.
             "
             >
-                <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 mb-6">
-                    {/* Attacker */}
-                    <div className="card space-y-4">
-                        <h4 className="flex items-center gap-2 text-lg font-bold border-b border-dark-border pb-2">
-                            <span className="w-2 h-2 rounded-full bg-blue-400" />
-                            Attacker
-                        </h4>
-
-                        <Input
-                            label="Actual Damage Dealt"
-                            type="number"
-                            value={form.actualDamage}
-                            onChange={(e) =>
-                                setForm((prev) => ({
-                                    ...prev,
-                                    actualDamage: Number(e.target.value),
-                                }))
-                            }
-                        />
-
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                            <Input
-                                label="Ship Base Attack"
-                                type="number"
-                                value={form.shipAttack}
-                                onChange={(e) =>
-                                    setForm((prev) => ({
-                                        ...prev,
-                                        shipAttack: Number(e.target.value),
-                                    }))
-                                }
-                            />
-                            <Input
-                                label="Skill Attack %"
-                                type="number"
-                                value={form.skillAttackPercent}
-                                onChange={(e) =>
-                                    setForm((prev) => ({
-                                        ...prev,
-                                        skillAttackPercent: Number(e.target.value),
-                                    }))
-                                }
-                            />
-                        </div>
-
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                            <Input
-                                label="Defense Penetration %"
-                                type="number"
-                                value={form.defensePenetration}
-                                onChange={(e) =>
-                                    setForm((prev) => ({
-                                        ...prev,
-                                        defensePenetration: Number(e.target.value),
-                                    }))
-                                }
-                            />
-                            <div className="flex items-end gap-4">
-                                <Checkbox
-                                    label="Critical Hit"
-                                    checked={form.isCrit}
-                                    onChange={(checked) =>
-                                        setForm((prev) => ({ ...prev, isCrit: checked }))
-                                    }
-                                    className="mb-2.5"
-                                />
-                                {form.isCrit && (
-                                    <Input
-                                        label="Critical Damage %"
-                                        type="number"
-                                        value={form.critDamagePercent}
-                                        onChange={(e) =>
-                                            setForm((prev) => ({
-                                                ...prev,
-                                                critDamagePercent: Number(e.target.value),
-                                            }))
-                                        }
-                                    />
-                                )}
-                            </div>
-                        </div>
-
-                        {renderBuffDebuffSection('Attack Buffs/Debuffs %', 'attackBuffs')}
-
-                        {renderBuffDebuffSection(
-                            'Outgoing Damage Buffs/Debuffs %',
-                            'outgoingDamageBuffs'
-                        )}
-                    </div>
-
-                    {/* Defender */}
-                    <div className="card space-y-4">
-                        <h4 className="flex items-center gap-2 text-lg font-bold border-b border-dark-border pb-2">
-                            <span className="w-2 h-2 rounded-full bg-red-400" />
-                            Defender
-                        </h4>
-                        {renderBuffDebuffSection(
-                            'Enemy Defense Buffs/Debuffs %',
-                            'enemyDefenseBuffs',
-                            'Positive = defense buff, negative = defense debuff (e.g. Defense Down 2 = -20)'
-                        )}
-                        {renderBuffDebuffSection(
-                            'Enemy Incoming Damage Buffs/Debuffs %',
-                            'enemyIncomingDamageBuffs',
-                            'Negative = damage reduction (e.g. -45% incoming damage = -45), positive = damage amplification'
-                        )}
-
-                        <Button onClick={calculateDamage} variant="primary" fullWidth>
-                            Calculate
-                        </Button>
-                    </div>
-                </div>
-
-                {resultError && <p className="text-red-400">{resultError}</p>}
-                {results && (
-                    <div className="space-y-4">
-                        <h2 className="text-xl font-bold">Results</h2>
-                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                            <StatCard
-                                title="Actual Damage Reduction"
-                                value={`${results.damageReduction.toFixed(2)}%`}
-                                color="green"
-                            />
-                            {results.hasModifiers && (
-                                <StatCard
-                                    title="Base Damage Reduction"
-                                    value={`${results.baseDamageReduction.toFixed(2)}%`}
-                                    color="blue"
-                                />
-                            )}
-                            <StatCard
-                                title="Enemy Defense Estimation"
-                                value={Math.round(results.enemyDefense).toLocaleString()}
-                                color="yellow"
-                            />
-                        </div>
-                        <div className="card text-sm text-theme-text-secondary space-y-2">
-                            {results.hasModifiers && (
-                                <p>
-                                    <span className="font-bold">Note:</span> Damage Reduction is the
-                                    effective reduction after defense penetration and defense
-                                    buffs/debuffs are applied. Base Damage Reduction is the
-                                    reduction from the estimated base defense stat alone.
-                                </p>
-                            )}
-                            <p>
-                                <span className="font-bold">Note:</span> This is an estimation based
-                                on an approximation of the damage reduction, and most likely not
-                                100% accurate. The worst result I&apos;ve seen has been so far is
-                                1.5% off.
-                            </p>
-                        </div>
-                    </div>
-                )}
+                <CalculatorLayout aside={sidebar} asideClassName="space-y-6">
+                    <Results hit={hit} />
+                </CalculatorLayout>
             </PageLayout>
         </>
     );
 };
+
+const SidebarHeading: React.FC<{ dot: string; children: React.ReactNode }> = ({
+    dot,
+    children,
+}) => (
+    <h3 className="flex items-center gap-2 border-b border-dark-border pb-2 font-secondary text-sm uppercase tracking-[0.18em] text-theme-text">
+        <span className={`h-2 w-2 rounded-full ${dot}`} aria-hidden />
+        {children}
+    </h3>
+);
+
+const SectionHeading: React.FC<{ id: string; dot: string; children: React.ReactNode }> = ({
+    id,
+    dot,
+    children,
+}) => (
+    <h2
+        id={id}
+        className="flex items-center gap-2 font-secondary text-sm uppercase tracking-[0.18em] text-theme-text"
+    >
+        <span className={`h-2 w-2 rounded-full ${dot}`} aria-hidden />
+        {children}
+    </h2>
+);
+
+const prompt = (testId: string, text: string) => (
+    <div className="card text-sm text-theme-text-secondary" data-testid={testId} role="status">
+        {text}
+    </div>
+);
+
+const multiplierText = (factor: number) => `× ${String(Number(factor.toFixed(2)))}`;
+
+const buildRows = (hit: Exclude<Deconstruction, { state: 'incomplete' }>): WaterfallRow[] => {
+    let previous = 0;
+    const rows: WaterfallRow[] = hit.steps.map((step: HitStep) => {
+        const from = previous;
+        previous = step.after;
+        if (step.skipped) {
+            return {
+                key: step.key,
+                label: step.label,
+                from,
+                to: from,
+                valueLabel: '',
+                tone: 'skipped',
+            };
+        }
+        const first = step.key === 'attack';
+        return {
+            key: step.key,
+            label: step.label,
+            detail: first ? formatCount(step.after) : multiplierText(step.factor),
+            from,
+            to: step.after,
+            valueLabel: formatCount(step.after),
+            tone: first ? 'neutral' : step.after >= from ? 'gain' : 'loss',
+        };
+    });
+    if (hit.state === 'ok') {
+        rows.push({
+            key: 'seen',
+            label: 'What you saw',
+            detail: `${hit.damageReduction.toFixed(1)}% blocked`,
+            from: 0,
+            to: hit.observed,
+            lossTo: hit.undefended,
+            valueLabel: formatCount(hit.observed),
+            tone: 'total',
+        });
+    } else if (hit.state === 'over') {
+        rows.push({
+            key: 'seen',
+            label: 'What you saw',
+            from: 0,
+            to: hit.observed,
+            valueLabel: formatCount(hit.observed),
+            tone: 'total',
+        });
+    }
+    return rows;
+};
+
+const Results: React.FC<{ hit: Deconstruction }> = ({ hit }) => {
+    const defence = useCountUp(hit.state === 'ok' ? hit.enemyDefense : 0);
+
+    if (hit.state === 'incomplete')
+        return prompt('deconstruction-prompt', 'Fill in attack and skill %');
+
+    return (
+        <>
+            {hit.state === 'ok' && (
+                <ResultCrown
+                    testId="deconstruction-crown-value"
+                    value={formatCount(defence)}
+                    caption="Enemy defence, estimated"
+                    sub="before your pen and their defence buffs and debuffs"
+                    figures={[
+                        { label: 'Damage reduction', value: `${hit.damageReduction.toFixed(2)}%` },
+                        { label: 'Defence ate', value: formatCount(hit.eaten) },
+                        ...(hit.hasModifiers
+                            ? [
+                                  {
+                                      label: 'Unbuffed reduction',
+                                      value: `${hit.baseDamageReduction.toFixed(2)}%`,
+                                  },
+                              ]
+                            : []),
+                    ]}
+                />
+            )}
+            {hit.state === 'no-observed' &&
+                prompt('deconstruction-prompt', 'Enter the damage you saw')}
+            {hit.state === 'over' && (
+                <div
+                    className="space-y-2 border border-red-400/60 bg-red-400/5 px-5 py-4"
+                    data-testid="deconstruction-error"
+                    role="alert"
+                >
+                    <AlertPulse>This hit can&apos;t be explained by defence</AlertPulse>
+                    <p className="text-sm text-theme-text-secondary">
+                        You saw{' '}
+                        <span className="font-numeric tabular-nums text-theme-text">
+                            {formatCount(hit.observed)}
+                        </span>
+                        , but with these inputs the hit tops out at{' '}
+                        <span className="font-numeric tabular-nums text-theme-text">
+                            {formatCount(hit.undefended)}
+                        </span>{' '}
+                        before defence, so it is{' '}
+                        <span className="font-numeric tabular-nums text-theme-text">
+                            {formatCount(hit.over)}
+                        </span>{' '}
+                        over. Something is missing: a crit, a buff, or the skill %.
+                    </p>
+                </div>
+            )}
+
+            <section aria-labelledby="hit-chain-title" className="space-y-3">
+                <SectionHeading id="hit-chain-title" dot="bg-blue-400">
+                    Building the hit
+                </SectionHeading>
+                <WaterfallLadder
+                    label="The hit built up step by step"
+                    rows={buildRows(hit)}
+                    showCarry
+                />
+                <div className="flex flex-wrap gap-x-5 gap-y-1 text-[0.6875rem] text-theme-text-secondary">
+                    <span>Each row shows the hit after that step, on one scale</span>
+                    {hit.state === 'ok' && <span>Hatched red is the part defence ate</span>}
+                </div>
+            </section>
+
+            {hit.state === 'ok' && (
+                <section aria-labelledby="hit-solve-title" className="space-y-3">
+                    <SectionHeading id="hit-solve-title" dot="bg-red-400">
+                        Back to their defence
+                    </SectionHeading>
+                    <SolveChain cards={hit.solve} />
+                    <p className="text-xs text-theme-text-secondary">
+                        This is an estimate from an approximation of the damage reduction. The worst
+                        result seen so far was 1.5% off.
+                    </p>
+                </section>
+            )}
+        </>
+    );
+};
+
+const formatCard = (card: SolveCard) =>
+    card.key === 'reduction' ? `${card.value.toFixed(2)}%` : formatCount(card.value);
+
+const SolveChain: React.FC<{ cards: SolveCard[] }> = ({ cards }) => (
+    <ol className="grid grid-cols-2 gap-px md:grid-flow-col md:auto-cols-fr">
+        {cards.map((card, i) => {
+            const last = i === cards.length - 1;
+            return (
+                <li
+                    key={card.key}
+                    className={`relative border px-3 py-3 ${
+                        last ? 'border-primary/60 bg-primary/10' : 'border-dark-border bg-dark/50'
+                    }`}
+                >
+                    <div className="text-[0.6875rem] uppercase tracking-[0.14em] text-theme-text-secondary">
+                        {card.label}
+                    </div>
+                    <div
+                        className={`mt-1 font-numeric text-xl font-semibold tabular-nums ${last ? 'text-primary' : 'text-theme-text'}`}
+                    >
+                        {formatCard(card)}
+                    </div>
+                    <div className="mt-1.5 font-numeric text-[0.6875rem] tabular-nums text-theme-text-secondary">
+                        {card.op}
+                    </div>
+                </li>
+            );
+        })}
+    </ol>
+);
 
 export default DamageDeconstructionPage;
