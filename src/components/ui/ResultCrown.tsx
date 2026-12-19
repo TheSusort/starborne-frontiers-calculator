@@ -23,6 +23,8 @@ interface ResultCrownProps {
     title?: string;
     /** Test id of the value element. */
     testId?: string;
+    /** Test id of the figures list. */
+    figuresTestId?: string;
 }
 
 const TONE: Record<NonNullable<CrownFigure['tone']>, string> = {
@@ -42,6 +44,7 @@ export const ResultCrown: React.FC<ResultCrownProps> = ({
     alert,
     title = 'Result',
     testId,
+    figuresTestId,
 }) => {
     const titleId = React.useId();
     const hasSide = figures.length > 0 || Boolean(alert);
@@ -81,7 +84,7 @@ export const ResultCrown: React.FC<ResultCrownProps> = ({
                 {hasSide && (
                     <div className="space-y-4 md:pl-8">
                         {figures.length > 0 && (
-                            <dl className="space-y-2">
+                            <dl className="space-y-2" data-testid={figuresTestId}>
                                 {figures.map((f) => (
                                     <div
                                         key={f.label}
