@@ -53,7 +53,7 @@ export const AscentCrown: React.FC<AscentCrownProps> = ({
                         Result
                     </h2>
                     <div
-                        className="font-[Orbitron] text-[clamp(4rem,10vw,6rem)] font-bold leading-none tabular-nums text-primary"
+                        className="font-numeric text-[clamp(4rem,10vw,6rem)] font-bold leading-none tabular-nums text-primary"
                         data-testid="rankup-achievable"
                     >
                         {Math.round(shown)}
@@ -72,7 +72,7 @@ export const AscentCrown: React.FC<AscentCrownProps> = ({
                     <div>
                         <div className="mb-1.5 flex items-baseline justify-between gap-3 text-xs uppercase tracking-[0.14em] text-theme-text-secondary">
                             <span>XP bits spent</span>
-                            <span className="font-[Orbitron] normal-case tracking-normal tabular-nums text-theme-text">
+                            <span className="font-numeric normal-case tracking-normal tabular-nums text-theme-text">
                                 {fmtCompact(bitsUsed)}
                                 <span className="text-theme-text-secondary">
                                     {' '}

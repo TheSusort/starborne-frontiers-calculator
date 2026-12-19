@@ -93,7 +93,7 @@ const RankUpCalculatorPage: React.FC = () => {
                             inputMode="numeric"
                             value={settings.bits}
                             hint={settings.bits > 0 ? fmtCompact(settings.bits) : undefined}
-                            className="font-[Orbitron] tabular-nums"
+                            className="font-numeric tabular-nums"
                             onChange={(e) =>
                                 setSettings({ ...settings, bits: nonNegative(e.target.value) })
                             }
@@ -110,7 +110,7 @@ const RankUpCalculatorPage: React.FC = () => {
                                             faceClassName="bg-dark"
                                         >
                                             <span
-                                                className={`flex h-full w-full items-center justify-center font-[Orbitron] text-xs font-bold ${TIER_STYLE[rank].text}`}
+                                                className={`flex h-full w-full items-center justify-center font-numeric text-xs font-bold ${TIER_STYLE[rank].text}`}
                                             >
                                                 {rank}
                                             </span>

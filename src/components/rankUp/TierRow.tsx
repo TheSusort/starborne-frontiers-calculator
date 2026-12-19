@@ -84,7 +84,7 @@ export const TierRow: React.FC<TierRowProps> = ({
                 <div className="h-11 w-10 shrink-0">
                     <HexTile rimClassName={style.rim} faceClassName="bg-dark">
                         <span
-                            className={`flex h-full w-full items-center justify-center font-[Orbitron] text-base font-bold ${style.text}`}
+                            className={`flex h-full w-full items-center justify-center font-numeric text-base font-bold ${style.text}`}
                         >
                             {rank}
                         </span>
@@ -150,7 +150,7 @@ export const TierRow: React.FC<TierRowProps> = ({
             <div
                 className={`col-start-2 row-start-1 text-right sm:col-start-auto sm:row-start-auto ${active ? '' : 'opacity-40'}`}
             >
-                <div className="font-[Orbitron] text-sm tabular-nums text-theme-text">
+                <div className="font-numeric text-sm tabular-nums text-theme-text">
                     {active ? fmt(step?.bits ?? 0) : '-'}
                 </div>
                 <div className="text-[0.7rem] uppercase tracking-[0.14em] text-theme-text-secondary">

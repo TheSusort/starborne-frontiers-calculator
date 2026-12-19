@@ -8,6 +8,7 @@ module.exports = {
             },
             fontFamily: {
                 secondary: ['Electrolize', 'sans-serif'],
+                numeric: ['"Exo 2"', 'sans-serif'],
             },
             colors: {
                 primary: {

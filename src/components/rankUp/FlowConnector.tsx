@@ -74,7 +74,7 @@ export const FlowConnector: React.FC<FlowConnectorProps> = ({ fromRank, count })
                 )}
             </svg>
             {count > 0 && (
-                <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 border border-dark-border bg-dark/90 px-2.5 py-0.5 font-[Orbitron] text-xs tabular-nums tracking-wider text-theme-text shadow-[0_4px_14px_rgba(0,0,0,0.45)]">
+                <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 border border-dark-border bg-dark/90 px-2.5 py-0.5 font-numeric text-xs tabular-nums tracking-wider text-theme-text shadow-[0_4px_14px_rgba(0,0,0,0.45)]">
                     <span className="text-theme-text-secondary">&times;</span>
                     {fmt(count)}
                     <span className="sr-only">
