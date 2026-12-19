@@ -1,5 +1,5 @@
 import React, { useMemo } from 'react';
-import { PageLayout } from '../../components/ui';
+import { CalculatorLayout, PageLayout } from '../../components/ui';
 import { Input } from '../../components/ui/Input';
 import { HexTile } from '../../components/ui/HexTile';
 import Seo from '../../components/seo/Seo';
@@ -81,121 +81,121 @@ const RankUpCalculatorPage: React.FC = () => {
                 title="Rank-Up Calculator"
                 description="How many of your common and uncommon ships can climb to rank 6 and level 60."
             >
-                <div className="grid gap-6 lg:grid-cols-[19rem_1fr] lg:items-start">
-                    <aside className="card space-y-5 lg:sticky lg:top-4">
-                        <h2 className="font-secondary text-sm uppercase tracking-[0.18em] text-theme-text">
-                            Resources
-                        </h2>
-                        <Input
-                            label="XP bits"
-                            type="number"
-                            min={0}
-                            inputMode="numeric"
-                            value={settings.bits}
-                            hint={settings.bits > 0 ? fmtCompact(settings.bits) : undefined}
-                            className="font-numeric tabular-nums"
-                            onChange={(e) =>
-                                setSettings({ ...settings, bits: nonNegative(e.target.value) })
-                            }
-                        />
-                        <div className="space-y-3">
-                            <h3 className="text-xs uppercase tracking-[0.16em] text-theme-text-secondary">
-                                Mainframes
-                            </h3>
-                            {FODDER_RANKS.map((rank) => (
-                                <div key={rank} className="flex items-end gap-3">
-                                    <div className="mb-1 h-9 w-8 shrink-0">
-                                        <HexTile
-                                            rimClassName={TIER_STYLE[rank].rim}
-                                            faceClassName="bg-dark"
-                                        >
-                                            <span
-                                                className={`flex h-full w-full items-center justify-center font-numeric text-xs font-bold ${TIER_STYLE[rank].text}`}
+                <CalculatorLayout
+                    aside={
+                        <>
+                            <h2 className="font-secondary text-sm uppercase tracking-[0.18em] text-theme-text">
+                                Resources
+                            </h2>
+                            <Input
+                                label="XP bits"
+                                type="number"
+                                min={0}
+                                inputMode="numeric"
+                                value={settings.bits}
+                                hint={settings.bits > 0 ? fmtCompact(settings.bits) : undefined}
+                                className="font-numeric tabular-nums"
+                                onChange={(e) =>
+                                    setSettings({ ...settings, bits: nonNegative(e.target.value) })
+                                }
+                            />
+                            <div className="space-y-3">
+                                <h3 className="text-xs uppercase tracking-[0.16em] text-theme-text-secondary">
+                                    Mainframes
+                                </h3>
+                                {FODDER_RANKS.map((rank) => (
+                                    <div key={rank} className="flex items-end gap-3">
+                                        <div className="mb-1 h-9 w-8 shrink-0">
+                                            <HexTile
+                                                rimClassName={TIER_STYLE[rank].rim}
+                                                faceClassName="bg-dark"
                                             >
-                                                {rank}
-                                            </span>
-                                        </HexTile>
-                                    </div>
-                                    <Input
-                                        label={`Rank ${rank}`}
-                                        helpLabel={`Each one replaces a rank ${rank} fodder ship. It can never be the ship that ranks up.`}
-                                        type="number"
-                                        min={0}
-                                        inputMode="numeric"
-                                        value={settings.mainframes[rank]}
-                                        className="tabular-nums"
-                                        onChange={(e) =>
-                                            setSettings({
-                                                ...settings,
-                                                mainframes: {
-                                                    ...settings.mainframes,
-                                                    [rank]: nonNegative(e.target.value),
-                                                },
-                                            })
-                                        }
-                                    />
-                                </div>
-                            ))}
-                        </div>
-                        <p className="border-t border-dark-border pt-4 text-xs leading-relaxed text-theme-text-secondary">
-                            Rank N to N+1 uses N fodder ships of rank N. Your {fmt(pool.length)}{' '}
-                            common and uncommon ships come from your imported fleet.
-                        </p>
-                    </aside>
-
-                    <div className="min-w-0 space-y-4">
-                        <AscentCrown
-                            achievable={result.achievable}
-                            alreadyDone={result.alreadyDone}
-                            bitsUsed={result.plan.bitsNeeded}
-                            bitsAvailable={settings.bits}
-                            bitsShort={bitsShort}
-                            shipsShort={shipsShort}
-                            hasShips={hasShips}
-                        />
-
-                        <section aria-labelledby="rankup-tower-title" className="space-y-3">
-                            <div className="flex flex-wrap items-baseline justify-between gap-3">
-                                <h2
-                                    id="rankup-tower-title"
-                                    className="font-secondary text-sm uppercase tracking-[0.18em] text-theme-text"
-                                >
-                                    The climb
-                                </h2>
-                                <Legend />
-                            </div>
-                            <div>
-                                {TOWER_RANKS.map((rank) => (
-                                    <React.Fragment key={rank}>
-                                        <TierRow
-                                            rank={rank}
-                                            owned={owned[rank]}
-                                            step={stepFor(rank)}
-                                            madeFromBelow={
-                                                rank > 1 ? (stepFor(rank - 1)?.count ?? 0) : 0
-                                            }
-                                            shortfall={
-                                                rank === 1 && shipsShort > 0 && hasShips
-                                                    ? `Short ${fmt(shipsShort)} for the next ship`
-                                                    : undefined
+                                                <span
+                                                    className={`flex h-full w-full items-center justify-center font-numeric text-xs font-bold ${TIER_STYLE[rank].text}`}
+                                                >
+                                                    {rank}
+                                                </span>
+                                            </HexTile>
+                                        </div>
+                                        <Input
+                                            label={`Rank ${rank}`}
+                                            helpLabel={`Each one replaces a rank ${rank} fodder ship. It can never be the ship that ranks up.`}
+                                            type="number"
+                                            min={0}
+                                            inputMode="numeric"
+                                            value={settings.mainframes[rank]}
+                                            className="tabular-nums"
+                                            onChange={(e) =>
+                                                setSettings({
+                                                    ...settings,
+                                                    mainframes: {
+                                                        ...settings.mainframes,
+                                                        [rank]: nonNegative(e.target.value),
+                                                    },
+                                                })
                                             }
                                         />
-                                        {rank > 1 && (
-                                            <div className="sm:grid sm:grid-cols-[11rem_1fr_8rem] sm:gap-x-4 sm:px-4">
-                                                <div className="sm:col-start-2">
-                                                    <FlowConnector
-                                                        fromRank={rank - 1}
-                                                        count={stepFor(rank - 1)?.count ?? 0}
-                                                    />
-                                                </div>
-                                            </div>
-                                        )}
-                                    </React.Fragment>
+                                    </div>
                                 ))}
                             </div>
-                        </section>
-                    </div>
-                </div>
+                            <p className="border-t border-dark-border pt-4 text-xs leading-relaxed text-theme-text-secondary">
+                                Rank N to N+1 uses N fodder ships of rank N. Your {fmt(pool.length)}{' '}
+                                common and uncommon ships come from your imported fleet.
+                            </p>
+                        </>
+                    }
+                >
+                    <AscentCrown
+                        achievable={result.achievable}
+                        alreadyDone={result.alreadyDone}
+                        bitsUsed={result.plan.bitsNeeded}
+                        bitsAvailable={settings.bits}
+                        bitsShort={bitsShort}
+                        shipsShort={shipsShort}
+                        hasShips={hasShips}
+                    />
+
+                    <section aria-labelledby="rankup-tower-title" className="space-y-3">
+                        <div className="flex flex-wrap items-baseline justify-between gap-3">
+                            <h2
+                                id="rankup-tower-title"
+                                className="font-secondary text-sm uppercase tracking-[0.18em] text-theme-text"
+                            >
+                                The climb
+                            </h2>
+                            <Legend />
+                        </div>
+                        <div>
+                            {TOWER_RANKS.map((rank) => (
+                                <React.Fragment key={rank}>
+                                    <TierRow
+                                        rank={rank}
+                                        owned={owned[rank]}
+                                        step={stepFor(rank)}
+                                        madeFromBelow={
+                                            rank > 1 ? (stepFor(rank - 1)?.count ?? 0) : 0
+                                        }
+                                        shortfall={
+                                            rank === 1 && shipsShort > 0 && hasShips
+                                                ? `Short ${fmt(shipsShort)} for the next ship`
+                                                : undefined
+                                        }
+                                    />
+                                    {rank > 1 && (
+                                        <div className="sm:grid sm:grid-cols-[11rem_1fr_8rem] sm:gap-x-4 sm:px-4">
+                                            <div className="sm:col-start-2">
+                                                <FlowConnector
+                                                    fromRank={rank - 1}
+                                                    count={stepFor(rank - 1)?.count ?? 0}
+                                                />
+                                            </div>
+                                        </div>
+                                    )}
+                                </React.Fragment>
+                            ))}
+                        </div>
+                    </section>
+                </CalculatorLayout>
             </PageLayout>
         </>
     );

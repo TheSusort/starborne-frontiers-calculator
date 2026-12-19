@@ -1,6 +1,8 @@
 import React from 'react';
 import { MeterBar } from '../ui/MeterBar';
-import { useCountUp } from './useCountUp';
+import { ResultCrown } from '../ui/ResultCrown';
+import { AlertPulse } from '../ui/AlertPulse';
+import { useCountUp } from '../../hooks/useCountUp';
 import { fmt, fmtCompact } from './tierStyle';
 
 interface AscentCrownProps {
@@ -34,41 +36,13 @@ export const AscentCrown: React.FC<AscentCrownProps> = ({
     ].filter(Boolean);
 
     return (
-        <section
-            className="relative overflow-hidden border border-dark-border bg-dark-lighter/60 px-5 py-6 sm:px-8"
-            aria-labelledby="rankup-crown-title"
-        >
-            <div
-                aria-hidden
-                className="pointer-events-none absolute inset-x-0 top-0 h-px bg-[linear-gradient(90deg,transparent,rgb(var(--color-primary)),transparent)]"
-            />
-            <div
-                aria-hidden
-                className="pointer-events-none absolute -top-24 left-1/2 h-56 w-[36rem] -translate-x-1/2 bg-[radial-gradient(closest-side,rgb(var(--color-primary)/0.16),transparent)]"
-            />
-
-            <div className="relative grid gap-6 md:grid-cols-[auto_1fr] md:items-end">
-                <div>
-                    <h2 id="rankup-crown-title" className="sr-only">
-                        Result
-                    </h2>
-                    <div
-                        className="font-numeric text-[clamp(4rem,10vw,6rem)] font-bold leading-none tabular-nums text-primary"
-                        data-testid="rankup-achievable"
-                    >
-                        {Math.round(shown)}
-                    </div>
-                    <p className="mt-2 font-secondary text-sm uppercase tracking-[0.18em] text-theme-text">
-                        Ship{achievable === 1 ? '' : 's'} to rank 6 · level 60
-                    </p>
-                    {alreadyDone > 0 && (
-                        <p className="mt-1 text-xs text-theme-text-secondary">
-                            plus {fmt(alreadyDone)} already there
-                        </p>
-                    )}
-                </div>
-
-                <div className="space-y-4 md:pl-8">
+        <ResultCrown
+            value={Math.round(shown)}
+            testId="rankup-achievable"
+            caption={`Ship${achievable === 1 ? '' : 's'} to rank 6 · level 60`}
+            sub={alreadyDone > 0 ? `plus ${fmt(alreadyDone)} already there` : undefined}
+            alert={
+                <>
                     <div>
                         <div className="mb-1.5 flex items-baseline justify-between gap-3 text-xs uppercase tracking-[0.14em] text-theme-text-secondary">
                             <span>XP bits spent</span>
@@ -87,17 +61,7 @@ export const AscentCrown: React.FC<AscentCrownProps> = ({
                             className="!h-1.5 !rounded-none"
                         />
                         <div className="mt-1 flex items-center justify-between gap-3 text-xs tabular-nums text-theme-text-secondary">
-                            {bitsLimit ? (
-                                <span className="inline-flex items-center gap-2 font-semibold uppercase tracking-[0.12em] text-red-300">
-                                    <span className="relative flex h-2 w-2">
-                                        <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-red-400 opacity-60 motion-reduce:animate-none" />
-                                        <span className="relative inline-flex h-2 w-2 rounded-full bg-red-400" />
-                                    </span>
-                                    Bits are the limit
-                                </span>
-                            ) : (
-                                <span />
-                            )}
+                            {bitsLimit ? <AlertPulse>Bits are the limit</AlertPulse> : <span />}
                             <span>{fmt(Math.max(0, bitsAvailable - bitsUsed))} left over</span>
                         </div>
                     </div>
@@ -117,8 +81,8 @@ export const AscentCrown: React.FC<AscentCrownProps> = ({
                             </p>
                         )}
                     </div>
-                </div>
-            </div>
-        </section>
+                </>
+            }
+        />
     );
 };

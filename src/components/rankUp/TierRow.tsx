@@ -1,6 +1,7 @@
 import React from 'react';
 import { Star } from 'lucide-react';
 import { HexTile } from '../ui/HexTile';
+import { AlertPulse } from '../ui/AlertPulse';
 import { RankStep, MAX_RANK, baseLevel, capLevel } from '../../utils/rankUpCalculator';
 import { TIER_STYLE, fmt } from './tierStyle';
 
@@ -136,15 +137,7 @@ export const TierRow: React.FC<TierRowProps> = ({
                 ) : (
                     <div className="text-sm text-theme-text-secondary/70">Not needed</div>
                 )}
-                {shortfall && (
-                    <div className="mt-2 inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.12em] text-red-300">
-                        <span className="relative flex h-2 w-2">
-                            <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-red-400 opacity-60 motion-reduce:animate-none" />
-                            <span className="relative inline-flex h-2 w-2 rounded-full bg-red-400" />
-                        </span>
-                        {shortfall}
-                    </div>
-                )}
+                {shortfall && <AlertPulse className="mt-2">{shortfall}</AlertPulse>}
             </div>
 
             <div

@@ -1,6 +1,7 @@
 export * from './icons';
 
 export { CollapsibleAccordion } from './CollapsibleAccordion';
+export * from './layout/CalculatorLayout';
 export * from './layout/CollapsibleForm';
 export * from './layout/ConfirmModal';
 export * from './layout/Modal';
@@ -10,6 +11,7 @@ export * from './layout/Sidebar';
 export * from './layout/Tabs';
 export * from './layout/Tooltip';
 
+export * from './AlertPulse';
 export * from './Button';
 export * from './Callout';
 export * from './Checkbox';
@@ -30,6 +32,7 @@ export * from './QuickStartCard';
 export * from './SectionHeader';
 export * from './SearchInput';
 export * from './Select';
+export * from './ResultCrown';
 export * from './RoleSelector';
 export * from './SegmentedControl';
 export * from './StatCard';
