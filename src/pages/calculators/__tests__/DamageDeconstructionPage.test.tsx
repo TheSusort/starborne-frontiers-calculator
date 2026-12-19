@@ -4,6 +4,8 @@ import { render, screen, fireEvent, cleanup, waitFor } from '@testing-library/re
 import { MemoryRouter } from 'react-router-dom';
 import DamageDeconstructionPage from '../DamageDeconstructionPage';
 
+// The crown's count-up is animation timing; the tests read the value it settles on.
+vi.mock('../../../hooks/useCountUp', () => ({ useCountUp: (value: number) => value }));
 vi.mock('../../../contexts/ShipsContext', () => ({
     useShips: () => ({ ships: [], getShipById: () => undefined }),
 }));
