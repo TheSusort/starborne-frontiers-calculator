@@ -13,6 +13,7 @@ import { BaseChart } from '../ui/charts/BaseChart';
 import { ChartTooltip } from '../ui/charts/ChartTooltip';
 import { LINE_CHART_MARGIN } from '../ui/charts/lineChartDefaults';
 import type { BeaconType } from '../../utils/recruitmentCalculator';
+import { formatChance, stackMarkerLabels } from '../../utils/calculators/recruitmentSummary';
 import { BEACON_COLOR, BEACON_NAME } from './beaconStyle';
 
 export interface OddsCurve {
@@ -57,6 +58,8 @@ export const BeaconOddsChart: React.FC<BeaconOddsChartProps> = ({ pulls, curves 
     const summary = curves
         .map((c) => `${BEACON_NAME[c.beaconType]} reaches 90% after ${c.pullsFor90} pulls`)
         .join('; ');
+    const markers = curves.filter((c) => c.owned > 0 && c.owned <= max);
+    const labelLevels = stackMarkerLabels(markers.map((c) => c.owned));
 
     return (
         <div role="img" aria-label={`Odds by number of pulls. ${summary}.`}>
@@ -141,27 +144,26 @@ export const BeaconOddsChart: React.FC<BeaconOddsChartProps> = ({ pulls, curves 
                             ifOverflow="hidden"
                         />
                     ))}
-                    {curves
-                        .filter((c) => c.owned > 0 && c.owned <= max)
-                        .map((c) => (
-                            <ReferenceDot
-                                key={`${c.beaconType}-own`}
-                                x={c.owned}
-                                y={c.ownedChance}
-                                r={6}
-                                fill="#111827"
-                                stroke={BEACON_COLOR[c.beaconType]}
-                                strokeWidth={2.5}
-                                ifOverflow="hidden"
-                                label={{
-                                    value: `${BEACON_NAME[c.beaconType]} · your ${c.owned.toLocaleString('en')}: ${Math.round(c.ownedChance * 100)}%`,
-                                    position: 'top',
-                                    fill: BEACON_COLOR[c.beaconType],
-                                    fontSize: 12,
-                                    fontWeight: 600,
-                                }}
-                            />
-                        ))}
+                    {markers.map((c, i) => (
+                        <ReferenceDot
+                            key={`${c.beaconType}-own`}
+                            x={c.owned}
+                            y={c.ownedChance}
+                            r={6}
+                            fill="#111827"
+                            stroke={BEACON_COLOR[c.beaconType]}
+                            strokeWidth={2.5}
+                            ifOverflow="hidden"
+                            label={{
+                                value: `${BEACON_NAME[c.beaconType]} · your ${c.owned.toLocaleString('en')}: ${formatChance(c.ownedChance)}`,
+                                position: 'top',
+                                offset: 8 + labelLevels[i] * 16,
+                                fill: BEACON_COLOR[c.beaconType],
+                                fontSize: 12,
+                                fontWeight: 600,
+                            }}
+                        />
+                    ))}
                 </LineChart>
             </BaseChart>
         </div>

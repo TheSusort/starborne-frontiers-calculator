@@ -2,10 +2,33 @@ import { describe, it, expect } from 'vitest';
 import {
     BeaconOdds,
     combinedChance,
+    formatChance,
     sampleLogPulls,
     sortBeaconsByPullsFor90,
+    stackMarkerLabels,
     summariseCrown,
 } from '../recruitmentSummary';
+
+describe('formatChance', () => {
+    it('never rounds an uncertain chance to 0% or 100%', () => {
+        expect(formatChance(0.0004)).toBe('<0.1%');
+        expect(formatChance(0.016)).toBe('1.6%');
+        expect(formatChance(0.56)).toBe('56%');
+        expect(formatChance(0.998)).toBe('>99%');
+        expect(formatChance(1)).toBe('100%');
+    });
+});
+
+describe('stackMarkerLabels', () => {
+    it('lifts a label whose marker sits too close to another on the log axis', () => {
+        // 8 and 60 are under a decade apart; 400 is far enough from 8 to share its line.
+        expect(stackMarkerLabels([8, 60, 400])).toEqual([0, 1, 0]);
+    });
+
+    it('keeps well-separated markers on one line, whatever order they come in', () => {
+        expect(stackMarkerLabels([10000, 10, 300])).toEqual([0, 0, 0]);
+    });
+});
 
 const odds = (over: Partial<BeaconOdds> & Pick<BeaconOdds, 'beaconType'>): BeaconOdds => ({
     probability: 0.01,

@@ -97,3 +97,33 @@ export const sampleLogPulls = (
     }
     return [...points].sort((a, b) => a - b);
 };
+
+/** A chance (0-1) as the page shows it everywhere. A chance that is not certain never rounds up to
+ *  100%, and a tiny one never rounds down to 0%. */
+export const formatChance = (p: number): string => {
+    if (p >= 1) return '100%';
+    if (p <= 0) return '0%';
+    const pct = p * 100;
+    if (pct < 0.1) return '<0.1%';
+    if (pct < 10) return `${pct.toFixed(1)}%`;
+    if (pct > 99.5) return '>99%';
+    return `${Math.round(pct)}%`;
+};
+
+/** Stacking level for each owned-count marker label, so labels of markers close together on the
+ *  log axis sit one above another instead of overlapping. `minDecades` is how far apart (in powers
+ *  of ten) two markers must be for their labels to share a line. */
+export const stackMarkerLabels = (owned: readonly number[], minDecades = 1.3): number[] => {
+    const order = owned
+        .map((n, i) => ({ x: Math.log10(Math.max(1, n)), i }))
+        .sort((a, b) => a.x - b.x);
+    const levels = new Array<number>(owned.length).fill(0);
+    const lastXAtLevel: number[] = [];
+    for (const { x, i } of order) {
+        let level = 0;
+        while (lastXAtLevel[level] !== undefined && x - lastXAtLevel[level] < minDecades) level++;
+        lastXAtLevel[level] = x;
+        levels[i] = level;
+    }
+    return levels;
+};

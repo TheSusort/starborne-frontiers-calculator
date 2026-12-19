@@ -36,6 +36,7 @@ import {
 import {
     BeaconOdds,
     canDrop,
+    formatChance,
     sampleLogPulls,
     sortBeaconsByPullsFor90,
     summariseCrown,
@@ -58,18 +59,6 @@ const EVENT_MODE_OPTIONS = [
 ] as const;
 
 const formatPulls = (n: number) => (Number.isFinite(n) ? n.toLocaleString('en') : 'N/A');
-
-/** A chance (0-1) as the crown and rows show it. A chance that is not certain never rounds up to
- *  100%, and a tiny one never rounds down to 0%. */
-const formatChance = (p: number): string => {
-    if (p >= 1) return '100%';
-    if (p <= 0) return '0%';
-    const pct = p * 100;
-    if (pct < 0.1) return '<0.1%';
-    if (pct < 10) return `${pct.toFixed(1)}%`;
-    if (pct > 99.5) return '>99%';
-    return `${Math.round(pct)}%`;
-};
 
 const oneInCount = (probability: number): string =>
     probability > 0 ? Math.round(1 / probability).toLocaleString('en') : 'never';
