@@ -7,6 +7,7 @@ import { ChangelogEntry } from '../types/changelog';
 export const UNRELEASED_CHANGES: string[] = [
     'Speed Calculator: redesigned with a speed ladder and a base-speed band.',
     'Beacon Calculator: redesigned with odds curves and your combined chance.',
+    'Chrono Reaver: redesigned with round-by-round charge lanes per ship.',
 ];
 
 export const CHANGELOG: ChangelogEntry[] = [
