@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, afterEach } from 'vitest';
+import { useEffect, useState } from 'react';
 import { render, screen, fireEvent, cleanup, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import RecruitmentCalculatorPage from '../RecruitmentCalculatorPage';
@@ -42,8 +43,18 @@ vi.mock('../../../hooks/useShipsData', () => ({
 // Sidebar imports /favicon.ico?url, which Vitest cannot resolve.
 vi.mock('../../../components/ui/layout/Sidebar', () => ({ Sidebar: () => null }));
 vi.mock('../../../components/seo/Seo', () => ({ default: () => null }));
-// The crown's count-up is animation timing; the tests read the value it settles on.
-vi.mock('../../../hooks/useCountUp', () => ({ useCountUp: (value: number) => value }));
+// The crown's count-up is animation timing; the tests read the value it settles on. Like the real
+// hook, a fresh mount shows its own value at once and a changed value shows the old one for a
+// render, so `shownByCountUp` records every value a mounted counter ever displays.
+const shownByCountUp = vi.hoisted(() => ({ values: [] as number[] }));
+vi.mock('../../../hooks/useCountUp', () => ({
+    useCountUp: (value: number) => {
+        const [shown, setShown] = useState(value);
+        useEffect(() => setShown(value), [value]);
+        shownByCountUp.values.push(shown);
+        return value;
+    },
+}));
 // Recharts needs ResizeObserver, which jsdom lacks; the crown does not depend on the drawing.
 vi.mock('../../../components/calculator/BeaconOddsChart', () => ({ BeaconOddsChart: () => null }));
 
@@ -121,5 +132,37 @@ describe('RecruitmentCalculatorPage crown', () => {
         renderPage();
         addTarget('Aurora');
         expect(screen.getByText(/Public can.t drop this ship/)).toBeTruthy();
+    });
+
+    it('does not count across units when the crown switches from pulls to a chance', async () => {
+        renderPage();
+        // A counter that survived the switch would show the old pull count for a render.
+        addTarget('Aurora');
+        await waitFor(() => expect(crown()).not.toMatch(/%$/));
+        shownByCountUp.values.length = 0;
+        setBeacons({ Elite: 8 });
+        await waitFor(() => expect(crown()).toMatch(/%$/));
+        expect(new Set(shownByCountUp.values).size).toBe(1);
+    });
+
+    it('does not claim owned beacons when none of them can drop all of the targets', async () => {
+        renderPage();
+        addTarget('Aurora');
+        addTarget('Borealis');
+        fireEvent.click(screen.getByRole('button', { name: 'All of them' }));
+        setBeacons({ Public: 40 });
+        await waitFor(() => expect(crown()).toBe('0%'));
+        expect(screen.queryByText(/from your Elite beacons/)).toBeNull();
+        expect(screen.getByText(/none of your beacons can drop all of these/i)).toBeTruthy();
+    });
+
+    it('labels the per-pull odds as any-target in all mode only', () => {
+        renderPage();
+        addTarget('Aurora');
+        addTarget('Borealis');
+        expect(screen.queryAllByText(/any target/i)).toHaveLength(0);
+        fireEvent.click(screen.getByRole('button', { name: 'All of them' }));
+        // The crown figure and every droppable beacon row.
+        expect(screen.getAllByText(/any target/i).length).toBeGreaterThanOrEqual(2);
     });
 });

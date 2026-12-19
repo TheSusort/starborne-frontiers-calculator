@@ -13,7 +13,8 @@ export interface BeaconOdds {
 }
 
 /** A beacon whose 90% point is infinite cannot drop the targets. */
-export const canDrop = (b: BeaconOdds): boolean => Number.isFinite(b.pullsFor90Percent);
+export const canDrop = (b: Pick<BeaconOdds, 'pullsFor90Percent'>): boolean =>
+    Number.isFinite(b.pullsFor90Percent);
 
 /** The chance of at least one target across every beacon type owned: each beacon type is an
  *  independent set of pulls, so it is `1 - Π(1 - chance)`. Beacons with none owned are skipped. */
@@ -24,7 +25,9 @@ export const combinedChance = (beacons: readonly BeaconOdds[]): number =>
         .reduce((miss, b) => miss * (1 - Math.min(1, Math.max(0, b.ownedChance))), 1);
 
 /** Fewest pulls for 90% first; beacons that cannot drop the targets go last. */
-export const sortBeaconsByPullsFor90 = (beacons: readonly BeaconOdds[]): BeaconOdds[] =>
+export const sortBeaconsByPullsFor90 = <T extends Pick<BeaconOdds, 'pullsFor90Percent'>>(
+    beacons: readonly T[]
+): T[] =>
     [...beacons].sort((a, b) => {
         const aOk = canDrop(a);
         const bOk = canDrop(b);
@@ -39,6 +42,8 @@ export type CrownSummary =
     | { kind: 'combined'; chance: number; totalOwned: number; best: BeaconType }
     /** All mode with 2+ targets: the best single owned beacon's own chance. */
     | { kind: 'bestSingle'; chance: number; beaconType: BeaconType; best: BeaconType }
+    /** All mode with 2+ targets: beacons are owned, but none of them can drop the targets. */
+    | { kind: 'ownedCannotDrop'; best: BeaconType }
     | { kind: 'pulls90'; pulls: number; best: BeaconType };
 
 interface SummariseInput {
@@ -69,7 +74,7 @@ export const summariseCrown = ({ beacons, targetCount, mode }: SummariseInput): 
             );
         return pick
             ? { kind: 'bestSingle', chance: pick.ownedChance, beaconType: pick.beaconType, best }
-            : { kind: 'bestSingle', chance: 0, beaconType: best, best };
+            : { kind: 'ownedCannotDrop', best };
     }
 
     return {

@@ -12,7 +12,11 @@ import { ChevronDownIcon, ChevronUpIcon } from '../../components/ui/icons';
 import { RARITIES } from '../../constants';
 import { ShipSelectionGrid } from '../../components/calculator/ShipSelectionGrid';
 import { RecruitTargetSearch } from '../../components/calculator/RecruitTargetSearch';
-import { BeaconOddsChart, OddsCurve } from '../../components/calculator/BeaconOddsChart';
+import {
+    BeaconOddsChart,
+    OddsCurve,
+    OwnedMarker,
+} from '../../components/calculator/BeaconOddsChart';
 import {
     BEACON_BG,
     BEACON_COLOR,
@@ -192,8 +196,8 @@ const RecruitmentCalculatorPage: React.FC = () => {
             ),
         [results, beaconInventory, chanceAfter]
     );
-    const droppable = beacons.filter(canDrop);
-    const cannotDrop = beacons.filter((b) => !canDrop(b));
+    const droppable = useMemo(() => beacons.filter(canDrop), [beacons]);
+    const cannotDrop = useMemo(() => beacons.filter((b) => !canDrop(b)), [beacons]);
 
     /** The earliest pity guarantee among the targets, if an event sets one. */
     const pityAt = useMemo(() => {
@@ -204,41 +208,49 @@ const RecruitmentCalculatorPage: React.FC = () => {
         return thresholds.length > 0 ? Math.min(...thresholds) : null;
     }, [eventMode, eventShips, targetNames]);
 
+    // The curves depend on the targets and events only, so typing a beacon count does not resample
+    // them; the owned markers are merged in separately.
     const chart = useMemo(() => {
-        if (droppable.length === 0) return null;
-        const finite99 = droppable.map((b) =>
+        const droppableResults = sortBeaconsByPullsFor90(results).filter(canDrop);
+        if (droppableResults.length === 0) return null;
+        const finite99 = droppableResults.map((b) =>
             Number.isFinite(b.pullsFor99Percent) ? b.pullsFor99Percent : b.pullsFor90Percent * 2
         );
         const max = Math.max(10, ...finite99);
-        const specialistDrops = droppable.some((b) => b.beaconType === 'specialist');
+        const specialistDrops = droppableResults.some((b) => b.beaconType === 'specialist');
         const extra =
             pityAt !== null && specialistDrops
-                ? [pityAt - 1, pityAt, ...droppable.map((b) => b.pullsFor90Percent)]
-                : droppable.map((b) => b.pullsFor90Percent);
+                ? [pityAt - 1, pityAt, ...droppableResults.map((b) => b.pullsFor90Percent)]
+                : droppableResults.map((b) => b.pullsFor90Percent);
         const pulls = sampleLogPulls(max, extra);
-        const curves: OddsCurve[] = droppable.map((b) => ({
+        const curves: OddsCurve[] = droppableResults.map((b) => ({
             beaconType: b.beaconType,
             chances: pulls.map((n) => chanceAfter(b.beaconType, n)),
             pullsFor90: b.pullsFor90Percent,
-            owned: b.owned,
-            ownedChance: b.ownedChance,
         }));
         return { pulls, curves };
-    }, [droppable, pityAt, chanceAfter]);
+    }, [results, pityAt, chanceAfter]);
+
+    const ownedMarkers = useMemo<OwnedMarker[]>(
+        () =>
+            droppable
+                .filter((b) => b.owned > 0)
+                .map((b) => ({
+                    beaconType: b.beaconType,
+                    owned: b.owned,
+                    ownedChance: b.ownedChance,
+                })),
+        [droppable]
+    );
 
     const summary = summariseCrown({
         beacons,
         targetCount: selectedShips.length,
         mode: effectiveMode,
     });
-
-    const crownNumber =
-        summary.kind === 'combined' || summary.kind === 'bestSingle'
-            ? summary.chance * 100
-            : summary.kind === 'pulls90'
-              ? summary.pulls
-              : 0;
-    const shownNumber = useCountUp(crownNumber);
+    // `probability` is the chance of any one target per pull, so with "all of them" it is not the
+    // odds the 90%/99% columns describe.
+    const anyTargetOdds = effectiveMode === 'and';
 
     const toggleShipSelection = (shipName: string) => {
         setSelectedShipNames((prev) => {
@@ -566,7 +578,7 @@ const RecruitmentCalculatorPage: React.FC = () => {
     const targetLabel =
         selectedShips.length === 1 ? selectedShips[0].name : `${selectedShips.length} target ships`;
 
-    let crownValue: string;
+    let crownValue: React.ReactNode;
     let crownSize = BIG;
     let caption: React.ReactNode;
     let sub: React.ReactNode = undefined;
@@ -583,7 +595,7 @@ const RecruitmentCalculatorPage: React.FC = () => {
             sub = 'None of the four beacon types has these ships in its pool.';
             break;
         case 'combined':
-            crownValue = formatChance(shownNumber / 100);
+            crownValue = <CountUpValue key={summary.kind} value={summary.chance * 100} percent />;
             caption =
                 selectedShips.length > 1
                     ? `Chance to get any of ${targetLabel}`
@@ -591,12 +603,17 @@ const RecruitmentCalculatorPage: React.FC = () => {
             sub = `spending all ${summary.totalOwned.toLocaleString('en')} beacons you own`;
             break;
         case 'bestSingle':
-            crownValue = formatChance(shownNumber / 100);
+            crownValue = <CountUpValue key={summary.kind} value={summary.chance * 100} percent />;
             caption = `Chance to get all ${targetLabel}`;
             sub = `from your ${BEACON_NAME[summary.beaconType]} beacons, the best single beacon`;
             break;
+        case 'ownedCannotDrop':
+            crownValue = formatChance(0);
+            caption = `Chance to get all ${targetLabel}`;
+            sub = 'None of your beacons can drop all of these ships.';
+            break;
         case 'pulls90':
-            crownValue = Math.round(shownNumber).toLocaleString('en');
+            crownValue = <CountUpValue key={summary.kind} value={summary.pulls} />;
             caption = `${BEACON_NAME[summary.best]} pulls for 90%`;
             sub = 'Enter the beacons you own to see your chance.';
             break;
@@ -611,7 +628,10 @@ const RecruitmentCalculatorPage: React.FC = () => {
                           <span style={{ color: BEACON_COLOR[best.beaconType] }}>{bestName}</span>
                       ),
                   },
-                  { label: '1 in', value: `${oneInCount(best.probability)} pulls` },
+                  {
+                      label: anyTargetOdds ? 'Any target, 1 in' : '1 in',
+                      value: `${oneInCount(best.probability)} pulls`,
+                  },
                   {
                       label: '90% sure after',
                       value: `${formatPulls(best.pullsFor90Percent)} ${bestName}`,
@@ -659,7 +679,11 @@ const RecruitmentCalculatorPage: React.FC = () => {
                                 </span>
                             </div>
                             <div className="card">
-                                <BeaconOddsChart pulls={chart.pulls} curves={chart.curves} />
+                                <BeaconOddsChart
+                                    pulls={chart.pulls}
+                                    curves={chart.curves}
+                                    markers={ownedMarkers}
+                                />
                             </div>
                         </section>
                     )}
@@ -674,6 +698,7 @@ const RecruitmentCalculatorPage: React.FC = () => {
                                     <BeaconRow
                                         key={b.beaconType}
                                         beacon={b}
+                                        anyTargetOdds={anyTargetOdds}
                                         pityAt={b.beaconType === 'specialist' ? pityAt : null}
                                         factionLabel={
                                             b.beaconType === 'specialist' && factionEvent
@@ -730,11 +755,20 @@ const RecruitmentCalculatorPage: React.FC = () => {
 
 interface BeaconRowProps {
     beacon: BeaconOdds;
+    /** The "1 in N" figure is the chance of any one target, not of all of them. */
+    anyTargetOdds: boolean;
     pityAt: number | null;
     factionLabel: string | null;
 }
 
-const BeaconRow: React.FC<BeaconRowProps> = ({ beacon, pityAt, factionLabel }) => {
+/** A number that eases toward its value. It is mounted per unit (keyed by the crown's kind) so it
+ *  never counts between a pull count and a percentage. */
+const CountUpValue: React.FC<{ value: number; percent?: boolean }> = ({ value, percent }) => {
+    const shown = useCountUp(value);
+    return <>{percent ? formatChance(shown / 100) : Math.round(shown).toLocaleString('en')}</>;
+};
+
+const BeaconRow: React.FC<BeaconRowProps> = ({ beacon, anyTargetOdds, pityAt, factionLabel }) => {
     const { beaconType, owned, ownedChance } = beacon;
     return (
         <div className="-mt-px grid items-center gap-x-4 gap-y-2 border border-dark-border bg-dark-lighter/70 px-4 py-3 md:grid-cols-[12rem_1fr_6rem_6rem]">
@@ -788,7 +822,10 @@ const BeaconRow: React.FC<BeaconRowProps> = ({ beacon, pityAt, factionLabel }) =
                             'None owned'
                         )}
                     </span>
-                    <span className="font-numeric tabular-nums">{oneIn(beacon.probability)}</span>
+                    <span className="font-numeric tabular-nums">
+                        {anyTargetOdds ? 'any target: ' : ''}
+                        {oneIn(beacon.probability)}
+                    </span>
                 </div>
             </div>
             <PullCount value={beacon.pullsFor90Percent} label="for 90%" />

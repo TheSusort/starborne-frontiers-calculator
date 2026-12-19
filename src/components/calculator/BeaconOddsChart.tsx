@@ -21,6 +21,10 @@ export interface OddsCurve {
     /** Chance (0-1) at each pull count in `pulls`, same length and order. */
     chances: number[];
     pullsFor90: number;
+}
+
+export interface OwnedMarker {
+    beaconType: BeaconType;
     owned: number;
     ownedChance: number;
 }
@@ -29,10 +33,17 @@ interface BeaconOddsChartProps {
     /** Ascending whole pull counts, starting at 1; the last is the axis maximum. */
     pulls: number[];
     curves: OddsCurve[];
+    /** Where the player's own beacon counts sit; kept apart from `curves` so a changed count does
+     *  not rebuild the plotted data. */
+    markers: OwnedMarker[];
 }
 
 const AXIS = { fill: '#9ca3af', fontSize: 11 } as const;
 const GUIDE = '#9ca3af';
+const LABEL_GAP = 8;
+const LABEL_LINE_HEIGHT = 16;
+/** Room above the plot for one 12px label line sitting `LABEL_GAP` above a dot at 100%. */
+const LABEL_TOP_MARGIN = 24;
 
 const formatPercent = (p: number) => `${Math.round(p * 100)}%`;
 
@@ -44,7 +55,11 @@ const logTicks = (max: number): number[] => {
 
 /** One odds curve per beacon on a log pulls axis, with dashed 90% and 99% guides, a dot where each
  *  curve crosses 90% and a ringed marker at the number of beacons owned. */
-export const BeaconOddsChart: React.FC<BeaconOddsChartProps> = ({ pulls, curves }) => {
+export const BeaconOddsChart: React.FC<BeaconOddsChartProps> = ({
+    pulls,
+    curves,
+    markers: owned,
+}) => {
     const max = pulls[pulls.length - 1] ?? 1;
     const data = useMemo(
         () =>
@@ -58,13 +73,19 @@ export const BeaconOddsChart: React.FC<BeaconOddsChartProps> = ({ pulls, curves 
     const summary = curves
         .map((c) => `${BEACON_NAME[c.beaconType]} reaches 90% after ${c.pullsFor90} pulls`)
         .join('; ');
-    const markers = curves.filter((c) => c.owned > 0 && c.owned <= max);
+    const markers = owned.filter((c) => c.owned > 0 && c.owned <= max);
     const labelLevels = stackMarkerLabels(markers.map((c) => c.owned));
+    // A marker near 100% puts its label above the plot area, so the top margin holds the whole
+    // label stack: the first label sits 8px above the dot and each level adds a line.
+    const topMargin =
+        markers.length > 0
+            ? LABEL_TOP_MARGIN + LABEL_LINE_HEIGHT * Math.max(...labelLevels)
+            : LINE_CHART_MARGIN.top;
 
     return (
         <div role="img" aria-label={`Odds by number of pulls. ${summary}.`}>
             <BaseChart height={300}>
-                <LineChart data={data} margin={{ ...LINE_CHART_MARGIN, right: 40 }}>
+                <LineChart data={data} margin={{ ...LINE_CHART_MARGIN, top: topMargin, right: 40 }}>
                     <CartesianGrid stroke="#374151" strokeOpacity={0.5} vertical={false} />
                     <XAxis
                         dataKey="n"
@@ -157,7 +178,7 @@ export const BeaconOddsChart: React.FC<BeaconOddsChartProps> = ({ pulls, curves 
                             label={{
                                 value: `${BEACON_NAME[c.beaconType]} · your ${c.owned.toLocaleString('en')}: ${formatChance(c.ownedChance)}`,
                                 position: 'top',
-                                offset: 8 + labelLevels[i] * 16,
+                                offset: LABEL_GAP + labelLevels[i] * LABEL_LINE_HEIGHT,
                                 fill: BEACON_COLOR[c.beaconType],
                                 fontSize: 12,
                                 fontWeight: 600,

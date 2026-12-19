@@ -137,6 +137,19 @@ describe('summariseCrown', () => {
         });
     });
 
+    it('has its own shape in all mode when none of the owned beacons can drop the targets', () => {
+        const s = summariseCrown({
+            beacons: [
+                { ...publicBeacon, owned: 5 },
+                { ...specialist, owned: 0 },
+                { ...elite, owned: 0 },
+            ],
+            targetCount: 2,
+            mode: 'and',
+        });
+        expect(s).toEqual({ kind: 'ownedCannotDrop', best: 'elite' });
+    });
+
     it('never picks a beacon that cannot drop as the best', () => {
         const s = summariseCrown({
             beacons: [{ ...publicBeacon, owned: 5 }, specialist],
