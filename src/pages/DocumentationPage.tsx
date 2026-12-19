@@ -4352,10 +4352,39 @@ const DocumentationPage: React.FC = () => {
                                     <h4 className="font-semibold text-primary mb-2">
                                         Damage Deconstruction
                                     </h4>
-                                    <p className="text-theme-text">
-                                        Reverse-engineer combat results to understand damage
-                                        calculations and identify enemy stats.
+                                    <p className="text-theme-text mb-2">
+                                        Work a hit you saw in battle back to the enemy&apos;s
+                                        defence. Results update as you type, so there is no
+                                        calculate button.
                                     </p>
+                                    <ul className="text-theme-text list-disc pl-4 space-y-1">
+                                        <li>
+                                            <strong>Inputs:</strong> start with the observed hit,
+                                            then fill in the attacker (attack, skill %, pen, crit
+                                            and attack or outgoing buffs) and the defender (defence
+                                            buffs and incoming damage). Remember affinity on the
+                                            attacker.
+                                        </li>
+                                        <li>
+                                            <strong>Building the hit:</strong> each row shows the
+                                            hit after one step, on a shared scale. Steps that change
+                                            nothing are shown as a thin skipped line. The last row
+                                            splits what you saw from what defence ate.
+                                        </li>
+                                        <li>
+                                            <strong>Back to their defence:</strong> the damage
+                                            reduction is traced through the defence curve, undoing
+                                            your pen and their defence buffs, to the estimated
+                                            defence in the big number. Pen and defence-buff steps
+                                            only appear when you use them.
+                                        </li>
+                                        <li>
+                                            <strong>Can&apos;t be explained:</strong> if the hit you
+                                            saw is at or above what it would deal with no defence,
+                                            something is missing, such as a crit, a buff or the
+                                            skill %. The card says how far over it is.
+                                        </li>
+                                    </ul>
                                 </div>
 
                                 <div className="card">

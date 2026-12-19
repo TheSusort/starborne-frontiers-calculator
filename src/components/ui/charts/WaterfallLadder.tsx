@@ -1,6 +1,6 @@
 import React from 'react';
 
-export type WaterfallTone = 'neutral' | 'gain' | 'loss' | 'total' | 'carry';
+export type WaterfallTone = 'neutral' | 'gain' | 'loss' | 'total' | 'carry' | 'skipped';
 
 export interface WaterfallRow {
     key: string;
@@ -14,6 +14,8 @@ export interface WaterfallRow {
     /** Text at the right end of the row. */
     valueLabel: string;
     tone: WaterfallTone;
+    /** Also draws a hatched part from `to` up to here, for the share of a total that was lost. */
+    lossTo?: number;
 }
 
 interface WaterfallLadderProps {
@@ -35,6 +37,7 @@ const BAR: Record<WaterfallTone, string> = {
     loss: HATCH,
     total: 'bg-primary',
     carry: 'bg-theme-text-secondary/30',
+    skipped: 'bg-theme-text-secondary/30',
 };
 
 const VALUE: Record<WaterfallTone, string> = {
@@ -43,6 +46,7 @@ const VALUE: Record<WaterfallTone, string> = {
     loss: 'text-red-300',
     total: 'text-primary',
     carry: 'text-theme-text-secondary',
+    skipped: 'text-theme-text-secondary',
 };
 
 const pct = (n: number, scale: number) => `${Math.max(0, Math.min(100, (n / scale) * 100))}%`;
@@ -55,7 +59,10 @@ export const WaterfallLadder: React.FC<WaterfallLadderProps> = ({
     showCarry = false,
     label,
 }) => {
-    const largest = Math.max(1e-9, ...rows.flatMap((r) => [r.from, r.to]));
+    const largest = Math.max(
+        1e-9,
+        ...rows.filter((r) => r.tone !== 'skipped').flatMap((r) => [r.from, r.to, r.lossTo ?? 0])
+    );
     const scale = scaleMax && scaleMax > 0 ? scaleMax : largest;
 
     return (
@@ -64,6 +71,17 @@ export const WaterfallLadder: React.FC<WaterfallLadderProps> = ({
                 const lo = Math.min(row.from, row.to);
                 const hi = Math.max(row.from, row.to);
                 const step = row.tone === 'gain' || row.tone === 'loss';
+                if (row.tone === 'skipped') {
+                    return (
+                        <li
+                            key={row.key}
+                            className="flex items-center justify-between gap-3 border border-dashed border-dark-border/60 px-3 py-1 text-[0.6875rem] text-theme-text-secondary"
+                        >
+                            <span className="truncate">{row.label}</span>
+                            <span>skipped</span>
+                        </li>
+                    );
+                }
                 return (
                     <li
                         key={row.key}
@@ -88,6 +106,15 @@ export const WaterfallLadder: React.FC<WaterfallLadderProps> = ({
                                 className={`absolute inset-y-0 transition-[left,width] duration-700 ease-out motion-reduce:transition-none ${BAR[row.tone]}`}
                                 style={{ left: pct(lo, scale), width: pct(hi - lo, scale) }}
                             />
+                            {row.lossTo !== undefined && row.lossTo > hi && (
+                                <div
+                                    className={`absolute inset-y-0 transition-[left,width] duration-700 ease-out motion-reduce:transition-none ${HATCH}`}
+                                    style={{
+                                        left: pct(hi, scale),
+                                        width: pct(row.lossTo - hi, scale),
+                                    }}
+                                />
+                            )}
                         </div>
                         <div
                             className={`text-right font-numeric text-sm tabular-nums ${VALUE[row.tone]}`}
