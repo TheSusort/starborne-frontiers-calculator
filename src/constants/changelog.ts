@@ -6,6 +6,7 @@ import { ChangelogEntry } from '../types/changelog';
 // dialog listing nothing. Do it by hand only if that script cannot.
 export const UNRELEASED_CHANGES: string[] = [
     'Speed Calculator: redesigned with a speed ladder and a base-speed band.',
+    'Beacon Calculator: redesigned with odds curves and your combined chance.',
 ];
 
 export const CHANGELOG: ChangelogEntry[] = [

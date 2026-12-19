@@ -4509,6 +4509,34 @@ const DocumentationPage: React.FC = () => {
 
                                 <div className="card">
                                     <h4 className="font-semibold text-primary mb-2">
+                                        Your Combined Chance
+                                    </h4>
+                                    <p className="text-theme-text">
+                                        Enter the beacons you own and the big number is your chance
+                                        of getting a target ship if you spend all of them. Each
+                                        beacon type is calculated on its own, with pity and rate-ups
+                                        included, and the results are combined. With several targets
+                                        set to &quot;All of them&quot;, beacons cannot be combined
+                                        this way, so it shows your best single beacon instead. With
+                                        no beacons entered it shows the fewest pulls for a 90%
+                                        chance.
+                                    </p>
+                                </div>
+
+                                <div className="card">
+                                    <h4 className="font-semibold text-primary mb-2">Odds Chart</h4>
+                                    <p className="text-theme-text">
+                                        One curve per beacon that can drop your target shows how the
+                                        chance grows with pulls, on a log scale. Dashed lines mark
+                                        90% and 99%, a dot marks where each curve reaches 90%, and a
+                                        ringed dot marks what you own. A pity guarantee shows as a
+                                        jump to 100%. Beacons are listed below the chart, fewest
+                                        pulls for 90% first.
+                                    </p>
+                                </div>
+
+                                <div className="card">
+                                    <h4 className="font-semibold text-primary mb-2">
                                         Faction Events
                                     </h4>
                                     <p className="text-theme-text">
