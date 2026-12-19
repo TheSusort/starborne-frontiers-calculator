@@ -118,3 +118,20 @@ export function simulateChronoReaver(input: CRSimulationInput): CRSimulationResu
         },
     };
 }
+
+/** Sort order for ranking ships: fewest rounds per charged skill first, ties to the higher average
+ *  damage. A ship that never charges (`chargedFrequency` 0) ranks after every ship that does. */
+export function compareChronoResults(a: CRSimulationResult, b: CRSimulationResult): number {
+    const aNever = a.summary.chargedFrequency === 0;
+    const bNever = b.summary.chargedFrequency === 0;
+    if (aNever !== bNever) return aNever ? 1 : -1;
+    if (a.summary.chargedFrequency !== b.summary.chargedFrequency) {
+        return a.summary.chargedFrequency - b.summary.chargedFrequency;
+    }
+    return b.summary.avgDamagePerRound - a.summary.avgDamagePerRound;
+}
+
+/** Rounds per charged skill for the same ship with no Chrono Reaver (0 when it never charges). */
+export function chronoBaselineFrequency(input: CRSimulationInput): number {
+    return simulateChronoReaver({ ...input, crRarity: 'none' }).summary.chargedFrequency;
+}

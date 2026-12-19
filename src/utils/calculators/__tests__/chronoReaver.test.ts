@@ -1,5 +1,9 @@
 import { describe, it, expect } from 'vitest';
-import { simulateChronoReaver } from '../chronoReaver';
+import {
+    chronoBaselineFrequency,
+    compareChronoResults,
+    simulateChronoReaver,
+} from '../chronoReaver';
 
 describe('simulateChronoReaver', () => {
     describe('no CR (baseline)', () => {
@@ -231,5 +235,86 @@ describe('simulateChronoReaver', () => {
             expect(result.summary.totalProcs).toBe(3);
             expect(result.summary.wastedProcs).toBe(0);
         });
+    });
+});
+
+describe('compareChronoResults', () => {
+    const run = (chargesRequired: number, active: number, charged: number) =>
+        simulateChronoReaver({
+            chargesRequired,
+            crRarity: 'legendary',
+            activeSkillPercent: active,
+            chargedSkillPercent: charged,
+            rounds: 20,
+        });
+
+    it('puts the ship that charges in fewer rounds first', () => {
+        const fast = run(3, 120, 400);
+        const slow = run(4, 150, 350);
+        expect(fast.summary.chargedFrequency).toBeCloseTo(3.33, 1);
+        expect(slow.summary.chargedFrequency).toBeCloseTo(4, 5);
+        expect([slow, fast].sort(compareChronoResults)).toEqual([fast, slow]);
+        expect([fast, slow].sort(compareChronoResults)).toEqual([fast, slow]);
+    });
+
+    it('lets fewer rounds beat more damage', () => {
+        const fast = run(3, 100, 100);
+        const strong = run(4, 500, 900);
+        expect(strong.summary.avgDamagePerRound).toBeGreaterThan(fast.summary.avgDamagePerRound);
+        expect([strong, fast].sort(compareChronoResults)[0]).toBe(fast);
+    });
+
+    it('breaks a tie on average damage', () => {
+        const weak = run(4, 100, 300);
+        const strong = run(4, 150, 350);
+        expect(weak.summary.chargedFrequency).toBe(strong.summary.chargedFrequency);
+        expect([weak, strong].sort(compareChronoResults)[0]).toBe(strong);
+    });
+
+    it('ranks a ship that never charges last, even with more damage', () => {
+        const never = simulateChronoReaver({
+            chargesRequired: 20,
+            crRarity: 'none',
+            activeSkillPercent: 900,
+            chargedSkillPercent: 900,
+            rounds: 5,
+        });
+        const charges = run(4, 50, 50);
+        expect(never.summary.chargedFrequency).toBe(0);
+        expect(never.summary.avgDamagePerRound).toBeGreaterThan(charges.summary.avgDamagePerRound);
+        expect([never, charges].sort(compareChronoResults)[0]).toBe(charges);
+        expect([charges, never].sort(compareChronoResults)[0]).toBe(charges);
+    });
+
+    it('breaks a tie between two ships that never charge on damage', () => {
+        const mk = (a: number) =>
+            simulateChronoReaver({
+                chargesRequired: 20,
+                crRarity: 'none',
+                activeSkillPercent: a,
+                chargedSkillPercent: 1,
+                rounds: 3,
+            });
+        const low = mk(100);
+        const high = mk(200);
+        expect([low, high].sort(compareChronoResults)[0]).toBe(high);
+    });
+});
+
+describe('chronoBaselineFrequency', () => {
+    it('is the charged frequency of the same ship without Chrono', () => {
+        const input = {
+            chargesRequired: 3,
+            activeSkillPercent: 120,
+            chargedSkillPercent: 400,
+            rounds: 20,
+        };
+        const withChrono = simulateChronoReaver({ ...input, crRarity: 'legendary' });
+        expect(chronoBaselineFrequency({ ...input, crRarity: 'legendary' })).toBeCloseTo(4, 5);
+        expect(withChrono.summary.chargedFrequency).toBeCloseTo(3.33, 1);
+        expect(withChrono.summary.dpsIncreasePercent).toBeCloseTo(7.37, 1);
+        expect(withChrono.summary.wastedProcs).toBe(3);
+        expect(withChrono.summary.totalProcs).toBe(10);
+        expect(chronoBaselineFrequency({ ...input, chargesRequired: 4, crRarity: 'epic' })).toBe(5);
     });
 });
