@@ -8,6 +8,7 @@ export const UNRELEASED_CHANGES: string[] = [
     'Speed Calculator: redesigned with a speed ladder and a base-speed band.',
     'Beacon Calculator: redesigned with odds curves and your combined chance.',
     'Chrono Reaver: redesigned with round-by-round charge lanes per ship.',
+    'Hit Deconstruction: redesigned; results update live as you type.',
 ];
 
 export const CHANGELOG: ChangelogEntry[] = [
