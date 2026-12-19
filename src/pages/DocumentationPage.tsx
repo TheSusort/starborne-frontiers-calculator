@@ -4374,17 +4374,22 @@ const DocumentationPage: React.FC = () => {
                                         Speed Calculator
                                     </h4>
                                     <p className="text-theme-text mb-2">
-                                        Calculate speed values with various modifiers. Two modes
-                                        available:
+                                        Calculate speed values with various modifiers. Switch
+                                        between two modes; the ship and the speed buffs stay the
+                                        same when you do:
                                     </p>
                                     <ul className="text-theme-text list-disc pl-4 space-y-1">
                                         <li>
-                                            <strong>Forward:</strong> Enter base speed and modifiers
-                                            to calculate final speed
+                                            <strong>Final speed:</strong> Enter a base speed and
+                                            modifiers to see the final speed and a ladder showing
+                                            what each buff adds or removes
                                         </li>
                                         <li>
-                                            <strong>Reverse:</strong> Enter target speed range and
-                                            modifiers to find required base speed
+                                            <strong>Base needed:</strong> Enter a target speed range
+                                            and modifiers to find the base speed that reaches it.
+                                            Leave the minimum or maximum empty for no limit. The
+                                            range is in whole numbers that land inside your target,
+                                            and a band shows where your ship sits against it
                                         </li>
                                     </ul>
                                     <p className="text-theme-text mt-2">
