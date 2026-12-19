@@ -4,6 +4,8 @@ import { render, screen, fireEvent, cleanup, waitFor, within } from '@testing-li
 import { MemoryRouter } from 'react-router-dom';
 import ChronoReaverCalculatorPage from '../ChronoReaverCalculatorPage';
 
+// The crown's count-up is animation timing; the tests read the value it settles on.
+vi.mock('../../../hooks/useCountUp', () => ({ useCountUp: (value: number) => value }));
 vi.mock('../../../contexts/ShipsContext', () => ({
     useShips: () => ({ ships: [], getShipById: () => undefined }),
 }));

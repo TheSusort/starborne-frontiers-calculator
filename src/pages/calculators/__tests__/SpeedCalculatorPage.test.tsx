@@ -5,6 +5,8 @@ import { MemoryRouter } from 'react-router-dom';
 import SpeedCalculatorPage from '../SpeedCalculatorPage';
 import type { SelectedGameBuff } from '../../../types/calculator';
 
+// The crown's count-up is animation timing; the tests read the value it settles on.
+vi.mock('../../../hooks/useCountUp', () => ({ useCountUp: (value: number) => value }));
 vi.mock('../../../contexts/ShipsContext', () => ({
     useShips: () => ({ ships: [], getShipById: () => undefined }),
 }));
@@ -63,7 +65,7 @@ const setTarget = (label: 'Minimum' | 'Maximum', value: string) =>
 afterEach(cleanup);
 
 describe('SpeedCalculatorPage crown', () => {
-    it('shows the final speed, counting up to it', async () => {
+    it('shows the final speed', async () => {
         renderPage();
         expect(crown()).toBe('120');
         fireEvent.click(screen.getByText('add +35'));
