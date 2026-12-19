@@ -23,6 +23,50 @@ const LOSS = '#f87171';
 
 const MOTION = 'transition-all duration-700 ease-out motion-reduce:transition-none';
 
+/** Closer than this (viewBox units), two centred endpoint labels would overlap. */
+const LABEL_GAP = 44;
+
+/** A band's endpoint labels. Equal endpoints get one centred label; endpoints too close to centre
+ *  both are pushed apart (min right-aligned, max left-aligned) without moving the band. */
+const EndLabels: React.FC<{ bounds: SpeedBounds; left: number; right: number; y: number }> = ({
+    bounds,
+    left,
+    right,
+    y,
+}) => {
+    const label = (x: number, text: string, anchor: 'start' | 'middle' | 'end') => (
+        <text
+            key={`${anchor}-${text}`}
+            x={x}
+            y={y}
+            textAnchor={anchor}
+            className="fill-theme-text font-numeric"
+            fontSize={12}
+        >
+            {text}
+        </text>
+    );
+    const min = bounds.min === null ? null : formatSpeed(bounds.min);
+    const max = bounds.max === null ? null : formatSpeed(bounds.max);
+    if (min !== null && max !== null) {
+        if (min === max) return label((left + right) / 2, min, 'middle');
+        if (right - left < LABEL_GAP) {
+            return (
+                <>
+                    {label(left - 2, min, 'end')}
+                    {label(right + 2, max, 'start')}
+                </>
+            );
+        }
+    }
+    return (
+        <>
+            {min !== null && label(left, min, 'middle')}
+            {max !== null && label(right, max, 'middle')}
+        </>
+    );
+};
+
 /** The target speed band over the base speed band on one shared axis, joined by a funnel that
  *  shows the multiplier between them. */
 export const SpeedBand: React.FC<SpeedBandProps> = ({ target, base, multiplier, ship }) => {
@@ -101,50 +145,8 @@ export const SpeedBand: React.FC<SpeedBandProps> = ({ target, base, multiplier, 
                     strokeDasharray={base.min === null || base.max === null ? '4 3' : undefined}
                 />
 
-                {target.min !== null && (
-                    <text
-                        x={t.left}
-                        y={TARGET_Y - 6}
-                        textAnchor="middle"
-                        className="fill-theme-text font-numeric"
-                        fontSize={12}
-                    >
-                        {formatSpeed(target.min)}
-                    </text>
-                )}
-                {target.max !== null && (
-                    <text
-                        x={t.right}
-                        y={TARGET_Y - 6}
-                        textAnchor="middle"
-                        className="fill-theme-text font-numeric"
-                        fontSize={12}
-                    >
-                        {formatSpeed(target.max)}
-                    </text>
-                )}
-                {base.min !== null && (
-                    <text
-                        x={s.left}
-                        y={BASE_Y + BAND_H + 16}
-                        textAnchor="middle"
-                        className="fill-theme-text font-numeric"
-                        fontSize={12}
-                    >
-                        {formatSpeed(base.min)}
-                    </text>
-                )}
-                {base.max !== null && (
-                    <text
-                        x={s.right}
-                        y={BASE_Y + BAND_H + 16}
-                        textAnchor="middle"
-                        className="fill-theme-text font-numeric"
-                        fontSize={12}
-                    >
-                        {formatSpeed(base.max)}
-                    </text>
-                )}
+                <EndLabels bounds={target} left={t.left} right={t.right} y={TARGET_Y - 6} />
+                <EndLabels bounds={base} left={s.left} right={s.right} y={BASE_Y + BAND_H + 16} />
 
                 {ship && (
                     <g data-testid="speed-ship-marker">

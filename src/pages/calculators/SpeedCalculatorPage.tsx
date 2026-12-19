@@ -39,12 +39,16 @@ const BIG = 'text-[clamp(4rem,10vw,6rem)]';
 const MEDIUM = 'text-[clamp(2.75rem,7vw,4.5rem)]';
 const MESSAGE = 'text-[clamp(1.5rem,3.5vw,2.25rem)] !leading-tight';
 
-/** An input that is empty means no limit. */
-const parseLimit = (raw: string): number | null => {
+/** An empty input means no limit; anything that is not a number of 0 or more is invalid, never
+ *  silently read as no limit. */
+const parseLimit = (raw: string): number | null | 'invalid' => {
     if (raw.trim() === '') return null;
-    const n = parseFloat(raw);
-    return Number.isFinite(n) && n >= 0 ? n : null;
+    const n = Number(raw);
+    return Number.isFinite(n) && n >= 0 ? n : 'invalid';
 };
+
+/** A gap that rounds to 0.00 is still a miss, so it never reads as zero. */
+const formatGap = (gap: number): string => (gap < 0.005 ? '<0.01' : formatSpeed(gap));
 
 const formatModifier = (n: number) => `${n >= 0 ? '+' : '-'}${formatSpeed(Math.abs(n))}%`;
 
@@ -64,44 +68,45 @@ const SpeedCalculatorPage: React.FC = () => {
     const { getEngineeringStatsForShipType } = useEngineeringStats();
     const shipInitialized = useRef(false);
 
-    const getInitialSpeed = (): number => {
-        const shipId = searchParams.get('shipId');
-        if (shipId) {
-            const ship = getShipById(shipId);
-            if (ship) {
-                const engineeringStats = ship.type
-                    ? getEngineeringStatsForShipType(ship.type)
-                    : undefined;
-                const statsBreakdown = calculateTotalStats(
-                    ship.baseStats,
-                    ship.equipment || {},
-                    getGearPiece,
-                    ship.refits,
-                    ship.implants,
-                    engineeringStats,
-                    ship.id
-                );
-                return Math.round(statsBreakdown.final.speed);
-            }
-        }
-        return 120;
+    const speedOf = (ship: Ship): number => {
+        const engineeringStats = ship.type ? getEngineeringStatsForShipType(ship.type) : undefined;
+        const statsBreakdown = calculateTotalStats(
+            ship.baseStats,
+            ship.equipment || {},
+            getGearPiece,
+            ship.refits,
+            ship.implants,
+            engineeringStats,
+            ship.id
+        );
+        return Math.round(statsBreakdown.final.speed);
     };
 
-    const getInitialShip = (): Ship | null => {
+    // A ship opened from the fleet menu (`?shipId=`) starts exactly as if it were picked.
+    const [initial] = useState(() => {
         const shipId = searchParams.get('shipId');
-        if (shipId) {
-            return getShipById(shipId) ?? null;
-        }
-        return null;
-    };
+        const ship = shipId ? (getShipById(shipId) ?? null) : null;
+        return {
+            ship,
+            speed: ship ? speedOf(ship) : 120,
+            buffs: ship ? mergeAutoFill([], buildSkillBuffAutoFill(ship).selfBuffs) : [],
+        };
+    });
 
     const [mode, setMode] = useState<Mode>('final');
-    const [initialSpeed] = useState(getInitialSpeed);
-    const [selectedShip, setSelectedShip] = useState<Ship | null>(getInitialShip);
-    const [baseSpeed, setBaseSpeed] = useState<number>(initialSpeed);
-    const [buffs, setBuffs] = useState<SelectedGameBuff[]>([]);
-    const [targetMin, setTargetMin] = useState<number | null>(100);
-    const [targetMax, setTargetMax] = useState<number | null>(150);
+    const [selectedShip, setSelectedShip] = useState<Ship | null>(initial.ship);
+    /** The picked ship's own speed. The base-speed input starts from it but can be edited; the
+     *  ship marker always reads this. */
+    const [shipSpeed, setShipSpeed] = useState<number>(initial.speed);
+    const [baseSpeed, setBaseSpeed] = useState<number>(initial.speed);
+    const [buffs, setBuffs] = useState<SelectedGameBuff[]>(initial.buffs);
+    const [targetMinRaw, setTargetMinRaw] = useState('100');
+    const [targetMaxRaw, setTargetMaxRaw] = useState('150');
+    const parsedMin = parseLimit(targetMinRaw);
+    const parsedMax = parseLimit(targetMaxRaw);
+    const targetInvalid = parsedMin === 'invalid' || parsedMax === 'invalid';
+    const targetMin = parsedMin === 'invalid' ? null : parsedMin;
+    const targetMax = parsedMax === 'invalid' ? null : parsedMax;
 
     // Clear shipId from URL after initialization
     useEffect(() => {
@@ -114,18 +119,10 @@ const SpeedCalculatorPage: React.FC = () => {
     }, [searchParams, setSearchParams]);
 
     const handleShipSelect = (ship: Ship) => {
-        const engineeringStats = ship.type ? getEngineeringStatsForShipType(ship.type) : undefined;
-        const statsBreakdown = calculateTotalStats(
-            ship.baseStats,
-            ship.equipment || {},
-            getGearPiece,
-            ship.refits,
-            ship.implants,
-            engineeringStats,
-            ship.id
-        );
+        const speed = speedOf(ship);
         setSelectedShip(ship);
-        setBaseSpeed(Math.round(statsBreakdown.final.speed));
+        setShipSpeed(speed);
+        setBaseSpeed(speed);
         const { selfBuffs } = buildSkillBuffAutoFill(ship);
         setBuffs((prev) => mergeAutoFill(prev, selfBuffs));
     };
@@ -171,18 +168,20 @@ const SpeedCalculatorPage: React.FC = () => {
                             type="number"
                             min="0"
                             placeholder="No limit"
-                            value={targetMin ?? ''}
+                            value={targetMinRaw}
                             className="font-numeric tabular-nums"
-                            onChange={(e) => setTargetMin(parseLimit(e.target.value))}
+                            error={parsedMin === 'invalid' ? 'Enter 0 or more' : undefined}
+                            onChange={(e) => setTargetMinRaw(e.target.value)}
                         />
                         <Input
                             label="Maximum"
                             type="number"
                             min="0"
                             placeholder="No limit"
-                            value={targetMax ?? ''}
+                            value={targetMaxRaw}
                             className="font-numeric tabular-nums"
-                            onChange={(e) => setTargetMax(parseLimit(e.target.value))}
+                            error={parsedMax === 'invalid' ? 'Enter 0 or more' : undefined}
+                            onChange={(e) => setTargetMaxRaw(e.target.value)}
                         />
                     </div>
                     <p className="text-xs text-theme-text-secondary">
@@ -218,12 +217,12 @@ const SpeedCalculatorPage: React.FC = () => {
                         />
                     ) : (
                         <BaseNeededResults
-                            range={range}
+                            range={targetInvalid ? { kind: 'invalid' } : range}
                             targetMin={targetMin}
                             targetMax={targetMax}
                             totalModifier={totalModifier}
                             ship={
-                                selectedShip ? { name: selectedShip.name, speed: baseSpeed } : null
+                                selectedShip ? { name: selectedShip.name, speed: shipSpeed } : null
                             }
                             modifierFigure={modifierFigure}
                         />
@@ -277,7 +276,7 @@ const FinalSpeedResults: React.FC<{
 };
 
 const BaseNeededResults: React.FC<{
-    range: BaseSpeedRange;
+    range: BaseSpeedRange | { kind: 'invalid' };
     targetMin: number | null;
     targetMax: number | null;
     totalModifier: number;
@@ -287,7 +286,8 @@ const BaseNeededResults: React.FC<{
     const target = { min: targetMin, max: targetMax };
     let value = '';
     let message: string | null = null;
-    if (range.kind === 'cancelled') message = 'Modifiers cancel all speed';
+    if (range.kind === 'invalid') message = 'Target speeds must be 0 or more';
+    else if (range.kind === 'cancelled') message = 'Modifiers cancel all speed';
     else if (range.kind === 'inverted') message = 'Minimum is above maximum';
     else if (range.kind === 'empty') message = 'No whole base speed fits';
     else value = rangeText(range.whole);
@@ -359,7 +359,7 @@ const BaseNeededResults: React.FC<{
                                     </span>
                                 ) : (
                                     <AlertPulse>
-                                        {formatSpeed(verdict.gap)} too{' '}
+                                        {formatGap(verdict.gap)} too{' '}
                                         {verdict.status === 'slow' ? 'slow' : 'fast'}
                                     </AlertPulse>
                                 )}

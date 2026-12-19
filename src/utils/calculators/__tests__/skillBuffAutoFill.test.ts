@@ -166,6 +166,16 @@ describe('mergeAutoFill', () => {
         expect(result[0].autoFilled).toBeFalsy();
     });
 
+    it('skips an auto-filled tier when a manual entry holds another tier of the same family', () => {
+        // The picker keeps one tier per family; auto-fill follows the same rule, so the manual
+        // tier wins whichever was added first.
+        const result = mergeAutoFill(
+            [makeEntry('Speed Up III')],
+            [makeEntry('Speed Up II', true), makeEntry('Defense Up II', true)]
+        );
+        expect(result.map((b) => b.buffName)).toEqual(['Speed Up III', 'Defense Up II']);
+    });
+
     it('returns existing unchanged when autoFilled is empty', () => {
         const existing = [makeEntry('Attack Up III')];
         expect(mergeAutoFill(existing, [])).toEqual(existing);

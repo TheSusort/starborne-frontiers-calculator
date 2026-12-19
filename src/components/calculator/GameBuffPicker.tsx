@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { ParsedBuffEffects, SelectedGameBuff } from '../../types/calculator';
 import { parseBuffEffects, isStackable, hasDpsEffect } from '../../utils/calculators/buffParser';
+import { buffFamily } from '../../utils/calculators/skillBuffAutoFill';
 import { BUFFS } from '../../constants/buffs';
 import { SearchInput } from '../ui/SearchInput';
 import { Button } from '../ui/Button';
@@ -130,10 +131,8 @@ export const GameBuffPicker: React.FC<GameBuffPickerProps> = ({
         if (selectedNames.has(buff.name)) {
             onChange(value.filter((s) => s.buffName !== buff.name));
         } else {
-            const family = buff.name.replace(/\s+[IVX]+$/, '');
-            const withoutFamily = value.filter(
-                (s) => s.buffName.replace(/\s+[IVX]+$/, '') !== family
-            );
+            const family = buffFamily(buff.name);
+            const withoutFamily = value.filter((s) => buffFamily(s.buffName) !== family);
             onChange([
                 ...withoutFamily,
                 {

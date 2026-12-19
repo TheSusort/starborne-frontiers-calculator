@@ -14,7 +14,17 @@ vi.mock('../../../contexts/InventoryProvider', () => ({
 vi.mock('../../../hooks/useEngineeringStats', () => ({
     useEngineeringStats: () => ({ getEngineeringStatsForShipType: () => undefined }),
 }));
-vi.mock('../../../components/ship/ShipSelector', () => ({ ShipSelector: () => null }));
+// Picking "Valk" selects a ship whose fitted speed is 120.
+vi.mock('../../../utils/ship/statsCalculator', () => ({
+    calculateTotalStats: () => ({ final: { speed: 120 } }),
+}));
+vi.mock('../../../components/ship/ShipSelector', () => ({
+    ShipSelector: ({ onSelect }: { onSelect: (ship: unknown) => void }) => (
+        <button onClick={() => onSelect({ id: 'valk', name: 'Valk', baseStats: {} })}>
+            pick Valk
+        </button>
+    ),
+}));
 // Sidebar imports /favicon.ico?url, which Vitest cannot resolve.
 vi.mock('../../../components/ui/layout/Sidebar', () => ({ Sidebar: () => null }));
 vi.mock('../../../components/seo/Seo', () => ({ default: () => null }));
@@ -108,6 +118,25 @@ describe('SpeedCalculatorPage crown', () => {
         setTarget('Minimum', '200');
         setTarget('Maximum', '150');
         expect(crown()).toBe('Minimum is above maximum');
+    });
+
+    it('reports a negative target instead of reading it as no limit', () => {
+        renderPage();
+        toBaseMode();
+        setTarget('Maximum', '-1');
+        expect(crown()).toBe('Target speeds must be 0 or more');
+        setTarget('Maximum', '');
+        expect(crown()).toBe('100+');
+    });
+
+    it("judges the ship marker on the ship's own speed, not an edited base speed", () => {
+        renderPage();
+        fireEvent.click(screen.getByText('pick Valk'));
+        fireEvent.change(screen.getByLabelText('Base speed'), { target: { value: '200' } });
+        toBaseMode();
+        // Target 100–150 with no buffs: Valk at 120 fits; the edited 200 would be 50 too fast.
+        expect(screen.getByTestId('speed-ship-verdict').textContent).toContain('fits');
+        expect(screen.getByTestId('speed-ship-verdict').textContent).toContain('120');
     });
 
     it('keeps the buffs when the mode changes', () => {
