@@ -124,6 +124,37 @@ describe('deconstructHit', () => {
         expect(deconstructHit(form({ actualDamage: 12000 })).state).toBe('over');
     });
 
+    it('rejects pen at or above 100%, which has no defence to invert', () => {
+        for (const pen of [100, 120]) {
+            const r = deconstructHit(form({ defensePenetration: pen, actualDamage: 5000 }));
+            expect(r.state).toBe('invalid-modifiers');
+            if (r.state === 'invalid-modifiers') expect(r.steps).toHaveLength(6);
+        }
+    });
+
+    it('rejects a defence-buff sum at or below -100%', () => {
+        for (const value of [-100, -150]) {
+            const r = deconstructHit(
+                form({ enemyDefenseBuffs: [{ value, description: '' }], actualDamage: 5000 })
+            );
+            expect(r.state).toBe('invalid-modifiers');
+        }
+    });
+
+    it('still inverts, finitely, just inside the pen bound', () => {
+        const r = ok(form({ defensePenetration: 99, actualDamage: 5000 }));
+        expect(Number.isFinite(r.enemyDefense)).toBe(true);
+    });
+
+    it('lets the incomplete, no-observed and over states win over invalid modifiers', () => {
+        const bad = { defensePenetration: 100 };
+        expect(deconstructHit(form({ ...bad, shipAttack: 0, actualDamage: 5000 })).state).toBe(
+            'incomplete'
+        );
+        expect(deconstructHit(form({ ...bad, actualDamage: 0 })).state).toBe('no-observed');
+        expect(deconstructHit(form({ ...bad, actualDamage: 15000 })).state).toBe('over');
+    });
+
     it('drops the pen card at zero pen, and names the defence buffs only when there are some', () => {
         const none = ok({ ...form(), actualDamage: 5000 });
         expect(none.solve.map((c) => c.key)).toEqual(['reduction', 'hit', 'defence']);

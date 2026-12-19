@@ -85,4 +85,16 @@ describe('DamageDeconstructionPage crown', () => {
         expect(error.textContent).toContain('3,000');
         expect(screen.getByText('Building the hit')).toBeTruthy();
     });
+
+    it('replaces the crown with a message when pen leaves nothing to invert', () => {
+        renderPage();
+        type('Attack', '8000');
+        type('Skill %', '150');
+        type('Observed hit', '6000');
+        type('Defence pen %', '100');
+        expect(screen.queryByTestId('deconstruction-crown-value')).toBeNull();
+        const error = screen.getByTestId('deconstruction-error');
+        expect(error.textContent).toContain('Defence pen must be below 100%');
+        expect(screen.getByText('Building the hit')).toBeTruthy();
+    });
 });

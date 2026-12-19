@@ -323,6 +323,18 @@ const Results: React.FC<{ hit: Deconstruction }> = ({ hit }) => {
                     </p>
                 </div>
             )}
+            {hit.state === 'invalid-modifiers' && (
+                <div
+                    className="space-y-2 border border-red-400/60 bg-red-400/5 px-5 py-4"
+                    data-testid="deconstruction-error"
+                    role="alert"
+                >
+                    <AlertPulse>Those modifiers leave no defence to work back to</AlertPulse>
+                    <p className="text-sm text-theme-text-secondary">
+                        Defence pen must be below 100% and defence debuffs above −100%.
+                    </p>
+                </div>
+            )}
 
             <section aria-labelledby="hit-chain-title" className="space-y-3">
                 <SectionHeading id="hit-chain-title" dot="bg-blue-400">

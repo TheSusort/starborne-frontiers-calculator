@@ -66,6 +66,8 @@ export type Deconstruction =
     | { state: 'incomplete' }
     | ({ state: 'no-observed' } & Chain)
     | ({ state: 'over'; observed: number; over: number } & Chain)
+    /** Pen of 100% or more, or defence buffs summing to -100% or less, leave nothing to invert. */
+    | ({ state: 'invalid-modifiers' } & Chain)
     | ({
           state: 'ok';
           observed: number;
@@ -119,10 +121,15 @@ export const deconstructHit = (form: DamageDeconstructionForm): Deconstruction =
         return { state: 'over', observed, over: observed - undefended, ...chain };
     }
 
+    // Inverting divides by both of these; at or below zero there is no defence to recover.
+    const penDivisor = 1 - form.defensePenetration / 100;
+    const buffDivisor = 1 + defenseBuffSum / 100;
+    if (!(penDivisor > 0) || !(buffDivisor > 0)) return { state: 'invalid-modifiers', ...chain };
+
     const damageReduction = (1 - observed / undefended) * 100;
     const effectiveDefense = defenseForDamageReduction(damageReduction);
-    const beforePen = effectiveDefense / (1 - form.defensePenetration / 100);
-    const baseDefense = beforePen / (1 + defenseBuffSum / 100);
+    const beforePen = effectiveDefense / penDivisor;
+    const baseDefense = beforePen / buffDivisor;
 
     const hasPen = form.defensePenetration > 0;
     const solve: SolveCard[] = [
