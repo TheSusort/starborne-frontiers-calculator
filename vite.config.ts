@@ -16,6 +16,15 @@ const BROWSER_TARGET = ['es2020', 'edge88', 'firefox78', 'chrome87', 'safari15']
 /** three.js and its loaders, reached only through the arcade's ship-model `import()`s. */
 const THREE_CHUNK = 'three-vendor';
 
+// Tests assert en-US number formatting ("3,215"), and `toLocaleString()` without a locale reads
+// the process default, which ICU fixes from LANG/LC_ALL when a process starts. Setting it here,
+// before the fork-pool workers spawn and inherit the environment, keeps a non-English shell
+// (e.g. nb_NO prints "3 215") from failing them. Tripwire: `src/__tests__/testLocale.test.ts`.
+if (process.env.VITEST) {
+    process.env.LANG = 'en_US.UTF-8';
+    process.env.LC_ALL = 'en_US.UTF-8';
+}
+
 // https://vitejs.dev/config/
 export default defineConfig({
     base: '/',
