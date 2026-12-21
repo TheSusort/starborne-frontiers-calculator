@@ -1,4 +1,4 @@
-import { useCallback, useState, useEffect } from 'react';
+import { useCallback, useState, useEffect, useRef } from 'react';
 import { v4 as uuidv4 } from 'uuid';
 import { WishlistEntry } from '../types/wishlist';
 import { supabase } from '../config/supabase';
@@ -10,8 +10,13 @@ import { insertWishlistEntries } from '../utils/wishlist/groupWishlistEntries';
 import { useStorage } from './useStorage';
 
 export const useGearWishlist = () => {
-    const { activeProfileId } = useActiveProfile();
+    const { activeProfileId, profilesLoading } = useActiveProfile();
     const [loading, setLoading] = useState(true);
+    // A read that finishes after the active profile changed is stale and writes nothing.
+    const activeProfileIdRef = useRef(activeProfileId);
+    useEffect(() => {
+        activeProfileIdRef.current = activeProfileId;
+    }, [activeProfileId]);
 
     const { data: entries, setData: setEntries } = useStorage<WishlistEntry[]>({
         key: StorageKey.GEAR_WISHLIST,
@@ -19,6 +24,9 @@ export const useGearWishlist = () => {
     });
 
     const loadEntries = useCallback(async () => {
+        // Signed out, the profiles never load, so only a signed-in read waits for them.
+        if (activeProfileId && profilesLoading) return;
+        if (activeProfileIdRef.current !== activeProfileId) return;
         try {
             setLoading(true);
             if (activeProfileId) {
@@ -30,6 +38,7 @@ export const useGearWishlist = () => {
 
                 // PGRST116 = "no rows returned" — user has no wishlist row yet, that's fine
                 if (error && error.code !== 'PGRST116') throw error;
+                if (activeProfileIdRef.current !== activeProfileId) return;
                 if (data) {
                     void setEntries(data.entries as WishlistEntry[]);
                 }
@@ -37,9 +46,9 @@ export const useGearWishlist = () => {
         } catch (error) {
             console.error('Error loading gear wishlist:', error);
         } finally {
-            setLoading(false);
+            if (activeProfileIdRef.current === activeProfileId) setLoading(false);
         }
-    }, [activeProfileId, setEntries]);
+    }, [activeProfileId, profilesLoading, setEntries]);
 
     useEffect(() => {
         void loadEntries();
@@ -52,15 +61,16 @@ export const useGearWishlist = () => {
         return () => window.removeEventListener('app:signout', handleSignOut);
     }, [setEntries]);
 
-    // Reload on profile switch
+    // Only clear on profile switch: the new id has not rendered yet, and the load effect reads
+    // it once it has.
     useEffect(() => {
         const handleProfileSwitch = () => {
+            activeProfileIdRef.current = null;
             void setEntries([]);
-            void loadEntries();
         };
         window.addEventListener(PROFILE_SWITCH_EVENT, handleProfileSwitch);
         return () => window.removeEventListener(PROFILE_SWITCH_EVENT, handleProfileSwitch);
-    }, [loadEntries, setEntries]);
+    }, [setEntries]);
 
     const upsertToSupabase = useCallback(
         async (updatedEntries: WishlistEntry[]) => {

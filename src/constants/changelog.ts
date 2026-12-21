@@ -24,6 +24,10 @@ export const UNRELEASED_CHANGES: string[] = [
     'Simulation: moving implants from other ships now saves correctly.',
     'Simulation: unequipping gear or implants now saves.',
     'Simulation: saving no longer jumps back to the ship you arrived with.',
+    'Profiles: switching profile no longer carries over wishlist, loadouts or encounters.',
+    'Loadouts: team loadouts with empty gear slots now save.',
+    'Loadouts: a failed save no longer reports success.',
+    'Loadouts: picking gear on a loadout now changes only that slot.',
 ];
 
 export const CHANGELOG: ChangelogEntry[] = [

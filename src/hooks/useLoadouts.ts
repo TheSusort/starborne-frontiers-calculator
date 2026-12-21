@@ -1,4 +1,4 @@
-import { useCallback, useState, useEffect } from 'react';
+import { useCallback, useState, useEffect, useRef } from 'react';
 import { v4 as uuidv4 } from 'uuid';
 import { Loadout, TeamLoadout } from '../types/loadout';
 import { GearSlotName } from '../constants';
@@ -14,10 +14,21 @@ import { isSupabaseSyncEnabled } from '../utils/syncUtils';
 import { useStorage } from './useStorage';
 import { useNotification } from './useNotification';
 
+const DUPLICATE_GEAR = 'Invalid team loadout: Duplicate gear pieces detected';
+
+/** A loadout's slots that hold a piece; an empty one can be `undefined` or ''. */
+const filledSlots = (equipment: Partial<Record<string, string>>): [string, string][] =>
+    Object.entries(equipment).filter((entry): entry is [string, string] => !!entry[1]);
+
 export const useLoadouts = () => {
     const { addNotification } = useNotification();
-    const { activeProfileId } = useActiveProfile();
+    const { activeProfileId, profilesLoading } = useActiveProfile();
     const [loading, setLoading] = useState(true);
+    // A read that finishes after the active profile changed is stale and writes nothing.
+    const activeProfileIdRef = useRef(activeProfileId);
+    useEffect(() => {
+        activeProfileIdRef.current = activeProfileId;
+    }, [activeProfileId]);
 
     // Use useStorage for loadouts
     const { data: loadouts, setData: setLoadouts } = useStorage<Loadout[]>({
@@ -32,6 +43,9 @@ export const useLoadouts = () => {
     });
 
     const loadLoadouts = useCallback(async () => {
+        // Signed out, the profiles never load, so only a signed-in read waits for them.
+        if (activeProfileId && profilesLoading) return;
+        if (activeProfileIdRef.current !== activeProfileId) return;
         try {
             setLoading(true);
 
@@ -60,6 +74,7 @@ export const useLoadouts = () => {
                     .eq('user_id', activeProfileId);
 
                 if (teamLoadoutError) throw teamLoadoutError;
+                if (activeProfileIdRef.current !== activeProfileId) return;
 
                 // Update both Supabase and localStorage through useStorage
                 void setLoadouts(loadoutData.map(transformLoadout));
@@ -69,9 +84,9 @@ export const useLoadouts = () => {
             console.error('Error loading loadouts:', error);
             addNotification('error', 'Failed to load loadouts');
         } finally {
-            setLoading(false);
+            if (activeProfileIdRef.current === activeProfileId) setLoading(false);
         }
-    }, [activeProfileId, addNotification, setLoadouts, setTeamLoadouts]);
+    }, [activeProfileId, profilesLoading, addNotification, setLoadouts, setTeamLoadouts]);
 
     useEffect(() => {
         void loadLoadouts();
@@ -90,18 +105,19 @@ export const useLoadouts = () => {
         };
     }, [setLoadouts, setTeamLoadouts]);
 
-    // Reload loadouts when the active profile switches.
+    // Only clear on profile switch: the new id has not rendered yet, and the load effect reads
+    // it once it has.
     useEffect(() => {
         const handleProfileSwitch = () => {
+            activeProfileIdRef.current = null;
             void setLoadouts([]);
             void setTeamLoadouts([]);
-            void loadLoadouts();
         };
         window.addEventListener(PROFILE_SWITCH_EVENT, handleProfileSwitch);
         return () => {
             window.removeEventListener(PROFILE_SWITCH_EVENT, handleProfileSwitch);
         };
-    }, [loadLoadouts, setLoadouts, setTeamLoadouts]);
+    }, [setLoadouts, setTeamLoadouts]);
 
     const addLoadout = useCallback(
         async (loadout: Omit<Loadout, 'id' | 'createdAt'>) => {
@@ -145,13 +161,11 @@ export const useLoadouts = () => {
                 if (loadoutError) throw loadoutError;
 
                 // Create equipment records
-                const equipmentRecords = Object.entries(loadout.equipment).map(
-                    ([slot, gearId]) => ({
-                        loadout_id: loadoutData.id,
-                        slot,
-                        gear_id: gearId,
-                    })
-                );
+                const equipmentRecords = filledSlots(loadout.equipment).map(([slot, gearId]) => ({
+                    loadout_id: loadoutData.id,
+                    slot,
+                    gear_id: gearId,
+                }));
 
                 const { error: equipmentError } = await supabase
                     .from('loadout_equipment')
@@ -313,7 +327,7 @@ export const useLoadouts = () => {
         const usedGear = new Set<string>();
 
         for (const loadout of shipLoadouts) {
-            for (const gearId of Object.values(loadout.equipment)) {
+            for (const [, gearId] of filledSlots(loadout.equipment)) {
                 if (usedGear.has(gearId)) {
                     return false;
                 }
@@ -327,7 +341,8 @@ export const useLoadouts = () => {
     const addTeamLoadout = useCallback(
         async (teamLoadout: Omit<TeamLoadout, 'id' | 'createdAt'>) => {
             if (!validateTeamLoadout(teamLoadout.shipLoadouts)) {
-                throw new Error('Invalid team loadout: Duplicate gear pieces detected');
+                addNotification('error', DUPLICATE_GEAR);
+                throw new Error(DUPLICATE_GEAR);
             }
 
             const timestamp = Date.now();
@@ -382,7 +397,7 @@ export const useLoadouts = () => {
 
                 // Create equipment records
                 const equipmentRecords = teamLoadout.shipLoadouts.flatMap((loadout) =>
-                    Object.entries(loadout.equipment).map(([slot, gearId]) => ({
+                    filledSlots(loadout.equipment).map(([slot, gearId]) => ({
                         team_loadout_id: teamLoadoutData.id,
                         ship_id: loadout.shipId,
                         slot,
@@ -442,7 +457,8 @@ export const useLoadouts = () => {
             updates?: { name?: string }
         ) => {
             if (!validateTeamLoadout(shipLoadouts)) {
-                throw new Error('Invalid team loadout: Duplicate gear pieces detected');
+                addNotification('error', DUPLICATE_GEAR);
+                throw new Error(DUPLICATE_GEAR);
             }
 
             // Create backup of current state for potential rollback
@@ -513,7 +529,7 @@ export const useLoadouts = () => {
 
                 // Create new equipment records
                 const equipmentRecords = shipLoadouts.flatMap((loadout) =>
-                    Object.entries(loadout.equipment).map(([slot, gearId]) => ({
+                    filledSlots(loadout.equipment).map(([slot, gearId]) => ({
                         team_loadout_id: id,
                         ship_id: loadout.shipId,
                         slot,
