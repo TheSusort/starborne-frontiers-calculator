@@ -933,7 +933,7 @@ describe('B3 Task 1 — reactive suppression: (a) on-attacked self-buff suppress
          */
         const bus = createEventBus();
         const buffApplied: CombatEvent[] = [];
-        bus.on('buff-applied', (e) => buffApplied.push(e as CombatEvent));
+        bus.on('buff-applied', (e) => buffApplied.push(e));
 
         runCombat({
             attack: 0,
@@ -1072,7 +1072,7 @@ describe('B3 Task 1 — reactive suppression: (b) start-of-round self-buff suppr
          */
         const bus = createEventBus();
         const buffApplied: CombatEvent[] = [];
-        bus.on('buff-applied', (e) => buffApplied.push(e as CombatEvent));
+        bus.on('buff-applied', (e) => buffApplied.push(e));
 
         runCombat({
             attack: 0, // focus deals no damage; only stasis inflict matters
@@ -1262,7 +1262,7 @@ describe('B3 Task 1 — reactive suppression: (d) non-stasised focus — on-atta
          */
         const bus = createEventBus();
         const buffApplied: CombatEvent[] = [];
-        bus.on('buff-applied', (e) => buffApplied.push(e as CombatEvent));
+        bus.on('buff-applied', (e) => buffApplied.push(e));
 
         runCombat({
             attack: 0,
@@ -1590,7 +1590,7 @@ describe('B3 Task 2 — direct-damage break', () => {
          */
         const bus = createEventBus();
         const buffApplied: CombatEvent[] = [];
-        bus.on('buff-applied', (e) => buffApplied.push(e as CombatEvent));
+        bus.on('buff-applied', (e) => buffApplied.push(e));
 
         runCombat({
             attack: 0,

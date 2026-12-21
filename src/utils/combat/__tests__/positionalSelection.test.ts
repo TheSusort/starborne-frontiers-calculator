@@ -93,7 +93,7 @@ const BASE = (selection: ParsedTarget['selection']): CombatEngineInput => ({
 const focusAbilityTargetId = (input: CombatEngineInput): string | undefined => {
     const bus = createEventBus();
     const events: CombatEvent[] = [];
-    bus.on('ability-performed', (e) => events.push(e as CombatEvent));
+    bus.on('ability-performed', (e) => events.push(e));
     runCombat({ ...input, bus });
     const focusPerformed = events.find(
         (e) => e.type === 'ability-performed' && e.actorId === 'attacker'
@@ -186,7 +186,7 @@ const teamActorAt = (
 const teamAbilityTargetId = (input: CombatEngineInput, teamId: string): string | undefined => {
     const bus = createEventBus();
     const events: CombatEvent[] = [];
-    bus.on('ability-performed', (e) => events.push(e as CombatEvent));
+    bus.on('ability-performed', (e) => events.push(e));
     runCombat({ ...input, bus });
     const teamPerformed = events.find(
         (e) => e.type === 'ability-performed' && e.actorId === teamId
@@ -259,7 +259,7 @@ const damagingEnemyAt = (
 const hpChangedTargets = (input: CombatEngineInput): Set<string> => {
     const bus = createEventBus();
     const events: CombatEvent[] = [];
-    bus.on('hp-changed', (e) => events.push(e as CombatEvent));
+    bus.on('hp-changed', (e) => events.push(e));
     runCombat({ ...input, bus });
     return new Set(
         events
@@ -513,7 +513,7 @@ const reactiveProvokerTeamActorAt = (
 const enemyAbilityTargetIds = (input: CombatEngineInput, enemyId: string): string[] => {
     const bus = createEventBus();
     const events: CombatEvent[] = [];
-    bus.on('ability-performed', (e) => events.push(e as CombatEvent));
+    bus.on('ability-performed', (e) => events.push(e));
     runCombat({ ...input, bus });
     return events
         .filter(

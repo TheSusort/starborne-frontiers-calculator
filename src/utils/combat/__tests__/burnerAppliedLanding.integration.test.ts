@@ -144,7 +144,7 @@ const run = (input: CombatEngineInput, sourceId = 'attacker') => {
     const bus = createEventBus();
     const events: CombatEvent[] = [];
     for (const type of ['debuff-applied', 'dot-applied'] as const)
-        bus.on(type, (e) => events.push(e as CombatEvent));
+        bus.on(type, (e) => events.push(e));
     runCombat({ ...input, bus });
     return {
         seed: events.filter(

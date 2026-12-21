@@ -227,7 +227,7 @@ const run = (input: CombatEngineInput) => {
         'debuff-resisted',
         'buff-expired',
     ] as const)
-        bus.on(type, (e) => events.push(e as CombatEvent));
+        bus.on(type, (e) => events.push(e));
     runCombat({ ...input, bus });
     return events;
 };

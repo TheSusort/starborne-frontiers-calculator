@@ -238,7 +238,7 @@ const run = (input: CombatEngineInput) => {
     const bus = createEventBus();
     const events: CombatEvent[] = [];
     for (const type of ['charge-changed', 'dot-applied'] as const)
-        bus.on(type, (e) => events.push(e as CombatEvent));
+        bus.on(type, (e) => events.push(e));
     runCombat({ ...input, bus });
     return events;
 };

@@ -163,7 +163,7 @@ const engineBase = (
 const focusDamages = (input: CombatEngineInput): number[] => {
     const bus = createEventBus();
     const events: CombatEvent[] = [];
-    bus.on('ability-performed', (e) => events.push(e as CombatEvent));
+    bus.on('ability-performed', (e) => events.push(e));
     runCombat({ ...input, bus });
     return events
         .filter(

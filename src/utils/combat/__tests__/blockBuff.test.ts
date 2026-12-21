@@ -196,7 +196,7 @@ describe('Block Buff — firing-skill self-buff guard (engine)', () => {
     it('a Block-Buffed focus actor does NOT gain its self-buff once the Block Buff is live', () => {
         const bus = createEventBus();
         const events: CombatEvent[] = [];
-        bus.on('buff-applied', (e) => events.push(e as CombatEvent));
+        bus.on('buff-applied', (e) => events.push(e));
 
         runCombat(
             blockBuffEngineBase({
@@ -217,7 +217,7 @@ describe('Block Buff — firing-skill self-buff guard (engine)', () => {
     it('control: WITHOUT Block Buff the same focus actor gains its self-buff every round (non-vacuity)', () => {
         const bus = createEventBus();
         const events: CombatEvent[] = [];
-        bus.on('buff-applied', (e) => events.push(e as CombatEvent));
+        bus.on('buff-applied', (e) => events.push(e));
 
         runCombat(
             blockBuffEngineBase({
@@ -306,7 +306,7 @@ describe('Block Buff — reactive-buff executor guard (engine)', () => {
     it('a Block-Buffed recipient is skipped by an all-allies reactive grant, but a non-Block-Buffed ally still receives it', () => {
         const bus = createEventBus();
         const events: CombatEvent[] = [];
-        bus.on('buff-applied', (e) => events.push(e as CombatEvent));
+        bus.on('buff-applied', (e) => events.push(e));
 
         runCombat(
             blockBuffEngineBase({

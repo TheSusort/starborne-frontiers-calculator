@@ -131,8 +131,8 @@ const BASE = (over: Partial<CombatEngineInput> = {}): CombatEngineInput => ({
 const run = (input: CombatEngineInput) => {
     const bus = createEventBus();
     const events: CombatEvent[] = [];
-    bus.on('bomb-detonated', (e) => events.push(e as CombatEvent));
-    bus.on('buff-applied', (e) => events.push(e as CombatEvent));
+    bus.on('bomb-detonated', (e) => events.push(e));
+    bus.on('buff-applied', (e) => events.push(e));
     const result = runCombat({ ...input, bus });
     return { events, result };
 };
@@ -219,8 +219,8 @@ describe('Lingshe Stealth-on-detonate — team symmetry (enemy-side Lingshe)', (
     it('an enemy-side Lingshe gains Stealth from HER own forced detonation on a player bomb', () => {
         const bus = createEventBus();
         const events: CombatEvent[] = [];
-        bus.on('bomb-detonated', (e) => events.push(e as CombatEvent));
-        bus.on('buff-applied', (e) => events.push(e as CombatEvent));
+        bus.on('bomb-detonated', (e) => events.push(e));
+        bus.on('buff-applied', (e) => events.push(e));
         runCombat({
             attack: 0,
             crit: 0,

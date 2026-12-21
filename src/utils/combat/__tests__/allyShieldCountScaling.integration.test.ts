@@ -173,7 +173,7 @@ const base = (over: Partial<CombatEngineInput>): CombatEngineInput => ({
 const castDamage = (input: CombatEngineInput, actorId = 'attacker'): number => {
     const bus = createEventBus();
     const events: CombatEvent[] = [];
-    bus.on('ability-performed', (e) => events.push(e as CombatEvent));
+    bus.on('ability-performed', (e) => events.push(e));
     runCombat({ ...input, bus });
     const hit = events.find((e) => e.type === 'ability-performed' && e.actorId === actorId);
     return hit && hit.type === 'ability-performed' ? (hit.damage ?? 0) : NaN;
@@ -310,8 +310,8 @@ describe('ally-shield-count scaling — DIRECT damage only', () => {
         for (let i = 0; i < shieldedAllies; i++) allies.push(ally(i, true));
         const bus = createEventBus();
         const events: CombatEvent[] = [];
-        bus.on('ability-performed', (e) => events.push(e as CombatEvent));
-        bus.on('dot-ticked', (e) => events.push(e as CombatEvent));
+        bus.on('ability-performed', (e) => events.push(e));
+        bus.on('dot-ticked', (e) => events.push(e));
         runCombat({
             ...base({
                 shipSkills: corrosionKit(),

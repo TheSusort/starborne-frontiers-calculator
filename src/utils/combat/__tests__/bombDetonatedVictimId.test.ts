@@ -85,7 +85,7 @@ const collectBombDetonated = (input: CombatEngineInput) => {
     idCounter = 0;
     const bus = createEventBus();
     const events: CombatEvent[] = [];
-    bus.on('bomb-detonated', (e) => events.push(e as CombatEvent));
+    bus.on('bomb-detonated', (e) => events.push(e));
     runCombat({ ...input, bus });
     return events;
 };

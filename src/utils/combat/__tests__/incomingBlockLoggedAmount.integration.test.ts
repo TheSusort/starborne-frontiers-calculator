@@ -122,7 +122,7 @@ const run = (side: 'player' | 'enemy', block?: Block) => {
     const { input, idOf } = mirrorBoard({ caster: [victim], other: [a1, a2], numRounds: 1 }, side);
     const bus = createEventBus();
     const events: CombatEvent[] = [];
-    for (const t of LOG_EVENT_TYPES) bus.on(t, (e) => events.push(e as CombatEvent));
+    for (const t of LOG_EVENT_TYPES) bus.on(t, (e) => events.push(e));
     const leechBy: Record<string, number> = {};
     const onHeal = (casterId: string, amount: number) => {
         const spec = ['a1', 'a2'].find((s) => idOf(s) === casterId);
@@ -249,7 +249,7 @@ const counterRun = (side: 'player' | 'enemy', block: boolean) => {
     const { input, idOf } = mirrorBoard({ caster: [owner], other: [carrier], numRounds: 1 }, side);
     const bus = createEventBus();
     const events: CombatEvent[] = [];
-    for (const t of LOG_EVENT_TYPES) bus.on(t, (e) => events.push(e as CombatEvent));
+    for (const t of LOG_EVENT_TYPES) bus.on(t, (e) => events.push(e));
     let ownerLeech = 0;
     const onHeal = (casterId: string, amount: number) => {
         if (casterId === idOf('owner')) ownerLeech += amount;

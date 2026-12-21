@@ -210,7 +210,7 @@ const baseEngineInput = (overrides: Partial<CombatEngineInput> = {}): CombatEngi
 const infernoTicksByRound = (input: CombatEngineInput): number[] => {
     const bus = createEventBus();
     const events: CombatEvent[] = [];
-    bus.on('dot-ticked', (e) => events.push(e as CombatEvent));
+    bus.on('dot-ticked', (e) => events.push(e));
     const result = runCombat({ ...input, bus });
     const byRound: number[] = new Array(result.rounds.length).fill(0);
     for (const e of events) {

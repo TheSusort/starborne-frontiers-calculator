@@ -163,7 +163,7 @@ describe('PR7 Task 8 — bombs bypass incoming/outgoing damage modifiers (DIRECT
     it('Case 1 (positional): a positioned victim carrying Inc. Damage Down II (-30%) takes the RAW bomb burst, unscaled', () => {
         const bus = createEventBus();
         const bombEvents: CombatEvent[] = [];
-        bus.on('bomb-detonated', (e) => bombEvents.push(e as CombatEvent));
+        bus.on('bomb-detonated', (e) => bombEvents.push(e));
 
         // Victim carries a 2 × 1000 timed bomb (countdown 2). On its OWN turn the countdown
         // decrements: round 1 → 1 (no burst), round 2 → 0 (BURST). Raw burst = 2 × 1000 = 2000.
@@ -240,7 +240,7 @@ describe('PR7 Task 8 — bombs bypass incoming/outgoing damage modifiers (DIRECT
     it('Case 2: the bombed enemy under Out. Damage Up (+50%) bursts its bomb at the RAW value', () => {
         const bus = createEventBus();
         const bombEvents: CombatEvent[] = [];
-        bus.on('bomb-detonated', (e) => bombEvents.push(e as CombatEvent));
+        bus.on('bomb-detonated', (e) => bombEvents.push(e));
 
         // "Out. Damage Up" debuff on the bombed sink: incomingDamage +50. This WOULD scale a
         // DIRECT hit by ×1.50 — but it must NOT touch the bomb burst. Timed/active so it lives

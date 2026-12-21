@@ -196,8 +196,8 @@ const playerScenarioInput = (paracelsusSlots: ShipSkills['slots']): CombatEngine
 function runScenario(input: CombatEngineInput) {
     const bus = createEventBus();
     const events: CombatEvent[] = [];
-    bus.on('ship-destroyed', (e) => events.push(e as CombatEvent));
-    bus.on('buff-applied', (e) => events.push(e as CombatEvent));
+    bus.on('ship-destroyed', (e) => events.push(e));
+    bus.on('buff-applied', (e) => events.push(e));
     const { rounds } = runCombat({ ...input, bus });
     return { events, dealt: dealtBySource(rounds) };
 }

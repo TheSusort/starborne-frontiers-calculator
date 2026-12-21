@@ -81,7 +81,7 @@ const overrideApplications = (input: CombatEngineInput): number => {
     idCounter = 0;
     const bus = createEventBus();
     const events: CombatEvent[] = [];
-    bus.on('buff-applied', (e) => events.push(e as CombatEvent));
+    bus.on('buff-applied', (e) => events.push(e));
     runCombat({ ...input, bus });
     return events.filter(
         (e) => e.type === 'buff-applied' && e.buffName === 'Defensive Affinity Override'

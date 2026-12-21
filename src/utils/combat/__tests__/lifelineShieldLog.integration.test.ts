@@ -188,7 +188,7 @@ const run = () => {
     const events: CombatEvent[] = [];
     // Subscribe EXACTLY the production log surface (battleSimulator's LOG_EVENT_TYPES) so a shield
     // line that exists only on an unsubscribed event type still counts as invisible.
-    for (const t of LOG_EVENT_TYPES) bus.on(t, (e) => events.push(e as CombatEvent));
+    for (const t of LOG_EVENT_TYPES) bus.on(t, (e) => events.push(e));
     const result = runCombat({ ...INPUT(), bus });
     const roster = [
         { actorId: 'attacker', side: 'player' as const, name: 'Focus' },

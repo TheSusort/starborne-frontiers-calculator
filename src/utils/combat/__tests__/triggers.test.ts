@@ -3149,8 +3149,8 @@ describe('on-attacked engine integration (Task 8)', () => {
         // of the round it was triggered (drain runs within the same turn body).
         const events: CombatEvent[] = [];
         const bus = createEventBus();
-        bus.on('attacked', (e) => events.push(e as CombatEvent));
-        bus.on('buff-applied', (e) => events.push(e as CombatEvent));
+        bus.on('attacked', (e) => events.push(e));
+        bus.on('buff-applied', (e) => events.push(e));
 
         runCombat(
             baseInput({
@@ -3191,7 +3191,7 @@ describe('on-attacked engine integration (Task 8)', () => {
         // Focus has NO on-attacked ability; the enemy still attacks.
         const events: CombatEvent[] = [];
         const bus = createEventBus();
-        bus.on('buff-applied', (e) => events.push(e as CombatEvent));
+        bus.on('buff-applied', (e) => events.push(e));
 
         runCombat(
             baseInput({
@@ -3223,7 +3223,7 @@ describe('on-attacked engine integration (Task 8)', () => {
         // runPlayerTurn from running for the enemy attacker → no `attacked` events after round 1.
         const attackedEvents: CombatEvent[] = [];
         const bus = createEventBus();
-        bus.on('attacked', (e) => attackedEvents.push(e as CombatEvent));
+        bus.on('attacked', (e) => attackedEvents.push(e));
 
         runCombat(
             baseInput({
@@ -3482,7 +3482,7 @@ describe('Phase 4c Task 5: counter-debuff routing via eventCtx.counterTargetId',
     it('routes debuff to the counterTargetId store when eventCtx carries one', () => {
         const ctx = buildCtx();
         const emitted: Array<{ type: string; targetId?: string }> = [];
-        ctx.bus.on('debuff-applied', (e) => emitted.push(e as { type: string; targetId?: string }));
+        ctx.bus.on('debuff-applied', (e) => emitted.push(e));
 
         executeIntent(makeDebuffIntent('enemy-1'), ctx);
 
@@ -3502,7 +3502,7 @@ describe('Phase 4c Task 5: counter-debuff routing via eventCtx.counterTargetId',
     it('NO-OPS when no eventCtx is present (SP-4c-2d: was the default store + ctx.enemy.id)', () => {
         const ctx = buildCtx();
         const emitted: Array<{ type: string; targetId?: string }> = [];
-        ctx.bus.on('debuff-applied', (e) => emitted.push(e as { type: string; targetId?: string }));
+        ctx.bus.on('debuff-applied', (e) => emitted.push(e));
 
         executeIntent(makeDebuffIntent(), ctx);
 
@@ -3686,9 +3686,7 @@ describe('debuff-resisted reports the resolved counter target (combat-log fideli
             // the honest answer, supplied explicitly rather than by omission.
             lowestHpAllyIdFor: () => undefined,
         };
-        ctx.bus.on('debuff-resisted', (e) =>
-            emitted.push(e as { type: string; targetId?: string })
-        );
+        ctx.bus.on('debuff-resisted', (e) => emitted.push(e));
 
         executeIntent(makeResistableDebuffIntent('enemy-attacker-99'), ctx);
 
@@ -3774,7 +3772,7 @@ describe('Phase 4c PR 2 Task 4: damagedAllyId recipient routing', () => {
         const ctx = buildBuffCtx();
         const applySpy = vi.spyOn(ctx.statusEngine, 'applyTimedAbilityStatus');
         const buffEvents: Array<{ actorId?: string }> = [];
-        ctx.bus.on('buff-applied', (e) => buffEvents.push(e as { actorId?: string }));
+        ctx.bus.on('buff-applied', (e) => buffEvents.push(e));
 
         executeIntent(makeBuffIntent('tank'), ctx);
 
@@ -3791,7 +3789,7 @@ describe('Phase 4c PR 2 Task 4: damagedAllyId recipient routing', () => {
         const ctx = buildBuffCtx();
         const applySpy = vi.spyOn(ctx.statusEngine, 'applyTimedAbilityStatus');
         const buffEvents: Array<{ actorId?: string }> = [];
-        ctx.bus.on('buff-applied', (e) => buffEvents.push(e as { actorId?: string }));
+        ctx.bus.on('buff-applied', (e) => buffEvents.push(e));
 
         executeIntent(makeBuffIntent(), ctx);
 
@@ -4098,9 +4096,9 @@ describe('on-ally-attacked engine integration (scenario 16)', () => {
         idCounter = 0;
         const events: CombatEvent[] = [];
         const bus = createEventBus();
-        bus.on('attacked', (e) => events.push(e as CombatEvent));
-        bus.on('buff-applied', (e) => events.push(e as CombatEvent));
-        bus.on('debuff-applied', (e) => events.push(e as CombatEvent));
+        bus.on('attacked', (e) => events.push(e));
+        bus.on('buff-applied', (e) => events.push(e));
+        bus.on('debuff-applied', (e) => events.push(e));
         runCombat(
             baseInput({
                 shipSkills: { slots: [] }, // focus actor: no reactives

@@ -94,7 +94,7 @@ const run = (input: CombatEngineInput, start: StartHp) => {
     const bus = createEventBus();
     const events: CombatEvent[] = [];
     for (const type of ['buff-applied', 'charge-changed', 'heal-performed', 'skill-fired'] as const)
-        bus.on(type, (e) => events.push(e as CombatEvent));
+        bus.on(type, (e) => events.push(e));
     const actors = new Map<string, CombatActor>();
     runCombat({ ...input, bus, __testTapActors: tapStartHp(start, actors) });
     return { events, actors };
