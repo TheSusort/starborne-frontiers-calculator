@@ -16,6 +16,9 @@ import { Select } from '../../components/ui/Select';
 import { getGearSet } from '../../constants/gearSets';
 import { tryDecodeGearStats } from '../../utils/gear/statsCodec';
 
+/** Makes a string match only itself in a LIKE pattern (`*` is PostgREST's alias for `%`). */
+const literalLikePattern = (value: string): string => value.replace(/[\\%_*]/g, '\\$&');
+
 interface LeaderboardEntry {
     ship: Ship & { _gearMap?: Map<string, any>; _implantMap?: Map<string, any> };
     score: number;
@@ -70,7 +73,7 @@ export const LeaderboardPage: React.FC = () => {
                         ship_implants (*, inventory_items (*) )
                     `
                     )
-                    .ilike('name', `%${decodeURIComponent(shipName)}%`);
+                    .ilike('name', literalLikePattern(shipName));
 
                 if (fetchError) throw fetchError;
 
@@ -312,7 +315,8 @@ export const LeaderboardPage: React.FC = () => {
         );
     }
 
-    const decodedShipName = shipName ? decodeURIComponent(shipName) : '';
+    // The router has already decoded the param; decoding it again throws on a literal `%`.
+    const decodedShipName = shipName ?? '';
 
     // Get the top score for relative comparison
     const topScore = leaderboardData.length > 0 ? leaderboardData[0].score : 0;

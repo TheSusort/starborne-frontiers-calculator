@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthProvider';
 import { useActiveProfile } from '../contexts/ActiveProfileProvider';
@@ -98,6 +98,8 @@ export const ProfilePage: React.FC = () => {
     const [isPublic, setIsPublic] = useState(false);
     const [usernameError, setUsernameError] = useState<string | null>(null);
     const [checkingUsername, setCheckingUsername] = useState(false);
+    // Counts edits to the username field, so an availability reply can tell it is out of date.
+    const usernameEditRef = useRef(0);
     const [showImportSummary, setShowImportSummary] = useState(
         () => localStorage.getItem(StorageKey.SHOW_IMPORT_SUMMARY) !== 'false'
     );
@@ -188,8 +190,10 @@ export const ProfilePage: React.FC = () => {
     };
 
     const handleUsernameChange = async (value: string) => {
+        const edit = ++usernameEditRef.current;
         setUsername(value);
         setUsernameError(null);
+        setCheckingUsername(false);
 
         if (!value) {
             return; // Empty is allowed
@@ -204,15 +208,16 @@ export const ProfilePage: React.FC = () => {
             setCheckingUsername(true);
             try {
                 const isAvailable = await checkUsernameAvailability(value);
+                if (edit !== usernameEditRef.current) return;
                 if (!isAvailable) {
                     setUsernameError('Username is already taken');
                 }
             } catch (error) {
                 console.error('Error checking username availability:', error);
+                if (edit !== usernameEditRef.current) return;
                 setUsernameError('Error checking username availability');
-            } finally {
-                setCheckingUsername(false);
             }
+            setCheckingUsername(false);
         }
     };
 
