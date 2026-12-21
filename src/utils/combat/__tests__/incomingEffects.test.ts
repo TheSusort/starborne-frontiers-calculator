@@ -76,16 +76,20 @@ const red = (
         condition?: IncomingCondition;
         critFamily?: boolean;
         equipment?: boolean;
+        /** The equipment's `equipmentEffectId` (`implant-…`, `set-…`). Default: a set. */
+        effectId?: string;
         scope?: 'direct' | 'dot' | 'detonation';
     } = {}
 ): Ability => ({
-    id: `r-${pct}-${opts.condition ?? 'always'}-${opts.equipment ? 'eq' : 'kit'}`,
+    id: `r-${pct}-${opts.condition ?? 'always'}-${opts.equipment ? (opts.effectId ?? 'eq') : 'kit'}`,
     type: 'incoming-reduction',
     target: 'self',
     trigger: 'on-cast',
     conditions: [],
     autoFilled: true,
-    ...(opts.equipment ? { source: 'equipment' as const } : {}),
+    ...(opts.equipment
+        ? { source: 'equipment' as const, equipmentEffectId: opts.effectId ?? 'set-TEST' }
+        : {}),
     config: {
         type: 'incoming-reduction',
         scope: opts.scope ?? 'direct',
@@ -128,23 +132,51 @@ describe('incomingReductionPartsForHit (#672 buckets)', () => {
         );
         expect(p).toEqual({ passivePct: 35, separatePcts: [] });
     });
-    it('each equipment reduction is its own separate factor', () => {
+    it('an implant reduction lands in its own implant bucket, apart from ship passives', () => {
         const p = incomingReductionPartsForHit(
             [
-                red(20, { condition: 'self-stealth', equipment: true }),
+                red(20, {
+                    condition: 'self-stealth',
+                    equipment: true,
+                    effectId: 'implant-VOIDSHADE-g1',
+                }),
                 red(25, { condition: 'self-stealth' }),
             ],
             ctx({ victimStealthed: true })
         );
-        expect(p).toEqual({ passivePct: 25, separatePcts: [20] });
+        expect(p).toEqual({ passivePct: 25, separatePcts: [], implantPct: 20 });
     });
-    it('two equipment reductions multiply instead of summing', () => {
+    it('two implant reductions add with each other', () => {
         const parts = incomingReductionPartsForHit(
-            [red(15, { equipment: true }), red(20, { equipment: true })],
+            [
+                red(15, { equipment: true, effectId: 'implant-A-g1' }),
+                red(20, { equipment: true, effectId: 'implant-B-g2' }),
+            ],
             ctx()
         );
-        expect(parts).toEqual({ passivePct: 0, separatePcts: [15, 20] });
-        expect(composeIncomingFactor(0, parts)).toBeCloseTo(0.85 * 0.8, 6);
+        expect(parts).toEqual({ passivePct: 0, separatePcts: [], implantPct: 35 });
+        expect(composeIncomingFactor(0, parts)).toBeCloseTo(0.65, 12);
+    });
+    it('two gear-set reductions add with each other', () => {
+        const parts = incomingReductionPartsForHit(
+            [
+                red(15, { equipment: true, effectId: 'set-A' }),
+                red(20, { equipment: true, effectId: 'set-B' }),
+            ],
+            ctx()
+        );
+        expect(parts).toEqual({ passivePct: 0, separatePcts: [35] });
+    });
+    it('an implant and a gear set are different categories: they multiply', () => {
+        const parts = incomingReductionPartsForHit(
+            [
+                red(15, { equipment: true, effectId: 'set-A' }),
+                red(20, { equipment: true, effectId: 'implant-B-g2' }),
+            ],
+            ctx()
+        );
+        expect(parts).toEqual({ passivePct: 0, separatePcts: [15], implantPct: 20 });
+        expect(composeIncomingFactor(0, parts)).toBeCloseTo(0.85 * 0.8, 12);
     });
     it('Iridium (kit, crit) and Hardened (gear, crit) do not stack: only the larger applies (#673)', () => {
         const abilities = [

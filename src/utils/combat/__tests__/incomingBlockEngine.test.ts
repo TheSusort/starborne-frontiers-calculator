@@ -353,7 +353,9 @@ describe('D-PR3 Task 7 — Shadowguard full block (self-stealth, once-per-round)
 
 /** A synthetic `incoming-reduction` (direct, always on). `equipment` → its own separate factor;
  *  otherwise a ship-kit passive, which sums into the passive bucket. */
-const reductionAbility = (id: string, pct: number, equipment: boolean): Ability => ({
+/** `equipment`: true → a gear-set entry (`set-…`); 'implant' → an implant entry (`implant-…`),
+ *  which a partial block adds into (`composeIncomingFactorWithBlock`). */
+const reductionAbility = (id: string, pct: number, equipment: boolean | 'implant'): Ability => ({
     id,
     type: 'incoming-reduction',
     target: 'self',
@@ -366,7 +368,12 @@ const reductionAbility = (id: string, pct: number, equipment: boolean): Ability 
         pct,
         critFamily: false,
     },
-    ...(equipment ? { source: 'equipment' as const } : {}),
+    ...(equipment
+        ? {
+              source: 'equipment' as const,
+              equipmentEffectId: equipment === 'implant' ? `implant-${id}-g1` : `set-${id}`,
+          }
+        : {}),
 });
 
 /** One passive slot carrying the victim's reductions and, optionally, a forced block. */
@@ -414,12 +421,34 @@ describe('R202 — a partial block composes INSIDE the 70% non-defence cap', () 
         expect(diesAt(build, 601, 'victim')).toBe(false);
     });
 
-    // Uncapped: the block is ASSUMED to be its own factor (R202 cannot tell separate-factor from
-    // buff-sum). Separate 20% → 0.8; with the block 0.8 × 0.5 = 0.4 → 800 + 400 = 1200.
-    it('uncapped victim: the block is its own factor → 800 + 400 = 1200', () => {
+    // The block is an implant: against a GEAR-SET reduction it is a different category and
+    // multiplies. Set 20% → 0.8; with the block 0.8 × 0.5 = 0.4 → 800 + 400 = 1200.
+    it('uncapped victim, set reduction: the block multiplies → 800 + 400 = 1200', () => {
         const build = (hp: number) => run(hp, [reductionAbility('gear-20', 20, true)], true);
         expect(diesAt(build, 1200, 'victim')).toBe(true);
         expect(diesAt(build, 1201, 'victim')).toBe(false);
+    });
+
+    // Against an IMPLANT reduction (a stealthed Voidshade wearer) the block adds into the
+    // implant sum. Implant 20% + block 30% = 50% → 0.5 → 800 + 500 = 1300 (multiplied: 1360).
+    it('uncapped victim, implant reduction: the block adds into it → 800 + 500 = 1300', () => {
+        const build = (hp: number) =>
+            BASE({
+                teamActors: [
+                    playerVictim('victim', 'M4', hp, {
+                        passive: reductionsAndBlockSlot(
+                            [reductionAbility('voidshade-20', 20, 'implant')],
+                            { condition: 'nth-hit-2plus', blockPct: 0.3, oncePerRound: false }
+                        ),
+                    }),
+                ],
+                enemyAttackers: [
+                    offensiveEnemy('enemy-1', 'M1', 'front', 1000),
+                    offensiveEnemy('enemy-2', 'M2', 'front', 1000),
+                ],
+            });
+        expect(diesAt(build, 1300, 'victim')).toBe(true);
+        expect(diesAt(build, 1301, 'victim')).toBe(false);
     });
 
     // Separate 50% → 0.5; with the block 0.25 → floored at 0.30 → 500 + 300 = 800.

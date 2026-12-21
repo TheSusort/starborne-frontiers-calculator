@@ -41,8 +41,12 @@ const IMPLANT_EFFECT_PREFIX = 'implant-';
 export const implantEffectId = (implantName: string, gearId: string): string =>
     `${IMPLANT_EFFECT_PREFIX}${implantName}-${gearId}`;
 
+/** Whether this `equipmentEffectId` names an implant piece's effect (`implantEffectId`). */
+export const isImplantEffectId = (equipmentEffectId: string | undefined): boolean =>
+    equipmentEffectId?.startsWith(IMPLANT_EFFECT_PREFIX) ?? false;
+
 /** Whether the Boost extension applies to a buff from the source with this `equipmentEffectId`:
  *  yes for the wearer's own skills (no id) and gear-set bonuses, no for an implant proc. The rule
  *  is stated at `GEAR_SET_ABILITIES.BOOST`. */
 export const boostExtendsBuffFrom = (equipmentEffectId: string | undefined): boolean =>
-    !equipmentEffectId?.startsWith(IMPLANT_EFFECT_PREFIX);
+    !isImplantEffectId(equipmentEffectId);

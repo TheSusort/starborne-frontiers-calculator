@@ -10,23 +10,32 @@ export const NON_DEFENCE_REDUCTION_CAP_PCT = 70;
 /**
  * A victim's incoming reductions for ONE hit, kept in the buckets the game composes separately
  * (#672, owner-measured). The buff/debuff channel is not here — it travels on the defence profile
- * as `incomingDamageModifierPct`.
+ * as `incomingDamageModifierPct`. Reductions from the SAME source category add; different
+ * categories multiply (owner ruling from the game's own rule text; between categories measured
+ * in #672, within a category not measured).
  *   • `passivePct` — every ship-skill passive reduction that applies (own kit and ally auras).
  *     They ADD with each other. Positive = takes less.
- *   • `separatePcts` — each gear set, implant and squad-leader reduction. Each is its OWN factor.
+ *   • `implantPct` — every implant reduction that applies, summed. A partial incoming block
+ *     (Ironclad) joins this sum ({@link composeIncomingFactorWithBlock}). Absent → 0.
+ *   • `separatePcts` — one entry per other category: the summed gear-set reductions, the summed
+ *     squad-leader reductions, and the crit-family winner. Each entry is its OWN factor.
  *   • `livingAllyFactor` — the product of the victim's per-living-ally reductions, already
  *     evaluated at hit time. Multiplies AFTER the cap and is never floored by it. Absent → 1.
  *   • `uncapped` — the victim is a bounty boss: the 70% floor does not bind it. Absent → capped.
  */
 export interface IncomingReductionParts {
     passivePct: number;
+    implantPct?: number;
     separatePcts: readonly number[];
     livingAllyFactor?: number;
     uncapped?: true;
 }
 
 /** The two fields of {@link IncomingReductionParts} that change how a composed factor is floored. */
-export type IncomingFactorShape = Pick<IncomingReductionParts, 'livingAllyFactor' | 'uncapped'>;
+export type IncomingFactorShape = Pick<
+    IncomingReductionParts,
+    'livingAllyFactor' | 'uncapped' | 'implantPct'
+>;
 
 /** The lowest factor a hit composed under `shape` can legitimately carry. */
 export function incomingFactorFloor(shape: IncomingFactorShape = {}): number {
@@ -42,8 +51,10 @@ export function mergeIncomingReductionParts(
     b: IncomingReductionParts
 ): IncomingReductionParts {
     const livingAllyFactor = (a.livingAllyFactor ?? 1) * (b.livingAllyFactor ?? 1);
+    const implantPct = (a.implantPct ?? 0) + (b.implantPct ?? 0);
     return {
         passivePct: a.passivePct + b.passivePct,
+        ...(implantPct !== 0 ? { implantPct } : {}),
         separatePcts: [...a.separatePcts, ...b.separatePcts],
         ...(livingAllyFactor !== 1 ? { livingAllyFactor } : {}),
         ...(a.uncapped || b.uncapped ? { uncapped: true as const } : {}),
@@ -52,7 +63,8 @@ export function mergeIncomingReductionParts(
 
 /**
  * THE non-defence incoming factor of a direct hit (#672):
- *   (1 + buffs/100) × (1 − passives/100) × Π(1 − separate/100), floored at a 70% reduction.
+ *   (1 + buffs/100) × (1 − passives/100) × (1 − implants/100) × Π(1 − separate/100),
+ *   floored at a 70% reduction.
  * `buffChannelPct` is signed (negative = takes less). The attacker's outgoing modifiers, crit
  * damage and its squad-leader crit term are NOT part of this product and are never capped.
  * A buff-only victim gets exactly `1 + buffChannelPct/100`, so fights without passives or gear
@@ -64,22 +76,24 @@ export function composeIncomingFactor(
 ): number {
     let factor = 1 + buffChannelPct / 100;
     if (parts.passivePct !== 0) factor *= Math.max(0, 1 - parts.passivePct / 100);
+    if (parts.implantPct) factor *= Math.max(0, 1 - parts.implantPct / 100);
     for (const pct of parts.separatePcts) factor *= Math.max(0, 1 - pct / 100);
     factor = Math.max(factor, parts.uncapped ? 0 : 1 - NON_DEFENCE_REDUCTION_CAP_PCT / 100);
     return factor * (parts.livingAllyFactor ?? 1);
 }
 
 /**
- * A direct hit's incoming factor once a PARTIAL incoming-block proc (Ironclad) joins it: the
- * blocked fraction is one more separate factor of {@link composeIncomingFactor}, floored at the
- * same 70% reduction (R202, owner-measured on a capped victim). On an UNCAPPED victim the block is
- * ASSUMED to be its own factor rather than part of a bucket sum — the measurement cannot tell the
- * two apart; implant reductions (Voidshade, Hardened) are separate factors, and this follows them.
- * Exact from the composed factor alone: a floored factor stays floored, and an unfloored one is
- * the unfloored product. A FULL block (`blockedFraction` 1, Shadowguard) is not a reduction and
- * never comes here — the funnel zeroes that hit outside the cap. `shape` is the victim's
- * {@link IncomingFactorShape}: its living-ally factor is divided out before the block joins and
- * multiplied back after, and an uncapped victim has no floor.
+ * A direct hit's incoming factor once a PARTIAL incoming-block proc (Ironclad) joins it. The block
+ * is an implant, so its blocked fraction ADDS into the victim's implant sum (`shape.implantPct`)
+ * of {@link composeIncomingFactor}, and the result is floored at the same 70% reduction (R202,
+ * owner-measured on a capped victim). A stealthed Voidshade wearer (20%) whose Ironclad blocks
+ * 50% takes 1 − 0.70 = 0.30 of the hit, not 0.8 × 0.5 = 0.40.
+ * Exact from the composed factor alone: the implant factor (1 − i) is swapped for (1 − i − b),
+ * a floored factor stays floored, and an unfloored one is the unfloored product. A FULL block
+ * (`blockedFraction` 1, Shadowguard) is not a reduction and never comes here — the funnel zeroes
+ * that hit outside the cap. `shape` is the victim's {@link IncomingFactorShape}: its living-ally
+ * factor is divided out before the block joins and multiplied back after, and an uncapped victim
+ * has no floor.
  */
 export function composeIncomingFactorWithBlock(
     incomingFactor: number,
@@ -88,7 +102,8 @@ export function composeIncomingFactorWithBlock(
 ): number {
     const ally = shape.livingAllyFactor ?? 1;
     const base = ally > 0 ? incomingFactor / ally : 0;
-    const blocked = base * Math.max(0, 1 - blockedFraction);
+    const implant = (shape.implantPct ?? 0) / 100;
+    const blocked = implant >= 1 ? 0 : base * Math.max(0, 1 - blockedFraction / (1 - implant));
     return Math.max(blocked, shape.uncapped ? 0 : 1 - NON_DEFENCE_REDUCTION_CAP_PCT / 100) * ally;
 }
 
@@ -127,11 +142,12 @@ export function composeDotDamageFactor(outgoingPct: number, incomingPct: number)
     return Math.max(0, 1 + outgoingPct / 100) * Math.max(0, 1 + incomingPct / 100);
 }
 
-/** The reduction factor on a DoT tick: passives sum, separate factors multiply, no cap.
+/** The reduction factor on a DoT tick: same buckets as {@link composeIncomingFactor}, no cap.
  *  The ticking victim's `Inc. DoT Damage Up` is not part of it: it is the incoming side of
  *  {@link composeDotDamageFactor}, and this factor multiplies that. */
 export function composeDotReductionFactor(parts: IncomingReductionParts): number {
     let factor = parts.passivePct !== 0 ? Math.max(0, 1 - parts.passivePct / 100) : 1;
+    if (parts.implantPct) factor *= Math.max(0, 1 - parts.implantPct / 100);
     for (const pct of parts.separatePcts) factor *= Math.max(0, 1 - pct / 100);
     return factor;
 }

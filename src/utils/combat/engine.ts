@@ -5705,13 +5705,14 @@ export function runCombat(rawInput: CombatEngineInput): {
             };
             kit = incomingReductionPartsForHit(victimIncoming, ctx);
         }
-        // Squad-leader data is benefit/penalty-phrased (−5 = takes 5% less), so negate.
+        // Squad-leader data is benefit/penalty-phrased (−5 = takes 5% less), so negate. The
+        // flat and crit terms are one source category, so they add into ONE factor
+        // (`IncomingReductionParts`).
         const victimPre = allActorsById.get(victimId)?.preFight;
-        const leader: number[] = [];
-        const baseline = -(victimPre?.incomingDamage ?? 0);
-        if (baseline !== 0) leader.push(baseline);
-        const critTerm = didCrit ? -(victimPre?.incomingCritDamage ?? 0) : 0;
-        if (critTerm !== 0) leader.push(critTerm);
+        const leaderPct =
+            -(victimPre?.incomingDamage ?? 0) -
+            (didCrit ? (victimPre?.incomingCritDamage ?? 0) : 0);
+        const leader: number[] = leaderPct !== 0 ? [leaderPct] : [];
         const auraFactor = allyDamageAuraFactorFor(victimId);
         const withLeader =
             leader.length === 0
@@ -7141,18 +7142,23 @@ export function runCombat(rawInput: CombatEngineInput): {
                         // `composeIncomingFactorWithBlock`). `damage` carries the caller's composed
                         // factor, so it is rescaled from that factor to the blocked one, and the
                         // Protection cascade below divides by the blocked one. A basis-less hit
-                        // folded no incoming composition: its factor reads as 1.
+                        // folded no incoming composition: its factor reads as 1. A Bomb splash
+                        // copy folded none of the victim's implant reduction either, so the
+                        // block has no implant sum to join.
                         const before = redirectBasis?.incomingFactor ?? 1;
+                        const victimParts = redirectBasis
+                            ? hitReductionFor(
+                                  cause?.killerId ?? '',
+                                  victim.id,
+                                  redirectBasis.didCrit
+                              ).parts
+                            : {};
                         const after = composeIncomingFactorWithBlock(
                             before,
                             blocked,
-                            redirectBasis
-                                ? hitReductionFor(
-                                      cause?.killerId ?? '',
-                                      victim.id,
-                                      redirectBasis.didCrit
-                                  ).parts
-                                : {}
+                            cause?.isSplashCopy
+                                ? { ...victimParts, implantPct: undefined }
+                                : victimParts
                         );
                         // A zero composed factor already zeroed the hit; it stays 0.
                         damage = before > 0 ? damage * (after / before) : 0;

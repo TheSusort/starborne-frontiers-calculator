@@ -2,7 +2,9 @@ import { describe, it, expect } from 'vitest';
 import {
     composeIncomingFactor,
     composeIncomingFactorWithBlock,
+    composeDotReductionFactor,
     expectedIncomingFactor,
+    mergeIncomingReductionParts,
 } from '../damageComposition';
 
 describe('expectedIncomingFactor', () => {
@@ -58,6 +60,59 @@ describe('composeIncomingFactorWithBlock (R202)', () => {
 
     it('leaves a capped factor at the cap', () => {
         expect(composeIncomingFactorWithBlock(0.3, 0.5)).toBeCloseTo(0.3, 12);
+    });
+
+    it('adds the block into the victim implant reduction instead of multiplying it', () => {
+        // Stealthed Voidshade (20%) wearer, Ironclad blocks 50%: implants sum to 70% → 0.30.
+        const parts = { passivePct: 0, separatePcts: [], implantPct: 20 };
+        const before = composeIncomingFactor(0, parts);
+        expect(before).toBeCloseTo(0.8, 12);
+        expect(composeIncomingFactorWithBlock(before, 0.5, parts)).toBeCloseTo(0.3, 12);
+    });
+
+    it('with an implant, equals the block joined into the implant sum', () => {
+        for (const parts of [
+            { passivePct: 0, separatePcts: [], implantPct: 12 },
+            { passivePct: 25, separatePcts: [10], implantPct: 20 },
+        ]) {
+            expect(
+                composeIncomingFactorWithBlock(composeIncomingFactor(-10, parts), 0.3, parts)
+            ).toBeCloseTo(
+                composeIncomingFactor(-10, { ...parts, implantPct: parts.implantPct + 30 }),
+                12
+            );
+        }
+    });
+
+    it('with an implant, still floors at the cap', () => {
+        const parts = { passivePct: 30, separatePcts: [], implantPct: 20 };
+        const before = composeIncomingFactor(-20, parts);
+        expect(composeIncomingFactorWithBlock(before, 0.5, parts)).toBeCloseTo(0.3, 12);
+    });
+});
+
+describe('implant reductions add with each other (one category)', () => {
+    it('two implants sum into one factor; a set or leader entry multiplies against them', () => {
+        expect(
+            composeIncomingFactor(0, { passivePct: 0, separatePcts: [], implantPct: 35 })
+        ).toBeCloseTo(0.65, 12);
+        expect(
+            composeIncomingFactor(0, { passivePct: 0, separatePcts: [10], implantPct: 20 })
+        ).toBeCloseTo(0.8 * 0.9, 12);
+    });
+
+    it('merge sums the implant bucket', () => {
+        const merged = mergeIncomingReductionParts(
+            { passivePct: 0, separatePcts: [], implantPct: 10 },
+            { passivePct: 0, separatePcts: [5], implantPct: 15 }
+        );
+        expect(merged).toEqual({ passivePct: 0, separatePcts: [5], implantPct: 25 });
+    });
+
+    it('a DoT tick reads the implant bucket', () => {
+        expect(
+            composeDotReductionFactor({ passivePct: 20, separatePcts: [], implantPct: 30 })
+        ).toBeCloseTo(0.8 * 0.7, 12);
     });
 });
 
