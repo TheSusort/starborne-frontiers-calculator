@@ -131,7 +131,7 @@ export const SecurityEHPChart: React.FC<SecurityEHPChartProps> = ({ configs, buf
 
         const best = points.reduce((b, p) => (p.z > b.z ? p : b), points[0]);
         points.forEach((p) => {
-            p.isBest = p.name === best?.name;
+            p.isBest = p === best;
         });
 
         const maxDef = Math.max(...configs.map((c) => c.defense), 10000);

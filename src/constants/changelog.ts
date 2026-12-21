@@ -17,6 +17,9 @@ export const UNRELEASED_CHANGES: string[] = [
     'Ship leaderboards: each board now lists only the ship you picked.',
     'Lore: Play All now keeps the entry you are reading open.',
     'Lore: long articles now show in full on small screens.',
+    'Defense Calculator: only one config is now starred best on the heatmap.',
+    "DPS Calculator: heatmap colours now match the legend's percentages.",
+    'DPS Calculator: defense penetration chart now labels 2,500 defense as 2.5k.',
 ];
 
 export const CHANGELOG: ChangelogEntry[] = [
