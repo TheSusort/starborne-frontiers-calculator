@@ -1196,6 +1196,34 @@ const DocumentationPage: React.FC = () => {
                                 </ul>
                             </div>
 
+                            <div className="mt-4 p-4 bg-dark-lighter">
+                                <h4 className="font-semibold text-primary mb-2">Cleanup Tab</h4>
+                                <p className="text-theme-text mb-2">
+                                    The Cleanup tab lists spare gear you can scrap in the game. A
+                                    piece is listed when other spare pieces with the same slot, set,
+                                    main stat and level match or beat it on every stat. Below level
+                                    16 the rarity and the kinds of substats must also match, since
+                                    those pieces still gain random stats when upgraded.
+                                </p>
+                                <ul className="text-theme-text list-disc pl-4 space-y-1">
+                                    <li>
+                                        <strong>Better pieces to keep:</strong> A piece is listed
+                                        only when you own at least this many better spare pieces.
+                                        They are still there after you scrap everything on the list.
+                                    </li>
+                                    <li>
+                                        <strong>Left out:</strong> Gear that is equipped, calibrated
+                                        or part of a loadout is never listed, and never counts as
+                                        the better piece.
+                                    </li>
+                                    <li>
+                                        <strong>Finding pieces:</strong> The list is sorted by set
+                                        and slot, and you can filter on both. Nothing is deleted in
+                                        the planner. Scrap the gear in the game, then import again.
+                                    </li>
+                                </ul>
+                            </div>
+
                             <div className="mt-4 p-4 bg-yellow-900/50 border border-yellow-700">
                                 <h4 className="font-semibold text-yellow-200 mb-2">Pro Tips</h4>
                                 <ul className="text-yellow-100 space-y-2">
