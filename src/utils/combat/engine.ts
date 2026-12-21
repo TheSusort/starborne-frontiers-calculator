@@ -5705,13 +5705,14 @@ export function runCombat(rawInput: CombatEngineInput): {
             };
             kit = incomingReductionPartsForHit(victimIncoming, ctx);
         }
-        // Squad-leader data is benefit/penalty-phrased (−5 = takes 5% less), so negate.
+        // Squad-leader data is benefit/penalty-phrased (−5 = takes 5% less), so negate. The
+        // flat and crit terms are one source category, so they add into ONE factor
+        // (`IncomingReductionParts`).
         const victimPre = allActorsById.get(victimId)?.preFight;
-        const leader: number[] = [];
-        const baseline = -(victimPre?.incomingDamage ?? 0);
-        if (baseline !== 0) leader.push(baseline);
-        const critTerm = didCrit ? -(victimPre?.incomingCritDamage ?? 0) : 0;
-        if (critTerm !== 0) leader.push(critTerm);
+        const leaderPct =
+            -(victimPre?.incomingDamage ?? 0) -
+            (didCrit ? (victimPre?.incomingCritDamage ?? 0) : 0);
+        const leader: number[] = leaderPct !== 0 ? [leaderPct] : [];
         const auraFactor = allyDamageAuraFactorFor(victimId);
         const withLeader =
             leader.length === 0

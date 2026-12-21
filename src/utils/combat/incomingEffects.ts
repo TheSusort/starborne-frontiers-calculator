@@ -2,6 +2,7 @@ import { Ability, IncomingCondition, IncomingHitContext } from '../../types/abil
 import type { FactionName } from '../../constants/factions';
 import { IncomingReductionParts, NO_INCOMING_REDUCTION } from '../damageComposition';
 import { resolveSupportRecipients } from './supportRecipients';
+import { isImplantEffectId } from './buffDurationExtension';
 
 /**
  * #363 — which actors an ALLY-SCOPED `incoming-reduction` ability protects.
@@ -143,10 +144,21 @@ export function conditionMet(cond: IncomingCondition, ctx: IncomingHitContext): 
     }
 }
 
+/** The source category a non-implant equipment ability adds within: the `equipmentEffectId`
+ *  prefix (`set`, `leader`). An ability without one is its own category. */
+function equipmentCategory(a: Ability): string {
+    const id = a.equipmentEffectId;
+    if (!id) return `ability:${a.id}`;
+    const dash = id.indexOf('-');
+    return dash > 0 ? id.slice(0, dash) : id;
+}
+
 /**
  * The victim's incoming reductions for one hit, in the buckets the game composes separately
- * (`IncomingReductionParts`, #672): ship-kit entries sum into `passivePct`; every
- * `source: 'equipment'` entry (gear set or implant) is its own entry in `separatePcts`.
+ * (`IncomingReductionParts`, #672): ship-kit entries sum into `passivePct`; implant entries sum
+ * into `implantPct`; every other `source: 'equipment'` entry sums with the entries of its own
+ * category (gear sets with gear sets, squad-leader abilities with each other) into one entry of
+ * `separatePcts`. The category is the `equipmentEffectId` prefix (`set-`, `leader-`, `implant-`).
  * `critFamily` entries (Iridium's passive, Hardened, Hyperion Gaze) do not stack with each other:
  * of those that apply to this hit only the largest counts, and it is its own entry in
  * `separatePcts` whatever its source (#673; an owner ruling, not measured in game).
@@ -160,7 +172,8 @@ export function incomingReductionPartsForHit(
 ): IncomingReductionParts {
     const isDot = ctx.dotType !== undefined;
     let passivePct = 0;
-    const separatePcts: number[] = [];
+    let implantPct = 0;
+    const categoryPcts = new Map<string, number>();
     let critFamilyMax = 0;
     let livingAllyFactor = 1;
     for (const a of victimAbilities) {
@@ -183,14 +196,20 @@ export function incomingReductionPartsForHit(
             continue;
         }
         if (a.config.critFamily) critFamilyMax = Math.max(critFamilyMax, effectivePct);
-        else if (a.source === 'equipment') separatePcts.push(effectivePct);
-        else passivePct += effectivePct;
+        else if (a.source !== 'equipment') passivePct += effectivePct;
+        else if (isImplantEffectId(a.equipmentEffectId)) implantPct += effectivePct;
+        else {
+            const category = equipmentCategory(a);
+            categoryPcts.set(category, (categoryPcts.get(category) ?? 0) + effectivePct);
+        }
     }
+    const separatePcts = [...categoryPcts.values()];
     if (critFamilyMax > 0) separatePcts.push(critFamilyMax);
-    if (passivePct === 0 && separatePcts.length === 0 && livingAllyFactor === 1)
+    if (passivePct === 0 && implantPct === 0 && separatePcts.length === 0 && livingAllyFactor === 1)
         return NO_INCOMING_REDUCTION;
     return {
         passivePct,
+        ...(implantPct !== 0 ? { implantPct } : {}),
         separatePcts,
         ...(livingAllyFactor !== 1 ? { livingAllyFactor } : {}),
     };
