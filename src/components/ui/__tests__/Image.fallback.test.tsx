@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { Image } from '../Image';
 
@@ -18,5 +18,23 @@ describe('Image fallback', () => {
         render(<Image src="" fallback={<b>custom</b>} />);
         expect(screen.getByText('custom')).toBeTruthy();
         expect(screen.queryByText('No image available')).toBeNull();
+    });
+
+    it('tries a new src after the previous one failed', () => {
+        const { rerender } = render(<Image src="missing" alt="art" />);
+        fireEvent.error(screen.getByAltText('art'));
+        expect(screen.getByText('No image available')).toBeTruthy();
+        rerender(<Image src="present" alt="art" />);
+        expect(screen.getByAltText('art')).toBeTruthy();
+    });
+
+    it('shows the loading state again for a new src', () => {
+        const { rerender } = render(<Image src="first" alt="art" />);
+        fireEvent.load(screen.getByAltText('art'));
+        expect(screen.getByAltText('art').className).toContain('opacity-100');
+        rerender(<Image src="second" alt="art" />);
+        expect(screen.getByAltText('art').className).toContain('opacity-0');
+        fireEvent.load(screen.getByAltText('art'));
+        expect(screen.getByAltText('art').className).toContain('opacity-100');
     });
 });

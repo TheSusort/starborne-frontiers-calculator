@@ -35,6 +35,9 @@ export const UNRELEASED_CHANGES: string[] = [
     'Import: re-importing now keeps the role you gave a ship.',
     'Backup: restoring while signed in now restores your gear wishlist.',
     'Encounters: ship order now survives backup restore and sign-in sync.',
+    'Encounters: shared formations now show their ships to other players.',
+    'Combat simulator: a failed ship load no longer drops ships from your setup.',
+    'Images: one image that fails to load no longer hides the next.',
 ];
 
 export const CHANGELOG: ChangelogEntry[] = [

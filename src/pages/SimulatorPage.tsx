@@ -101,8 +101,9 @@ const SimulatorPage: React.FC = () => {
     // The owned roster and the unit catalogue are the two sources `resolveStoredShip` reads. Both
     // arrive after the first render, so the restore effect below waits on their loading flags and
     // re-runs on their sizes.
-    const { loading: shipsLoading, ships: ownedShips } = useShips();
-    const { loading: unitsLoading, ships: units } = useShipsData();
+    const { loading: shipsLoading, ships: ownedShips, error: shipsError } = useShips();
+    const { loading: unitsLoading, ships: units, error: unitsError } = useShipsData();
+    const shipSourceFailed = !!shipsError || !!unitsError;
 
     // A playback ship's portrait by its roster name, from the unit catalogue (a result carries no
     // images, and is never re-derived from the live boards).
@@ -404,9 +405,11 @@ const SimulatorPage: React.FC = () => {
         const timer = setTimeout(() => {
             // Nothing is autosaved before the first restore attempt, and a setup that lost every
             // cell is not written back while the boards are still empty: those ships may simply
-            // not have loaded, and persisting the emptiness would destroy them.
+            // not have loaded, and persisting the emptiness would destroy them. A source that
+            // failed to load makes the same true of a setup that lost only some cells.
             if (!restoreAttemptedRef.current) return;
-            if (appliedSetupLostCellsRef.current && playerCount === 0 && enemyCount === 0) return;
+            const boardsEmpty = playerCount === 0 && enemyCount === 0;
+            if (appliedSetupLostCellsRef.current && (boardsEmpty || shipSourceFailed)) return;
             writeAutosavedSetup(
                 serializeSetup({
                     name: AUTOSAVE_SETUP_NAME,
@@ -432,6 +435,7 @@ const SimulatorPage: React.FC = () => {
         gridMode,
         playerCount,
         enemyCount,
+        shipSourceFailed,
     ]);
 
     // The one place the small grid is enforced: whatever wrote the boards (a toggle, a loaded

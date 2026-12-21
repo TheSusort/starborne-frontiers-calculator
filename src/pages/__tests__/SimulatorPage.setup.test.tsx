@@ -9,6 +9,7 @@ import { SETUP_STORAGE_KEYS } from '../../utils/simulator/setupStorage';
 import { SQUAD_LEADER_STORAGE_KEYS } from '../../utils/simulator/squadLeaderSelection';
 
 const fakeShip = { id: 'fake-ship', name: 'Fake' } as unknown as Ship;
+const { catalogue } = vi.hoisted(() => ({ catalogue: { error: null as string | null } }));
 
 // Stands in for the real board: exposes the two callbacks the page drives and renders the ship
 // ids it was handed, so a restored board is observable.
@@ -45,7 +46,9 @@ vi.mock('../../contexts/ShipsContext', () => ({
         getShipById: (id: string) => (id === fakeShip.id ? fakeShip : undefined),
     }),
 }));
-vi.mock('../../hooks/useShipsData', () => ({ useShipsData: () => ({ ships: [] }) }));
+vi.mock('../../hooks/useShipsData', () => ({
+    useShipsData: () => ({ ships: [], error: catalogue.error }),
+}));
 vi.mock('../../contexts/InventoryProvider', () => ({
     useInventory: () => ({ getGearPiece: () => undefined }),
 }));
@@ -64,7 +67,10 @@ const renderPage = () =>
         </MemoryRouter>
     );
 
-beforeEach(() => localStorage.clear());
+beforeEach(() => {
+    localStorage.clear();
+    catalogue.error = null;
+});
 
 describe('SimulatorPage setup autosave', () => {
     it('brings both boards back on a remount, without the user saving anything', async () => {
@@ -125,6 +131,33 @@ describe('SimulatorPage setup autosave', () => {
             stored
         );
     });
+
+    it.each([
+        ['keeps', 'offline', true],
+        ['drops', null, false],
+    ])(
+        '%s a missing ship in the stored setup when the catalogue error is %s',
+        async (_, error, kept) => {
+            catalogue.error = error;
+            localStorage.setItem(
+                SETUP_STORAGE_KEYS.autosave,
+                JSON.stringify({
+                    version: 1,
+                    name: '(autosave)',
+                    playerBoard: { T1: { shipId: fakeShip.id }, M2: { shipId: 'reference-unit' } },
+                    enemyBoard: {},
+                    seed: 1,
+                    runCount: 1,
+                    savedAt: 1,
+                })
+            );
+            renderPage();
+            expect(await screen.findByText(/could no longer be found/i)).toBeInTheDocument();
+            await new Promise((resolve) => setTimeout(resolve, 400));
+            const board = JSON.parse(localStorage.getItem(SETUP_STORAGE_KEYS.autosave) ?? '{}');
+            expect('M2' in board.playerBoard).toBe(kept);
+        }
+    );
 });
 
 describe('SimulatorPage boss setups', () => {
