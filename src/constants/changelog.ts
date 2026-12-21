@@ -15,6 +15,8 @@ export const UNRELEASED_CHANGES: string[] = [
     'Profile: the username check now always matches what you have typed.',
     'DPS Calculator: debuff landing chance now includes affinity advantage and disadvantage.',
     'Ship leaderboards: each board now lists only the ship you picked.',
+    'Lore: Play All now keeps the entry you are reading open.',
+    'Lore: long articles now show in full on small screens.',
 ];
 
 export const CHANGELOG: ChangelogEntry[] = [
