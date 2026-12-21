@@ -117,6 +117,13 @@ export const fakeSupabase = (cloud: Cloud, options: FakeSupabaseOptions = {}) =>
 
     const chainFor = (table: string) => {
         const state: Op = { table, kind: 'select' };
+        let comparesNull = false;
+        const equals = (column: string, value: unknown) => {
+            state.column = column;
+            state.values = [value];
+            state.filters = [...(state.filters ?? []), { column, values: [value] }];
+            return chain;
+        };
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         const chain: any = {
             select: (columns?: string) => {
@@ -153,11 +160,10 @@ export const fakeSupabase = (cloud: Cloud, options: FakeSupabaseOptions = {}) =>
                 state.onConflict = options?.onConflict;
                 return chain;
             },
+            // PostgREST has no `eq` for null: a null cell is only matched by `is`.
             eq: (column: string, value: unknown) => {
-                state.column = column;
-                state.values = [value];
-                state.filters = [...(state.filters ?? []), { column, values: [value] }];
-                return chain;
+                comparesNull ||= value === null;
+                return equals(column, value);
             },
             in: (column: string, values: unknown[]) => {
                 state.column = column;
@@ -179,7 +185,7 @@ export const fakeSupabase = (cloud: Cloud, options: FakeSupabaseOptions = {}) =>
                 state.filters = [...(state.filters ?? []), { column, values, negated: true }];
                 return chain;
             },
-            is: (column: string, value: unknown) => chain.eq(column, value),
+            is: equals,
             // An abort signal changes nothing the fake serves.
             abortSignal: () => chain,
             // PostgREST's `single`: one row or none, never a list. Recorded as the select it
@@ -221,6 +227,10 @@ export const fakeSupabase = (cloud: Cloud, options: FakeSupabaseOptions = {}) =>
                 resolve: (r: { data: Row[] | null; error: { message: string } | null }) => void
             ) => {
                 ops.push({ ...state });
+                if (comparesNull) {
+                    resolve({ data: null, error: { message: 'eq compared a column with null' } });
+                    return;
+                }
                 if (options.failOn?.(state)) {
                     resolve({ data: null, error: { message: 'failed by the test' } });
                     return;
