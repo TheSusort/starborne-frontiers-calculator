@@ -4,11 +4,16 @@ import { ChangelogEntry } from '../types/changelog';
 // top of CHANGELOG, bumps CURRENT_VERSION in `version.ts` and empties this array — all three
 // together, because a bumped version whose entries are still unreleased shows users a what's-new
 // dialog listing nothing. Do it by hand only if that script cannot.
-export const UNRELEASED_CHANGES: string[] = [
-    "Hit deconstruction: new defender mode estimates the attacker's attack and crit damage.",
-];
+export const UNRELEASED_CHANGES: string[] = [];
 
 export const CHANGELOG: ChangelogEntry[] = [
+    {
+        version: '1.99.0',
+        date: '2026-12-21',
+        changes: [
+            "Hit deconstruction: new defender mode estimates the attacker's attack and crit damage.",
+        ],
+    },
     {
         version: '1.98.0',
         date: '2026-12-19',
