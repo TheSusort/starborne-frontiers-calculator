@@ -1,12 +1,16 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { act, render, screen, fireEvent } from '@testing-library/react';
 import { EngineeringStatsForm } from '../EngineeringStatsForm';
 import type { EngineeringStat } from '../../../types/stats';
 
 vi.mock('../../ui/layout/Sidebar', () => ({ Sidebar: () => null }));
 
-const { saved } = vi.hoisted(() => ({ saved: { stats: [] as EngineeringStat[] } }));
+const { saved, chooseRole } = vi.hoisted(() => ({
+    saved: { stats: [] as EngineeringStat[] },
+    /** Calls the Select's `onChange` directly: a native one stays silent on its current value. */
+    chooseRole: { current: (_role: string): void => {} },
+}));
 vi.mock('../../../hooks/useEngineeringStats', () => ({
     useEngineeringStats: () => ({ engineeringStats: saved }),
 }));
@@ -19,19 +23,22 @@ vi.mock('../../ui', async () => {
             value: string;
             onChange: (v: string) => void;
             options: { value: string; label: string }[];
-        }) => (
-            <select
-                aria-label="Ship Type"
-                value={props.value}
-                onChange={(e) => props.onChange(e.target.value)}
-            >
-                {props.options.map((o) => (
-                    <option key={o.value} value={o.value}>
-                        {o.label}
-                    </option>
-                ))}
-            </select>
-        ),
+        }) => {
+            chooseRole.current = props.onChange;
+            return (
+                <select
+                    aria-label="Ship Type"
+                    value={props.value}
+                    onChange={(e) => props.onChange(e.target.value)}
+                >
+                    {props.options.map((o) => (
+                        <option key={o.value} value={o.value}>
+                            {o.label}
+                        </option>
+                    ))}
+                </select>
+            );
+        },
     };
 });
 
@@ -81,5 +88,25 @@ describe('EngineeringStatsForm', () => {
         render(<EngineeringStatsForm initialStats={saved.stats[0]} onSubmit={vi.fn()} />);
         expect(role()).toBe('ATTACKER');
         expect(screen.getByDisplayValue('7')).toBeTruthy();
+    });
+
+    it('keeps what was typed when the current role is chosen again', () => {
+        const onSubmit = vi.fn();
+        render(<EngineeringStatsForm onSubmit={onSubmit} />);
+        fireEvent.change(firstInput(), { target: { value: '4' } });
+        act(() => chooseRole.current(role()));
+        expect(firstInput()).toHaveValue(4);
+    });
+
+    it('saves an edited sub-role under its own role', () => {
+        saved.stats = [entry('ATTACKER'), entry('DEBUFFER_BOMBER')];
+        const onSubmit = vi.fn();
+        render(<EngineeringStatsForm initialStats={saved.stats[1]} onSubmit={onSubmit} />);
+        expect(role()).toBe('DEBUFFER_BOMBER');
+        save();
+        expect(onSubmit).toHaveBeenCalledWith({
+            shipType: 'DEBUFFER_BOMBER',
+            stats: saved.stats[1].stats,
+        });
     });
 });

@@ -15,6 +15,9 @@ import { Loadout, TeamLoadout } from '../../types/loadout';
 import Seo from '../../components/seo/Seo';
 import { SEO_CONFIG } from '../../constants/seo';
 
+/** For a loadout write whose failure the writer has already shown to the player. */
+const ignoreReported = (saving: Promise<unknown>) => void saving.catch(() => undefined);
+
 export const LoadoutsPage: React.FC = () => {
     const [showForm, setShowForm] = useState(false);
     const [editingLoadout, setEditingLoadout] = useState<Loadout | null>(null);
@@ -137,7 +140,7 @@ export const LoadoutsPage: React.FC = () => {
                                 setShowForm(false);
                                 window.scrollTo({ top: 0, behavior: 'smooth' });
                             }}
-                            onUpdate={(...args) => void updateLoadout(...args)}
+                            onUpdate={(...args) => ignoreReported(updateLoadout(...args))}
                             onDelete={(...args) => void deleteLoadout(...args)}
                             getGearPiece={getGearPiece}
                             availableGear={inventory}
@@ -202,7 +205,9 @@ export const LoadoutsPage: React.FC = () => {
                                     ships={ships}
                                     availableGear={inventory}
                                     getGearPiece={getGearPiece}
-                                    onUpdate={(...args) => void updateTeamLoadout(...args)}
+                                    onUpdate={(...args) =>
+                                        ignoreReported(updateTeamLoadout(...args))
+                                    }
                                     onEdit={(tl) => {
                                         setEditingTeamLoadout(tl);
                                         setShowForm(false);

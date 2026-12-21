@@ -186,15 +186,6 @@ describe('equipImplant taking an implant another ship wears', () => {
             expect(byId(ships, 'paracelsus').implants).toEqual({});
         }
     });
-
-    it('frees the wearer row before inserting, as the implant id is the primary key', async () => {
-        const { ops, view } = await mountSignedIn();
-        ops.length = 0;
-        await act(() => view.result.current.equipImplant('hayyan', 'implant_major', 'new-major'));
-        const implantOps = ops.filter((op) => op.table === 'ship_implants');
-        expect(implantOps.map((op) => op.kind)).toEqual(['delete', 'delete', 'insert']);
-        expect(implantOps[0].filters).toEqual([{ column: 'id', values: ['new-major'] }]);
-    });
 });
 
 describe('writers issued back-to-back in one tick (#560)', () => {

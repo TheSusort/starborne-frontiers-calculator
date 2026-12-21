@@ -46,7 +46,8 @@ export const GearPage: React.FC = () => {
     const [initialStatMode, setInitialStatMode] = useState<'AND' | 'OR' | undefined>(undefined);
     const [initialSets, setInitialSets] = useState<GearSetName[] | undefined>(undefined);
     const [wishlistDraft, setWishlistDraft] = useState<Omit<WishlistEntry, 'id'> | null>(null);
-    const { ships, getShipFromGearId, removeGear, removeImplant } = useShips();
+    const { ships, getShipFromGearId, equipGear, removeGear, equipImplant, removeImplant } =
+        useShips();
     const tabs = [
         { id: 'inventory', label: 'Inventory', dataTutorial: 'gear-tab-inventory' },
         { id: 'analysis', label: 'Upgrade Analysis', dataTutorial: 'gear-tab-analysis' },
@@ -140,6 +141,7 @@ export const GearPage: React.FC = () => {
     };
 
     const handleDeleteGearPiece = async (id: string) => {
+        const undo: (() => Promise<void>)[] = [];
         try {
             // The slot is emptied first, so the ship does not keep pointing at a deleted piece.
             const wearer = getShipFromGearId(id);
@@ -149,8 +151,13 @@ export const GearPage: React.FC = () => {
                     ...wearer.implants,
                 })) {
                     if (gearId !== id) continue;
-                    if (isGearSlotName(slot)) await removeGear(wearer.id, slot);
-                    else if (isImplantSlotName(slot)) await removeImplant(wearer.id, slot);
+                    if (isGearSlotName(slot)) {
+                        await removeGear(wearer.id, slot);
+                        undo.push(() => equipGear(wearer.id, slot, id));
+                    } else if (isImplantSlotName(slot)) {
+                        await removeImplant(wearer.id, slot);
+                        undo.push(() => equipImplant(wearer.id, slot, id));
+                    }
                 }
             }
             await deleteGearPiece(id);
@@ -158,6 +165,8 @@ export const GearPage: React.FC = () => {
             setPendingDeleteId(null);
             setShowDeleteConfirm(false);
         } catch {
+            // The piece still exists, so its ship gets it back. The writers report failures.
+            for (const reequip of undo) await reequip().catch(() => undefined);
             addNotification('error', 'Failed to remove gear piece');
         }
     };

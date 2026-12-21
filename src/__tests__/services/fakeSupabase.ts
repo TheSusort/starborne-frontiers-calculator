@@ -63,6 +63,8 @@ export interface ForeignKey {
 }
 
 interface FakeSupabaseOptions {
+    /** Makes a matching statement resolve with an error; it is still recorded. */
+    failOn?: (op: Op) => boolean;
     /**
      * References the fake enforces the way Postgres does: a delete that removes
      * a parent row still pointed at by a live child row resolves with an error
@@ -177,7 +179,7 @@ export const fakeSupabase = (cloud: Cloud, options: FakeSupabaseOptions = {}) =>
                 state.filters = [...(state.filters ?? []), { column, values, negated: true }];
                 return chain;
             },
-            is: () => chain,
+            is: (column: string, value: unknown) => chain.eq(column, value),
             // An abort signal changes nothing the fake serves.
             abortSignal: () => chain,
             // PostgREST's `single`: one row or none, never a list. Recorded as the select it
@@ -188,7 +190,12 @@ export const fakeSupabase = (cloud: Cloud, options: FakeSupabaseOptions = {}) =>
                 ) => {
                     ops.push({ ...state });
                     const rows = live[table] ?? [];
-                    resolve({ data: rows[0] ?? null, error: null });
+                    // After an insert, `single` answers with the row that was written.
+                    const written = state.payload as Row | undefined;
+                    resolve({
+                        data: written ? { ...rows[0], ...written } : (rows[0] ?? null),
+                        error: null,
+                    });
                 },
             }),
             // Recorded, not evaluated: the fake serves rows the way it does for
@@ -214,6 +221,10 @@ export const fakeSupabase = (cloud: Cloud, options: FakeSupabaseOptions = {}) =>
                 resolve: (r: { data: Row[] | null; error: { message: string } | null }) => void
             ) => {
                 ops.push({ ...state });
+                if (options.failOn?.(state)) {
+                    resolve({ data: null, error: { message: 'failed by the test' } });
+                    return;
+                }
                 if (state.kind === 'delete' && foreignKeys.length > 0) {
                     const error = violatedBy(state);
                     if (error) {

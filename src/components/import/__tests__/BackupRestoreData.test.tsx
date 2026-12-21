@@ -39,8 +39,9 @@ vi.mock('../../../hooks/useNotification', () => ({
     useNotification: () => ({ addNotification }),
 }));
 
+const signOut = vi.fn(() => Promise.resolve());
 vi.mock('../../../contexts/AuthProvider', () => ({
-    useAuth: () => ({ user: { id: PROFILE_ID }, signOut: vi.fn() }),
+    useAuth: () => ({ user: { id: PROFILE_ID }, signOut }),
 }));
 
 vi.mock('../../../contexts/ActiveProfileProvider', () => ({
@@ -158,7 +159,7 @@ describe('BackupRestoreData', () => {
 
             await waitFor(() =>
                 expect(reuploadLocalDataToSupabase).toHaveBeenCalledWith(PROFILE_ID, {
-                    restoreWishlist: false,
+                    restoredWishlist: [],
                 })
             );
             expect(supabase.from).not.toHaveBeenCalled();
@@ -334,6 +335,23 @@ describe('BackupRestoreData', () => {
         });
     });
 
+    it('hands the wishlist in the file to the upload, and says how to retry it', async () => {
+        const wishlist = [{ id: 'wish-1' }];
+        vi.mocked(reuploadLocalDataToSupabase).mockResolvedValue([StorageKey.GEAR_WISHLIST]);
+        render(<BackupRestoreData />);
+        await restoreFile({ [StorageKey.GEAR_WISHLIST]: JSON.stringify(wishlist) });
+
+        await waitFor(() =>
+            expect(addNotification).toHaveBeenCalledWith(
+                'warning',
+                expect.stringContaining('Restore the same backup file again')
+            )
+        );
+        expect(reuploadLocalDataToSupabase).toHaveBeenCalledWith(PROFILE_ID, {
+            restoredWishlist: wishlist,
+        });
+    });
+
     describe('deleting the account', () => {
         const confirmDelete = async () => {
             localStorage.setItem(StorageKey.SHIPS, JSON.stringify(SHIPS));
@@ -363,6 +381,19 @@ describe('BackupRestoreData', () => {
             expect(addNotification).toHaveBeenCalledWith('success', expect.any(String));
             expect(localStorage.getItem(StorageKey.SHIPS)).toBeNull();
             expect(clearIndexedDBStorage).toHaveBeenCalled();
+        });
+
+        it('signs out and says what is left when clearing this browser fails', async () => {
+            vi.mocked(supabase.rpc).mockResolvedValue({ error: null } as never);
+            vi.mocked(clearIndexedDBStorage).mockRejectedValueOnce(new Error('blocked'));
+            await confirmDelete();
+
+            await waitFor(() => expect(signOut).toHaveBeenCalled());
+            expect(addNotification).toHaveBeenCalledWith(
+                'warning',
+                expect.stringContaining('Delete Local Storage')
+            );
+            expect(addNotification).not.toHaveBeenCalledWith('error', expect.any(String));
         });
     });
 });

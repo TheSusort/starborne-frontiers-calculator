@@ -24,6 +24,10 @@ import { StorageKey } from '../constants/storage';
 import { isSupabaseSyncEnabled } from '../utils/syncUtils';
 import { useActiveProfile, PROFILE_SWITCH_EVENT } from './ActiveProfileProvider';
 
+/** `ship_implants.id` is the implant's own id, so an upsert on it moves the implant from whichever
+ *  ship wears it in one statement: it is never left on no ship. */
+const IMPLANT_MOVE = { onConflict: 'id' };
+
 interface ShipsContextType {
     ships: Ship[];
     loading: boolean;
@@ -521,38 +525,25 @@ export const ShipsProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
                 // Update implants if they changed
                 if (implants) {
-                    // `ship_implants.id` is the implant's own id and the primary key, so a
-                    // wearer's row must go before this ship can insert it.
-                    if (implantIds.length > 0) {
-                        const { error: donorError } = await supabase
-                            .from('ship_implants')
-                            .delete()
-                            .in('id', implantIds);
-                        if (donorError) throw donorError;
-                    }
-
-                    // Delete existing implants for this ship
-                    const { error: deleteImplantsError } = await supabase
-                        .from('ship_implants')
-                        .delete()
-                        .eq('ship_id', id);
+                    const taken = supabase.from('ship_implants').delete().eq('ship_id', id);
+                    const { error: deleteImplantsError } = await (implantIds.length > 0
+                        ? taken.not('id', 'in', `(${implantIds.join(',')})`)
+                        : taken);
 
                     if (deleteImplantsError) throw deleteImplantsError;
 
-                    // Insert new implants
                     const implantEntries = Object.entries(implants).filter(([_, gearId]) => gearId);
                     if (implantEntries.length > 0) {
-                        const { error: insertImplantsError } = await supabase
-                            .from('ship_implants')
-                            .insert(
-                                implantEntries.map(([slot, gearId]) => ({
-                                    ship_id: id,
-                                    slot,
-                                    id: gearId,
-                                }))
-                            );
+                        const { error: moveError } = await supabase.from('ship_implants').upsert(
+                            implantEntries.map(([slot, gearId]) => ({
+                                ship_id: id,
+                                slot,
+                                id: gearId,
+                            })),
+                            IMPLANT_MOVE
+                        );
 
-                        if (insertImplantsError) throw insertImplantsError;
+                        if (moveError) throw moveError;
                     }
                 }
 
@@ -909,16 +900,7 @@ export const ShipsProvider: React.FC<{ children: React.ReactNode }> = ({ childre
             if (!isSupabaseSyncEnabled()) return;
 
             try {
-                // `ship_implants.id` is the implant's own id and the primary key, so the row of the
-                // ship that wears it now must go before the insert.
-                const { error: donorError } = await supabase
-                    .from('ship_implants')
-                    .delete()
-                    .eq('id', gearId);
-
-                if (donorError) throw donorError;
-
-                // Delete existing implant in this slot for this ship
+                // Delete the implant this slot holds now
                 const { error: deleteError } = await supabase
                     .from('ship_implants')
                     .delete()
@@ -927,14 +909,11 @@ export const ShipsProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
                 if (deleteError) throw deleteError;
 
-                // Insert new implant
-                const { error: insertError } = await supabase.from('ship_implants').insert({
-                    ship_id: shipId,
-                    slot,
-                    id: gearId,
-                });
+                const { error: moveError } = await supabase
+                    .from('ship_implants')
+                    .upsert({ ship_id: shipId, slot, id: gearId }, IMPLANT_MOVE);
 
-                if (insertError) throw insertError;
+                if (moveError) throw moveError;
             } catch (error) {
                 // Revert optimistic update on error
                 await loadShips();

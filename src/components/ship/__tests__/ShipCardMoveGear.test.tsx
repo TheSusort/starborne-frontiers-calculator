@@ -67,6 +67,8 @@ const weapon = (id: string): GearPiece => ({
 
 const target = ship('Target');
 const wearer = ship('Wearer', { weapon: 'worn' });
+/** A stored ship can lack both maps. */
+const bare = { ...ship('Bare'), equipment: undefined, implants: undefined } as unknown as Ship;
 
 const pick = (gearId: string) => {
     const onEquipGear = vi.fn();
@@ -74,7 +76,7 @@ const pick = (gearId: string) => {
         <MemoryRouter>
             <ShipCard
                 ship={target}
-                allShips={[target, wearer]}
+                allShips={[bare, target, wearer]}
                 hoveredGear={null}
                 availableGear={[weapon('worn'), weapon('free')]}
                 getGearPiece={() => undefined}

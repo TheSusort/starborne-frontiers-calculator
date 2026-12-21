@@ -119,10 +119,11 @@ describe('reuploadLocalDataToSupabase wishlist and encounter order', () => {
     const wishlist = [{ id: 'wish-1' }];
 
     it('writes the wishlist a restore brought back', async () => {
-        localStorage.setItem(StorageKey.GEAR_WISHLIST, JSON.stringify(wishlist));
+        // A profile switch during the upload can leave another profile's list here.
+        localStorage.setItem(StorageKey.GEAR_WISHLIST, JSON.stringify([{ id: 'other' }]));
         const ops = fakeSupabase({});
 
-        await reuploadLocalDataToSupabase(USER, { restoreWishlist: true });
+        await reuploadLocalDataToSupabase(USER, { restoredWishlist: wishlist as never });
 
         const [upsert] = upsertsOn(ops, 'gear_wishlists');
         expect(upsert.onConflict).toBe('user_id');
@@ -134,8 +135,7 @@ describe('reuploadLocalDataToSupabase wishlist and encounter order', () => {
         const ops = fakeSupabase({});
 
         await reuploadLocalDataToSupabase(USER);
-        localStorage.setItem(StorageKey.GEAR_WISHLIST, '[]');
-        await reuploadLocalDataToSupabase(USER, { restoreWishlist: true });
+        await reuploadLocalDataToSupabase(USER, { restoredWishlist: [] });
 
         expect(ops.filter((op) => op.table === 'gear_wishlists')).toEqual([]);
     });

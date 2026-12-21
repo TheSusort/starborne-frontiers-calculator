@@ -153,17 +153,43 @@ describe('updateShip implants', () => {
         row('b', { ship_implants: [{ slot: 'implant_major', id: 'taken' }] }),
     ];
 
-    it("frees the wearer's row before touching this ship's", async () => {
+    const moves = (ops: Op[]) =>
+        on(ops, 'ship_implants').map((op) => [op.kind, op.onConflict, op.payload ?? op.filters]);
+
+    it('moves an implant from its wearer in the write that places it', async () => {
         const { ops, view } = await mount(wearers());
         await act(() =>
             view.result.current.updateShip('a', { implants: { implant_major: 'taken' } })
         );
 
-        const implantOps = on(ops, 'ship_implants');
-        expect(implantOps.map((op) => [op.kind, op.filters])).toEqual([
-            ['delete', [{ column: 'id', values: ['taken'] }]],
-            ['delete', [{ column: 'ship_id', values: ['a'] }]],
-            ['insert', undefined],
+        expect(moves(ops)).toEqual([
+            [
+                'delete',
+                undefined,
+                [
+                    { column: 'ship_id', values: ['a'] },
+                    { column: 'id', values: ['taken'], negated: true },
+                ],
+            ],
+            ['upsert', 'id', [{ ship_id: 'a', slot: 'implant_major', id: 'taken' }]],
+        ]);
+        expect(view.result.current.ships.find((s) => s.id === 'b')!.implants).toEqual({});
+    });
+
+    it('moves a single equipped implant the same way', async () => {
+        const { ops, view } = await mount(wearers());
+        await act(() => view.result.current.equipImplant('a', 'implant_major', 'taken'));
+
+        expect(moves(ops)).toEqual([
+            [
+                'delete',
+                undefined,
+                [
+                    { column: 'ship_id', values: ['a'] },
+                    { column: 'slot', values: ['implant_major'] },
+                ],
+            ],
+            ['upsert', 'id', { ship_id: 'a', slot: 'implant_major', id: 'taken' }],
         ]);
         expect(view.result.current.ships.find((s) => s.id === 'b')!.implants).toEqual({});
     });

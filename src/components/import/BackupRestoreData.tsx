@@ -12,9 +12,20 @@ import {
     reuploadLocalDataToSupabase,
     pruneSupabaseDataNotInLocal,
 } from '../../services/userDataService';
+import type { WishlistEntry } from '../../types/wishlist';
 import { parseBackupInventory } from '../../schemas/backupData';
 
 const BACKUP_KEYS = Object.values(StorageKey);
+
+/** The wishlist section of a backup; empty when the file has none or it is unreadable. */
+const parseWishlist = (section: string | undefined): WishlistEntry[] => {
+    try {
+        const entries: unknown = JSON.parse(section ?? '[]');
+        return Array.isArray(entries) ? (entries as WishlistEntry[]) : [];
+    } catch {
+        return [];
+    }
+};
 
 /**
  * Inventory is cached in IndexedDB; every other backup key is a localStorage
@@ -239,7 +250,9 @@ export const BackupRestoreData: React.FC = () => {
                         // rejected insert after an already-committed delete, which
                         // emptied cloud gear and ships outright (#504).
                         const incomplete = await reuploadLocalDataToSupabase(activeProfileId, {
-                            restoreWishlist: restoredSections.includes(StorageKey.GEAR_WISHLIST),
+                            restoredWishlist: parseWishlist(
+                                normalizedBackup[StorageKey.GEAR_WISHLIST]
+                            ),
                         });
 
                         // Only now that every row in the backup exists remotely is
@@ -255,7 +268,10 @@ export const BackupRestoreData: React.FC = () => {
                         if (incomplete.length > 0) {
                             addNotification(
                                 'warning',
-                                'Data restored, but some of it could not be uploaded to the cloud. Your local copy is intact — try a clear & re-sync from your profile.'
+                                // A re-sync leaves the wishlist out, so only a new restore uploads it.
+                                incomplete.includes(StorageKey.GEAR_WISHLIST)
+                                    ? 'Data restored, but some of it, including your wishlist, could not be uploaded to the cloud. Restore the same backup file again to retry.'
+                                    : 'Data restored, but some of it could not be uploaded to the cloud. Your local copy is intact — try a clear & re-sync from your profile.'
                             );
                         } else {
                             addNotification('success', 'Data restored and synced to cloud storage');
@@ -309,17 +325,31 @@ export const BackupRestoreData: React.FC = () => {
             // Delete the account first: local data is only wiped once it is really gone.
             const { error } = await supabase.rpc('delete_user');
             if (error) throw error;
-
-            // Clear local storage
-            BACKUP_KEYS.forEach((key) => localStorage.removeItem(key));
-            // Inventory and gear_upgrades live in IndexedDB, not localStorage.
-            await clearIndexedDBStorage();
-            await signOut();
-
-            addNotification('success', 'Account deleted successfully');
         } catch (error) {
             console.error('Error deleting account:', error);
             addNotification('error', 'Failed to delete account. You may need to re-authenticate.');
+            return;
+        }
+
+        // The account is gone from here on, so a failed cleanup neither blocks signing out nor
+        // reads as a failed deletion.
+        addNotification('success', 'Account deleted successfully');
+        try {
+            BACKUP_KEYS.forEach((key) => localStorage.removeItem(key));
+            // Inventory and gear_upgrades live in IndexedDB, not localStorage.
+            await clearIndexedDBStorage();
+        } catch (error) {
+            console.error('Error clearing local data after account deletion:', error);
+            addNotification(
+                'warning',
+                'Some data is still stored in this browser. Use Delete Local Storage to remove it.'
+            );
+        }
+        try {
+            await signOut();
+        } catch (error) {
+            // `signOut` has told the player.
+            console.error('Error signing out after account deletion:', error);
         }
     };
 

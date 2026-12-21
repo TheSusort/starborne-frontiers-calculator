@@ -20,12 +20,19 @@ import { Modal } from '../../components/ui/layout/Modal';
 import { GearInventory } from '../../components/gear/GearInventory';
 import { useNotification } from '../../hooks/useNotification';
 import { GearPiece } from '../../types/gear';
+import { Ship } from '../../types/ship';
 import { ImplantTesting } from '../../components/simulation/ImplantTesting';
 import { useGearLookup, useGearSets } from '../../hooks/useGear';
 import Seo from '../../components/seo/Seo';
 import { SEO_CONFIG } from '../../constants/seo';
 import { ENEMY_COUNT, ENEMY_ATTACK } from '../../constants/simulation';
 import { StatList } from '../../components/stats/StatList';
+
+type Slots = Partial<Record<string, string>>;
+
+/** Whether two loadouts hold the same pieces; an empty slot equals a missing one. */
+const sameSlots = (a: Slots = {}, b: Slots = {}): boolean =>
+    Object.keys({ ...a, ...b }).every((slot) => (a[slot] || '') === (b[slot] || ''));
 
 interface SimulationState {
     current: SimulationSummary;
@@ -54,7 +61,9 @@ export const SimulationPage: React.FC = () => {
 
     useEffect(() => {
         const shipId = searchParams.get('shipId');
-        if (shipId && appliedShipParam.current !== shipId) {
+        if (!shipId) {
+            appliedShipParam.current = null;
+        } else if (appliedShipParam.current !== shipId) {
             const ship = getShipById(shipId);
             if (ship) {
                 appliedShipParam.current = shipId;
@@ -110,19 +119,18 @@ export const SimulationPage: React.FC = () => {
 
     const hasGearChanges = () => {
         if (!selectedShip) return false;
-        return JSON.stringify(temporaryGear) !== JSON.stringify(selectedShip.equipment);
+        return !sameSlots(temporaryGear, selectedShip.equipment);
     };
 
     const hasImplantChanges = () => {
         if (!selectedShip) return false;
-        return JSON.stringify(temporaryImplants) !== JSON.stringify(selectedShip.implants);
+        return !sameSlots(temporaryImplants, selectedShip.implants);
     };
 
     const hasChanges = () => hasGearChanges() || hasImplantChanges();
 
-    // Both save handlers work out their whole change before the first write: each write updates
-    // the ship, which resets the temporary loadout to what the ship now wears. The writers report
-    // their own failures.
+    // Both save handlers work out their whole change before the first write, since each write
+    // updates the ship. The writers report their own failures, and the draft stays for a retry.
     const handleSaveGearChanges = async () => {
         if (!selectedShip) return;
         const { id, equipment } = selectedShip;
@@ -186,12 +194,23 @@ export const SimulationPage: React.FC = () => {
     const activeCurrentSets = useGearSets(selectedShip?.equipment || {}, currentGearLookup);
     const activeTemporarySets = useGearSets(temporaryGear, temporaryGearLookup);
 
+    // A newly picked ship starts a fresh draft. When the same ship changes, an untouched draft
+    // follows it and an edited one stays.
+    const draftBase = useRef<Ship | undefined>(undefined);
+
     useEffect(() => {
-        if (selectedShip) {
-            setTemporaryGear(selectedShip.equipment);
-            setTemporaryImplants(selectedShip.implants);
+        const base = draftBase.current;
+        draftBase.current = selectedShip;
+        if (!selectedShip) return;
+        const { equipment, implants } = selectedShip;
+        if (base?.id !== selectedShip.id) {
+            setTemporaryGear(equipment);
+            setTemporaryImplants(implants);
             setSelectedRole(selectedShip.type);
+            return;
         }
+        setTemporaryGear((draft) => (sameSlots(draft, base.equipment) ? equipment : draft));
+        setTemporaryImplants((draft) => (sameSlots(draft, base.implants) ? implants : draft));
     }, [selectedShip]);
 
     return (

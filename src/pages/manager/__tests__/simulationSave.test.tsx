@@ -2,7 +2,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { HelmetProvider } from 'react-helmet-async';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, useNavigate } from 'react-router-dom';
 import { SimulationPage } from '../SimulationPage';
 import type { Ship } from '../../../types/ship';
 
@@ -67,8 +67,15 @@ vi.mock('../../../components/simulation/SimulationSettings', () => ({
     ),
 }));
 vi.mock('../../../components/simulation/GearTesting', () => ({
-    GearTesting: (props: { onRemoveGear: (s: string) => void; onSaveChanges: () => void }) => (
+    GearTesting: (props: {
+        temporaryGear: Record<string, string>;
+        hasChanges: boolean;
+        onRemoveGear: (s: string) => void;
+        onSaveChanges: () => void;
+    }) => (
         <>
+            <p data-testid="gear">{JSON.stringify(props.temporaryGear)}</p>
+            <p data-testid="changed">{String(props.hasChanges)}</p>
             <button onClick={() => props.onRemoveGear('weapon')}>remove weapon</button>
             <button onClick={props.onSaveChanges}>save gear</button>
         </>
@@ -86,9 +93,20 @@ vi.mock('../../../components/simulation/ImplantTesting', () => ({
     ),
 }));
 
+const Links = () => {
+    const navigate = useNavigate();
+    return (
+        <>
+            <button onClick={() => void navigate('/simulation')}>plain link</button>
+            <button onClick={() => void navigate(-1)}>back</button>
+        </>
+    );
+};
+
 const tree = () => (
     <HelmetProvider>
         <MemoryRouter initialEntries={['/simulation?shipId=a']}>
+            <Links />
             <SimulationPage />
         </MemoryRouter>
     </HelmetProvider>
@@ -127,6 +145,41 @@ describe('SimulationPage saving', () => {
         await new Promise((resolve) => setTimeout(resolve, 0));
 
         expect(notify).not.toHaveBeenCalledWith('success', expect.anything());
+    });
+
+    it('keeps the draft when a save fails partway', async () => {
+        // As the writers do: the ship is updated, then the write is refused.
+        ctx.removeGear.mockImplementationOnce(() => {
+            fleet.ships = [{ ...ship('a'), equipment: { hull: 'h1', sensor: 's1' } }, ship('b')];
+            return Promise.reject(new Error('down'));
+        });
+        const view = render(tree());
+        fireEvent.click(screen.getByText('remove weapon'));
+        fireEvent.click(screen.getByText('save gear'));
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        view.rerender(tree());
+
+        expect(screen.getByTestId('gear')).toHaveTextContent('{"hull":"h1"}');
+        expect(screen.getByTestId('changed')).toHaveTextContent('true');
+    });
+
+    it('follows the ship while the draft is untouched', () => {
+        const view = render(tree());
+        fleet.ships = [{ ...ship('a'), equipment: { hull: 'h2' } }, ship('b')];
+        view.rerender(tree());
+
+        expect(screen.getByTestId('gear')).toHaveTextContent('{"hull":"h2"}');
+        expect(screen.getByTestId('changed')).toHaveTextContent('false');
+    });
+
+    it('selects the ship in the URL again after going back to it', () => {
+        render(tree());
+        fireEvent.click(screen.getByText('pick b'));
+        fireEvent.click(screen.getByText('plain link'));
+        expect(screen.getByTestId('selected').textContent).toBe('b');
+        fireEvent.click(screen.getByText('back'));
+
+        expect(screen.getByTestId('selected').textContent).toBe('a');
     });
 
     it('keeps the ship picked by hand when the fleet changes', () => {

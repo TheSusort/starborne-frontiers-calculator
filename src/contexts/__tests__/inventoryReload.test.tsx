@@ -101,15 +101,17 @@ describe('InventoryProvider cloud reads', () => {
     it('stores a new piece under the id it is shown with', async () => {
         const { view, ops } = await mount([piece('a')]);
         fetchMock.mockClear();
+        let resolved: GearPiece | undefined;
         await act(async () => {
             const { id: _id, ...draft } = piece('x');
-            await view.result.current.addGear(draft).catch(() => undefined);
+            resolved = await view.result.current.addGear(draft);
         });
         await settle();
         // The fake records `insert(...).select()` as a select, so the payload identifies it.
         const insert = ops.find((op) => op.table === 'inventory_items' && op.payload);
         const added = view.result.current.inventory.find((p) => p.id !== 'a');
         expect(added).toBeDefined();
+        expect(resolved?.id).toBe(added?.id);
         expect((insert?.payload as { id?: string } | undefined)?.id).toBe(added?.id);
         expect(fetchMock).not.toHaveBeenCalled();
     });

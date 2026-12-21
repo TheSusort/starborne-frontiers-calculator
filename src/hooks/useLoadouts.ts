@@ -20,6 +20,15 @@ const DUPLICATE_GEAR = 'Invalid team loadout: Duplicate gear pieces detected';
 const filledSlots = (equipment: Partial<Record<string, string>>): [string, string][] =>
     Object.entries(equipment).filter((entry): entry is [string, string] => !!entry[1]);
 
+interface TeamEquipmentRow {
+    ship_id: string | null;
+    slot: string | null;
+    gear_id: string | null;
+}
+
+const sameEquipmentRow = (a: TeamEquipmentRow, b: TeamEquipmentRow): boolean =>
+    a.ship_id === b.ship_id && a.slot === b.slot && a.gear_id === b.gear_id;
+
 export const useLoadouts = () => {
     const { addNotification } = useNotification();
     const { activeProfileId, profilesLoading } = useActiveProfile();
@@ -248,28 +257,26 @@ export const useLoadouts = () => {
                     if (updateError) throw updateError;
                 }
 
-                // Delete existing equipment
-                const { error: deleteError } = await supabase
-                    .from('loadout_equipment')
-                    .delete()
-                    .eq('loadout_id', id);
+                // What stays is written before anything is deleted, so a failure in between
+                // never leaves the stored loadout missing gear.
+                const filled = filledSlots(equipment);
+                if (filled.length > 0) {
+                    const { error: upsertError } = await supabase.from('loadout_equipment').upsert(
+                        filled.map(([slot, gearId]) => ({
+                            loadout_id: id,
+                            slot,
+                            gear_id: gearId,
+                        })),
+                        { onConflict: 'loadout_id,slot' }
+                    );
+                    if (upsertError) throw upsertError;
+                }
 
+                const emptied = supabase.from('loadout_equipment').delete().eq('loadout_id', id);
+                const { error: deleteError } = await (filled.length > 0
+                    ? emptied.not('slot', 'in', `(${filled.map(([slot]) => slot).join(',')})`)
+                    : emptied);
                 if (deleteError) throw deleteError;
-
-                // Insert new equipment
-                const equipmentRecords = Object.entries(equipment)
-                    .filter((entry): entry is [string, string] => entry[1] !== undefined)
-                    .map(([slot, gearId]) => ({
-                        loadout_id: id,
-                        slot,
-                        gear_id: gearId,
-                    }));
-
-                const { error: insertError } = await supabase
-                    .from('loadout_equipment')
-                    .insert(equipmentRecords);
-
-                if (insertError) throw insertError;
 
                 addNotification('success', 'Loadout updated');
             } catch (error) {
@@ -499,35 +506,28 @@ export const useLoadouts = () => {
                     if (updateError) throw updateError;
                 }
 
-                // Delete existing records
-                const { error: deleteShipsError } = await supabase
-                    .from('team_loadout_ships')
-                    .delete()
-                    .eq('team_loadout_id', id);
-
-                if (deleteShipsError) throw deleteShipsError;
-
-                const { error: deleteEquipmentError } = await supabase
+                const { data: storedEquipment, error: storedError } = await supabase
                     .from('team_loadout_equipment')
-                    .delete()
+                    .select('ship_id, slot, gear_id')
                     .eq('team_loadout_id', id);
 
-                if (deleteEquipmentError) throw deleteEquipmentError;
+                if (storedError) throw storedError;
 
-                // Create new ship records
+                // As in `updateLoadout`: write what stays, then delete.
                 const shipRecords = shipLoadouts.map((loadout, index) => ({
                     team_loadout_id: id,
                     position: index,
                     ship_id: loadout.shipId,
                 }));
 
-                const { error: shipError } = await supabase
-                    .from('team_loadout_ships')
-                    .insert(shipRecords);
+                if (shipRecords.length > 0) {
+                    const { error: shipError } = await supabase
+                        .from('team_loadout_ships')
+                        .upsert(shipRecords, { onConflict: 'team_loadout_id,position' });
+                    if (shipError) throw shipError;
+                }
 
-                if (shipError) throw shipError;
-
-                // Create new equipment records
+                // The equipment table has no unique key to upsert on, so rows are compared.
                 const equipmentRecords = shipLoadouts.flatMap((loadout) =>
                     filledSlots(loadout.equipment).map(([slot, gearId]) => ({
                         team_loadout_id: id,
@@ -536,12 +536,49 @@ export const useLoadouts = () => {
                         gear_id: gearId,
                     }))
                 );
+                const stored = (storedEquipment ?? []) as TeamEquipmentRow[];
+                const added = equipmentRecords.filter(
+                    (row) => !stored.some((other) => sameEquipmentRow(row, other))
+                );
+                const removed = stored.filter(
+                    (row) => !equipmentRecords.some((other) => sameEquipmentRow(row, other))
+                );
 
-                const { error: equipmentError } = await supabase
-                    .from('team_loadout_equipment')
-                    .insert(equipmentRecords);
+                if (added.length > 0) {
+                    const { error: equipmentError } = await supabase
+                        .from('team_loadout_equipment')
+                        .insert(added);
+                    if (equipmentError) throw equipmentError;
+                }
 
-                if (equipmentError) throw equipmentError;
+                for (const row of removed) {
+                    let statement = supabase
+                        .from('team_loadout_equipment')
+                        .delete()
+                        .eq('team_loadout_id', id);
+                    for (const column of ['ship_id', 'slot', 'gear_id'] as const) {
+                        const value = row[column];
+                        statement =
+                            value === null
+                                ? statement.is(column, null)
+                                : statement.eq(column, value);
+                    }
+                    const { error: removeError } = await statement;
+                    if (removeError) throw removeError;
+                }
+
+                const ships = supabase
+                    .from('team_loadout_ships')
+                    .delete()
+                    .eq('team_loadout_id', id);
+                const { error: deleteShipsError } = await (shipRecords.length > 0
+                    ? ships.not(
+                          'position',
+                          'in',
+                          `(${shipRecords.map((ship) => ship.position).join(',')})`
+                      )
+                    : ships);
+                if (deleteShipsError) throw deleteShipsError;
 
                 // Fetch the complete team loadout with all relations
                 const { data: completeTeamLoadout, error: fetchError } = await supabase

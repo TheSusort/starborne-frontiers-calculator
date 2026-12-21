@@ -300,8 +300,9 @@ export async function pruneEngineeringStatsNotNamed(
 
 export async function reuploadLocalDataToSupabase(
     userId: string,
-    // The local wishlist says nothing about the cloud one unless a backup just wrote it.
-    { restoreWishlist = false }: { restoreWishlist?: boolean } = {}
+    // The wishlist of a backup being restored. The stored one is not read: it says nothing about
+    // the cloud list, and a profile switch during the upload replaces it.
+    { restoredWishlist = [] }: { restoredWishlist?: WishlistEntry[] } = {}
 ): Promise<string[]> {
     // See `normaliseShipFields` — a stored ship is a trust boundary, and this upserts
     // `ship.rarity`/`ship.type`/`ship.affinity` straight to Supabase below (#568).
@@ -758,16 +759,15 @@ export async function reuploadLocalDataToSupabase(
     }
 
     // Step 9: Upsert the gear wishlist a backup restored. An empty list is left unwritten.
-    const wishlist = restoreWishlist
-        ? loadLocalData<WishlistEntry[]>(StorageKey.GEAR_WISHLIST)
-        : [];
-    if (wishlist.length > 0) {
-        const { error } = await supabase
-            .from('gear_wishlists')
-            .upsert(
-                { user_id: userId, entries: wishlist, updated_at: new Date().toISOString() },
-                { onConflict: 'user_id' }
-            );
+    if (restoredWishlist.length > 0) {
+        const { error } = await supabase.from('gear_wishlists').upsert(
+            {
+                user_id: userId,
+                entries: restoredWishlist,
+                updated_at: new Date().toISOString(),
+            },
+            { onConflict: 'user_id' }
+        );
         if (error) {
             console.error('Error upserting gear wishlist:', error);
             incomplete.push(StorageKey.GEAR_WISHLIST);

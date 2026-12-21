@@ -162,6 +162,16 @@ describe('GearPage deleting a piece', () => {
         expect(calls).toEqual(['removeGear ship-1 weapon', 'deleteGearPiece worn']);
     });
 
+    it('gives the piece back to its ship when the delete is refused', async () => {
+        inv.deleteGearPiece.mockImplementationOnce(() => Promise.reject(new Error('in a loadout')));
+        mount(<GearPage />);
+        fireEvent.click(screen.getByText('delete worn'));
+        fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+        await waitFor(() =>
+            expect(calls).toEqual(['removeGear ship-1 weapon', 'equipGear ship-1 weapon worn'])
+        );
+    });
+
     it('deletes a free piece without touching any ship', async () => {
         mount(<GearPage />);
         fireEvent.click(screen.getByText('delete free'));

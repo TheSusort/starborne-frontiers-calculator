@@ -31,6 +31,7 @@ vi.mock('../../config/supabase', () => ({
                     return chain;
                 },
                 single: () => chain,
+                upsert: () => Promise.resolve({ error: null }),
                 then: (resolve: (value: unknown) => unknown) => response.then(resolve),
             };
             return chain;
@@ -91,6 +92,14 @@ describe('profile switch', () => {
         expect(stored(StorageKey.GEAR_WISHLIST)).toEqual([]);
         expect(view.result.current.loading).toBe(false);
         expect(requests.filter((r) => r.userId === 'a')).toHaveLength(1);
+    });
+
+    it('keeps a wishlist edit made while a read is under way', async () => {
+        const view = renderHook(() => useGearWishlist());
+        await act(() => view.result.current.addEntry({ slot: 'weapon' } as never));
+        await answer('gear_wishlists', 'a', rows.gear_wishlists);
+
+        expect(view.result.current.entries).toEqual([expect.objectContaining({ slot: 'weapon' })]);
     });
 
     it('keeps the local wishlist when the profile has no cloud row', async () => {

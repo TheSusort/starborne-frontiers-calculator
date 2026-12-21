@@ -4,6 +4,7 @@ import { ShipTypeName, SHIP_TYPES, STATS, isShipTypeName } from '../../constants
 import {
     BaseRoleName,
     ENGINEERING_STATS_BY_ROLE,
+    getBaseRole,
     isEngineeringFlatStat,
 } from '../../constants/engineeringStats';
 import { Button, Select, Input } from '../ui';
@@ -30,12 +31,14 @@ export const EngineeringStatsForm: React.FC<EngineeringStatsFormProps> = ({
 
     const { engineeringStats } = useEngineeringStats();
 
-    // Only show the 4 base roles, filtering out ones that already have stats
-    const availableRoles = BASE_ROLES.filter(
+    // The base roles without stats, plus the role being edited, which can be a sub-role.
+    const editedRole = initialStats?.shipType;
+    const freeRoles: ShipTypeName[] = BASE_ROLES.filter(
         (role) =>
-            initialStats?.shipType === role ||
-            !engineeringStats.stats?.some((stat) => stat.shipType === role)
+            role === editedRole || !engineeringStats.stats?.some((stat) => stat.shipType === role)
     );
+    const availableRoles =
+        editedRole && !freeRoles.includes(editedRole) ? [editedRole, ...freeRoles] : freeRoles;
     const shipTypeOptions = availableRoles.map((role) => ({
         value: role,
         label: SHIP_TYPES[role].name,
@@ -46,7 +49,7 @@ export const EngineeringStatsForm: React.FC<EngineeringStatsFormProps> = ({
     const shipType = availableRoles.find((role) => role === chosenRole) ?? availableRoles[0];
 
     const stats = shipType
-        ? ENGINEERING_STATS_BY_ROLE[shipType].map(
+        ? ENGINEERING_STATS_BY_ROLE[getBaseRole(shipType)].map(
               (statName) =>
                   ({
                       name: statName,
@@ -62,7 +65,8 @@ export const EngineeringStatsForm: React.FC<EngineeringStatsFormProps> = ({
     }, [initialStats]);
 
     const handleRoleChange = (value: string) => {
-        if (!isShipTypeName(value)) return;
+        // Choosing the current role again keeps what has been typed.
+        if (!isShipTypeName(value) || value === shipType) return;
         setChosenRole(value);
         setValues(valuesOf(initialStats));
     };

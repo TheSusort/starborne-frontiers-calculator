@@ -18,6 +18,9 @@ export const useGearWishlist = () => {
         activeProfileIdRef.current = activeProfileId;
     }, [activeProfileId]);
 
+    // Counts edits, so a read that was already under way does not undo one.
+    const editCountRef = useRef(0);
+
     const { data: entries, setData: setEntries } = useStorage<WishlistEntry[]>({
         key: StorageKey.GEAR_WISHLIST,
         defaultValue: [],
@@ -27,6 +30,7 @@ export const useGearWishlist = () => {
         // Signed out, the profiles never load, so only a signed-in read waits for them.
         if (activeProfileId && profilesLoading) return;
         if (activeProfileIdRef.current !== activeProfileId) return;
+        const editsBefore = editCountRef.current;
         try {
             setLoading(true);
             if (activeProfileId) {
@@ -39,7 +43,7 @@ export const useGearWishlist = () => {
                 // PGRST116 = "no rows returned" — user has no wishlist row yet, that's fine
                 if (error && error.code !== 'PGRST116') throw error;
                 if (activeProfileIdRef.current !== activeProfileId) return;
-                if (data) {
+                if (data && editCountRef.current === editsBefore) {
                     void setEntries(data.entries as WishlistEntry[]);
                 }
             }
@@ -92,6 +96,7 @@ export const useGearWishlist = () => {
     const commit = useCallback(
         async (updatedEntries: WishlistEntry[]) => {
             const previous = entries;
+            editCountRef.current += 1;
             void setEntries(updatedEntries);
             try {
                 await upsertToSupabase(updatedEntries);

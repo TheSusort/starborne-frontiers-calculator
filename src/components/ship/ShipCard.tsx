@@ -89,8 +89,8 @@ export const ShipCard: React.FC<Props> = ({
     const wearerOf = (gearId: string): Ship | undefined =>
         allShips.find(
             (s) =>
-                Object.values(s.equipment).includes(gearId) ||
-                Object.values(s.implants).includes(gearId)
+                Object.values(s.equipment ?? {}).includes(gearId) ||
+                Object.values(s.implants ?? {}).includes(gearId)
         );
 
     const handleEquipAttempt = (gear: GearPiece) => {
@@ -99,7 +99,7 @@ export const ShipCard: React.FC<Props> = ({
             (s) =>
                 s.equipmentLocked &&
                 s.id !== ship.id &&
-                Object.values(s.equipment).includes(gear.id)
+                Object.values(s.equipment ?? {}).includes(gear.id)
         );
 
         if (lockedShip) {
