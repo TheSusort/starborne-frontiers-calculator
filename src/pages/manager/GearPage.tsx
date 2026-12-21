@@ -227,7 +227,7 @@ export const GearPage: React.FC = () => {
                     },
                     variant: isFormVisible ? 'secondary' : 'primary',
                 }}
-                helpLink="/documentation#gear"
+                helpLink="/documentation#inventory-management"
                 tutorialGroupId={inventory.length > 0 ? GEAR_TABS_TUTORIAL.id : undefined}
             >
                 <CollapsibleForm isVisible={isFormVisible || !!editingPiece}>

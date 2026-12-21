@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useId, useState, useRef, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { ChevronUpIcon, ChevronDownIcon } from './icons';
 import { InfoIcon } from './icons/InfoIcon';
@@ -15,6 +15,9 @@ const getOrCreateSelectPortalRoot = () => {
     }
     return portalRoot;
 };
+
+/** Marks the row the arrow keys are on; the filled row is the selected one. */
+const ACTIVE_OPTION = 'outline outline-2 -outline-offset-2 outline-primary-hover';
 
 interface Props {
     label?: string;
@@ -61,7 +64,10 @@ export const Select: React.FC<Props> = ({
     const triggerRef = useRef<HTMLButtonElement>(null);
     const dropdownRef = useRef<HTMLDivElement>(null);
     const searchInputRef = useRef<HTMLInputElement>(null);
-    const selectId = id || `select-${Math.random().toString(36).substring(2, 15)}`;
+    const generatedId = useId();
+    const selectId = id || generatedId;
+    const listboxId = `${selectId}-listbox`;
+    const [activeIndex, setActiveIndex] = useState(-1);
     const [showHelpTooltip, setShowHelpTooltip] = useState(false);
     const infoIconRef = useRef<HTMLDivElement>(null);
 
@@ -85,15 +91,45 @@ export const Select: React.FC<Props> = ({
             ? options.filter((opt) => opt.label.toLowerCase().includes(searchQuery.toLowerCase()))
             : options;
 
+    // The rows in display order, with the "no selection" row first when there is one. Arrow keys
+    // move `activeIndex` over these.
+    const choices = [...(noDefaultSelection ? [''] : []), ...filteredOptions.map((o) => o.value)];
+    // The list is in the DOM only once its position is known.
+    const isPositioned = coords !== null;
+    const optionId = (index: number) => `${listboxId}-${index}`;
+
+    const open = () => {
+        if (disabled) return;
+        setActiveIndex(choices.indexOf(value));
+        setIsOpen(true);
+    };
+
+    const close = () => {
+        setIsOpen(false);
+        triggerRef.current?.focus({ preventScroll: true });
+    };
+
+    const choose = (next: string) => {
+        onChange(next);
+        close();
+    };
+
     useEffect(() => {
-        if (isOpen && searchable) {
-            // Small delay to ensure the dropdown is rendered
-            requestAnimationFrame(() => searchInputRef.current?.focus());
+        if (!isOpen || activeIndex < 0) return;
+        document.getElementById(`${listboxId}-${activeIndex}`)?.scrollIntoView?.({
+            block: 'nearest',
+            behavior: 'instant',
+        });
+    }, [isOpen, activeIndex, listboxId]);
+
+    useEffect(() => {
+        if (isOpen && isPositioned) {
+            searchInputRef.current?.focus({ preventScroll: true });
         }
         if (!isOpen) {
             setSearchQuery('');
         }
-    }, [isOpen, searchable]);
+    }, [isOpen, isPositioned]);
 
     // Track trigger position so the portaled dropdown can pin under it.
     useEffect(() => {
@@ -134,37 +170,45 @@ export const Select: React.FC<Props> = ({
         return () => document.removeEventListener('mousedown', handleClickOutside);
     }, []);
 
+    /** Shared by the trigger and the search field, whichever has focus while the list is open. */
     const handleKeyDown = (event: React.KeyboardEvent) => {
         if (disabled) return;
+        const inSearch = event.target === searchInputRef.current;
 
-        switch (event.key) {
-            case ' ':
-            case 'Enter':
+        if (!isOpen) {
+            if (['ArrowDown', 'ArrowUp', 'Enter', ' '].includes(event.key)) {
                 event.preventDefault();
-                setIsOpen(!isOpen);
-                break;
-            case 'Escape':
-                setIsOpen(false);
-                break;
+                open();
+            }
+            return;
+        }
+
+        // An open list owns its keys, so a dialog around the select ignores them.
+        event.stopPropagation();
+        const last = choices.length - 1;
+        switch (event.key) {
             case 'ArrowDown':
                 event.preventDefault();
-                if (!isOpen) {
-                    setIsOpen(true);
-                } else {
-                    const currentIndex = options.findIndex((opt) => opt.value === value);
-                    const nextIndex = (currentIndex + 1) % options.length;
-                    onChange(options[nextIndex].value);
-                }
+                setActiveIndex(activeIndex >= last ? 0 : activeIndex + 1);
                 break;
             case 'ArrowUp':
                 event.preventDefault();
-                if (!isOpen) {
-                    setIsOpen(true);
-                } else {
-                    const currentIndex = options.findIndex((opt) => opt.value === value);
-                    const prevIndex = currentIndex <= 0 ? options.length - 1 : currentIndex - 1;
-                    onChange(options[prevIndex].value);
-                }
+                setActiveIndex(activeIndex <= 0 ? last : activeIndex - 1);
+                break;
+            case ' ':
+            case 'Enter':
+                // A space typed into the search field is part of the search.
+                if (event.key === ' ' && inSearch) break;
+                event.preventDefault();
+                if (activeIndex >= 0 && activeIndex <= last) choose(choices[activeIndex]);
+                else if (!inSearch) close();
+                break;
+            case 'Escape':
+                event.preventDefault();
+                close();
+                break;
+            case 'Tab':
+                close();
                 break;
         }
     };
@@ -180,6 +224,7 @@ export const Select: React.FC<Props> = ({
                 minWidth: `${coords.width}px`,
             }}
             role="listbox"
+            id={listboxId}
         >
             {searchable && (
                 <div className="sticky top-0 bg-dark-lighter border-b border-dark-border p-2">
@@ -187,14 +232,17 @@ export const Select: React.FC<Props> = ({
                         ref={searchInputRef}
                         type="text"
                         value={searchQuery}
-                        onChange={(e) => setSearchQuery(e.target.value)}
-                        onKeyDown={(e) => {
-                            if (e.key === 'Escape') {
-                                setIsOpen(false);
-                            }
-                            e.stopPropagation();
+                        onChange={(e) => {
+                            setSearchQuery(e.target.value);
+                            // The first match, so Enter picks it. Row 0 is the "no selection" row
+                            // when there is one.
+                            setActiveIndex(e.target.value === '' ? -1 : noDefaultSelection ? 1 : 0);
                         }}
+                        onKeyDown={handleKeyDown}
                         placeholder={searchPlaceholder}
+                        aria-label={searchPlaceholder}
+                        aria-controls={listboxId}
+                        aria-activedescendant={activeIndex >= 0 ? optionId(activeIndex) : undefined}
                         className="w-full px-3 py-1.5 text-sm bg-dark border border-dark-border focus:outline-none focus:ring-1 focus:ring-primary text-theme-text"
                     />
                 </div>
@@ -202,14 +250,13 @@ export const Select: React.FC<Props> = ({
             {noDefaultSelection && (
                 <div
                     role="option"
+                    id={optionId(0)}
                     aria-selected={value === ''}
-                    onClick={() => {
-                        onChange('');
-                        setIsOpen(false);
-                    }}
+                    onClick={() => choose('')}
                     className={`
                         px-4 py-2 cursor-pointer
                         transition-colors duration-150
+                        ${activeIndex === 0 ? ACTIVE_OPTION : ''}
                         ${
                             value === ''
                                 ? 'bg-primary text-dark'
@@ -223,6 +270,7 @@ export const Select: React.FC<Props> = ({
             {filteredOptions.map((option, index) => {
                 const prevGroup = index > 0 ? filteredOptions[index - 1].group : undefined;
                 const showGroupHeader = option.group && option.group !== prevGroup;
+                const choiceIndex = noDefaultSelection ? index + 1 : index;
                 return (
                     <React.Fragment key={option.value}>
                         {showGroupHeader && (
@@ -232,14 +280,13 @@ export const Select: React.FC<Props> = ({
                         )}
                         <div
                             role="option"
+                            id={optionId(choiceIndex)}
                             aria-selected={option.value === value}
-                            onClick={() => {
-                                onChange(option.value);
-                                setIsOpen(false);
-                            }}
+                            onClick={() => choose(option.value)}
                             className={`
                                 px-4 py-2 cursor-pointer
                                 transition-colors duration-150
+                                ${activeIndex === choiceIndex ? ACTIVE_OPTION : ''}
                                 ${
                                     option.value === value
                                         ? 'bg-primary text-dark'
@@ -283,10 +330,15 @@ export const Select: React.FC<Props> = ({
                     type="button"
                     id={selectId}
                     ref={triggerRef}
-                    onClick={() => setIsOpen(!isOpen)}
+                    onClick={() => (isOpen ? close() : open())}
                     onKeyDown={handleKeyDown}
+                    disabled={disabled}
                     aria-haspopup="listbox"
                     aria-expanded={isOpen}
+                    aria-controls={isOpen ? listboxId : undefined}
+                    aria-activedescendant={
+                        isOpen && activeIndex >= 0 ? optionId(activeIndex) : undefined
+                    }
                     aria-labelledby={label ? selectId : undefined}
                     aria-label={label ? undefined : ariaLabel}
                     data-testid={testId}

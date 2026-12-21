@@ -3,14 +3,16 @@ import { useEffect } from 'react';
 // Body-scroll lock is reference-counted so nested modals (e.g. a ConfirmModal
 // opened while another Modal is already open) don't fight over `document.body`
 // styles. Only the first acquire stashes the scroll position and applies the
-// lock; only the last release clears it. Module-level scope is safe: this is a
+// lock; only the last release clears it and scrolls back. Module-level scope is safe: this is a
 // single-window app.
 let scrollLockCount = 0;
 let stashedScrollY = 0;
+let stashedPath = '';
 
 const acquireScrollLock = () => {
     if (scrollLockCount === 0) {
         stashedScrollY = window.scrollY;
+        stashedPath = window.location.pathname;
         document.body.style.position = 'fixed';
         document.body.style.top = `-${stashedScrollY}px`;
         document.body.style.width = '100%';
@@ -25,11 +27,16 @@ const releaseScrollLock = () => {
 
     scrollLockCount--;
     if (scrollLockCount === 0) {
-        // Clears the lock styles only; scroll position is not restored.
         document.body.style.position = '';
         document.body.style.top = '';
         document.body.style.width = '';
         document.body.style.overflow = '';
+        // `position: fixed` put the page at the top. The reader returns to where they were, unless
+        // the overlay took them to another page, which starts at its top. `instant` overrides the
+        // page-wide smooth scrolling.
+        if (stashedScrollY > 0 && window.location.pathname === stashedPath) {
+            window.scrollTo({ top: stashedScrollY, behavior: 'instant' });
+        }
     }
 };
 

@@ -8,6 +8,12 @@ export const UNRELEASED_CHANGES: string[] = [
     "Combat simulator: Ironclad's block now adds to Voidshade and Nebula Nullifier reductions.",
     "Combat simulator: Iridium's crit damage reduction now stacks with the Hardened set.",
     "Ship stats and autogear: Iridium's crit damage reduction now stacks with Hardened.",
+    'Navigation: opening another page now starts at its top.',
+    'Menus and dialogs: closing one now returns you to where you scrolled.',
+    'Keyboard: dialogs, menus and searchable lists now work without a mouse.',
+    'Alt accounts: the Public checkbox now changes the account you clicked.',
+    'Ship menu: choosing an action now closes the menu.',
+    'Ships and Gear: the Docs button now opens the right help section.',
 ];
 
 export const CHANGELOG: ChangelogEntry[] = [
