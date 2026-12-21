@@ -305,6 +305,18 @@ const DocumentationPage: React.FC = () => {
                             </p>
 
                             <div>
+                                <h3 className="text-xl font-semibold mb-2">Finding Your Way</h3>
+                                <p className="text-theme-text">
+                                    Press <kbd className="font-numeric">Ctrl+K</kbd> (
+                                    <kbd className="font-numeric">⌘K</kbd> on a Mac) or choose
+                                    &quot;Go to&quot; in the menu to jump to any page or to one of
+                                    your ships. Type part of a name, move with the arrow keys and
+                                    press Enter. Type &quot;autogear&quot; and a ship name to open
+                                    that ship in Autogear.
+                                </p>
+                            </div>
+
+                            <div>
                                 <h3 className="text-xl font-semibold mb-2">
                                     Importing Your Game Data
                                 </h3>
