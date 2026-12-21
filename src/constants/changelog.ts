@@ -13,6 +13,7 @@ export const UNRELEASED_CHANGES: string[] = [
     'Beacon Calculator: event rates now stay between 0 and 100 percent.',
     'Combat simulator: copying your team to the enemy side enables Run.',
     'Profile: the username check now always matches what you have typed.',
+    'DPS Calculator: debuff landing chance now includes affinity advantage and disadvantage.',
 ];
 
 export const CHANGELOG: ChangelogEntry[] = [
