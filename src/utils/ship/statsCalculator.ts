@@ -1,3 +1,4 @@
+import { combineCritReductionPct } from '../damageComposition';
 import {
     BaseStats,
     EngineeringStat,
@@ -120,15 +121,13 @@ export const calculateTotalStats = (
         }
     });
 
-    // damageReduction from gear doesn't stack with innate ship passives (e.g., Iridium): the
-    // crit-reduction family keeps only the larger source (#673). The Hardened set bonus stacks
-    // with itself (5% per 2pc, up to 15), so the gear bonus is the sum of its sets.
+    // damageReduction: the innate passive (Iridium) and the gear (the Hardened sets, which sum
+    // with each other) multiply — `combineCritReductionPct`.
     if (breakdown.base.damageReduction && breakdown.final.damageReduction) {
-        // Calculate the gear-only contribution (final - base, since base is carried through)
+        // The gear-only contribution (final - base, since base is carried through).
         const gearDamageReduction =
             breakdown.final.damageReduction - breakdown.base.damageReduction;
-        // Take the max of innate passive vs gear bonus
-        breakdown.final.damageReduction = Math.max(
+        breakdown.final.damageReduction = combineCritReductionPct(
             breakdown.base.damageReduction,
             gearDamageReduction
         );

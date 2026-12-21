@@ -279,21 +279,17 @@ describe.each(SIDES)('Hardened set crit reduction reaches damage: %s', (_name, s
     it('below the cap Hardened still counts: passive 50 × Hardened separate 15 is 0.425 on a crit', () => {
         expectLanded(side({ wearing: true, crit: true, extraPct: 50 }), id, 4250);
     });
-    it('Iridium 35 and three Hardened sets do not stack on a crit: the larger applies, 6500 (#673)', () => {
-        expectLanded(side({ wearing: true, crit: true, critKitPct: 35 }), id, 6500);
+    it('Iridium 35 and three Hardened sets multiply on a crit: 0.65 × 0.85 = 5525', () => {
+        expectLanded(side({ wearing: true, crit: true, critKitPct: 35 }), id, 5525);
     });
-    it('Iridium alone lands the same 6500 as Iridium plus Hardened (#673)', () => {
+    it('Iridium alone lands 6500', () => {
         expectLanded(side({ wearing: false, crit: true, critKitPct: 35 }), id, 6500);
     });
-    it('Hardened wins when it is the larger crit-family source: 8500 against Iridium 10 (#673)', () => {
-        expectLanded(side({ wearing: true, crit: true, critKitPct: 10 }), id, 8500);
+    it('Iridium 10 and three Hardened sets: 0.90 × 0.85 = 7650', () => {
+        expectLanded(side({ wearing: true, crit: true, critKitPct: 10 }), id, 7650);
     });
-    it('a non-crit-family passive still multiplies with the crit-family winner (#673)', () => {
-        // Iridium 35 (winner over Hardened 15) × always-passive 25 → 0.65 × 0.75.
-        expectLanded(
-            side({ wearing: true, crit: true, critKitPct: 35, extraPct: 25 }),
-            id,
-            10000 * 0.65 * 0.75
-        );
+    it("Iridium's crit reduction adds with the ship's other passives, then multiplies with Hardened", () => {
+        // Unit skills 35 + 25 = 60 → 0.40, × Hardened 0.85 = 0.34.
+        expectLanded(side({ wearing: true, crit: true, critKitPct: 35, extraPct: 25 }), id, 3400);
     });
 });
