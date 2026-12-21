@@ -20,6 +20,7 @@ import { StatName, EngineeringStat } from '../../types/stats';
 import { Offcanvas } from '../ui/layout/Offcanvas';
 import { useShips } from '../../contexts/ShipsContext';
 import { useEngineeringStats } from '../../hooks/useEngineeringStats';
+import { engineeringStatForShipType } from '../../services/fleetReads';
 import { useTutorialTrigger } from '../../hooks/useTutorialTrigger';
 import { GEAR_ANALYSIS_TUTORIAL } from '../../constants/tutorialSteps';
 import { buildCoverageMatrix } from '../../utils/gear/roleSlotCoverage';
@@ -151,7 +152,7 @@ export const GearUpgradeAnalysis: React.FC<Props> = ({
     const getEngineeringStatsForShipType = useMemo(
         () =>
             (shipType: ShipTypeName): EngineeringStat | undefined => {
-                return engineeringStats.stats.find((stat) => stat.shipType === shipType);
+                return engineeringStatForShipType(engineeringStats, shipType);
             },
         [engineeringStats]
     );

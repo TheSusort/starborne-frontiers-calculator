@@ -14,6 +14,9 @@ export const UNRELEASED_CHANGES: string[] = [
     'Implants: equipping an implant another ship wears now moves it over.',
     'Gear: deleting an equipped piece now warns you and empties its slot.',
     'Gear: adding or deleting a piece no longer reloads your whole inventory.',
+    'Engineering: the role you pick now stays selected when creating stats.',
+    'Ship stats: sub-roles such as Security Defender now get engineering bonuses.',
+    'Gear: default sorting now puts more stars and higher levels first.',
 ];
 
 export const CHANGELOG: ChangelogEntry[] = [

@@ -184,8 +184,8 @@ export const GearInventory: React.FC<Props> = ({
                 case 'rarity':
                     return (
                         (RARITY_ORDER.indexOf(b.rarity) - RARITY_ORDER.indexOf(a.rarity)) * dir ||
-                        (b.stars - a.stars) * dir ||
-                        (b.level - a.level) * dir
+                        (a.stars - b.stars) * dir ||
+                        (a.level - b.level) * dir
                     );
                 default:
                     return a.id.localeCompare(b.id) * dir;
