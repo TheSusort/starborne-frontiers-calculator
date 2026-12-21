@@ -19,6 +19,8 @@ export interface FilterState {
         equipped?: string;
         equipmentLocked?: boolean;
         starred?: boolean;
+        emptyGearSlots?: boolean;
+        emptyImplantSlots?: boolean;
         affinities?: string[];
         targetSelections?: string[];
         patternShapes?: string[];
