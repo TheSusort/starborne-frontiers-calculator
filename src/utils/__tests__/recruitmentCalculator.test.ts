@@ -193,12 +193,13 @@ describe('calculateMultipleShipsProbability — one pull gives one ship', () => 
         expect(calculateMultipleShipsProbability(pool, 'elite', pool)).toBeCloseTo(1, 10);
     });
 
-    it('never exceeds 1 when event rates sum past 100%', () => {
+    it('caps the sum at 1', () => {
         const pool = [
             makeShip('legendary', 'thermal', 'XAOC', 'A'),
             makeShip('legendary', 'thermal', 'XAOC', 'B'),
             makeShip('legendary', 'thermal', 'XAOC', 'C'),
         ];
+        // Deliberately outside the 0-1 range, to push the sum far past the cap.
         const events = [
             { name: 'A', rate: 50 },
             { name: 'B', rate: 50 },

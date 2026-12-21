@@ -18,7 +18,7 @@ export const UNRELEASED_CHANGES: string[] = [
     'Lore: Play All now keeps the entry you are reading open.',
     'Lore: long articles now show in full on small screens.',
     'Defense Calculator: only one config is now starred best on the heatmap.',
-    "DPS Calculator: heatmap colours now match the legend's percentages.",
+    'DPS Calculator: heatmap colours now match the percentages in its legend.',
     'DPS Calculator: defense penetration chart now labels 2,500 defense as 2.5k.',
     'JSON Diff Calculator: choosing the same file again now reloads it.',
 ];
