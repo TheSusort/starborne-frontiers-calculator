@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useShips } from '../../contexts/ShipsContext';
 import { calculateTotalStats } from '../../utils/ship/statsCalculator';
@@ -33,7 +33,7 @@ interface SimulationState {
 }
 
 export const SimulationPage: React.FC = () => {
-    const { getShipById, updateShip } = useShips();
+    const { getShipById, equipMultipleGear, removeGear, equipImplant, removeImplant } = useShips();
     const [selectedShipId, setSelectedShipId] = useState<string>('');
     const [selectedRole, setSelectedRole] = useState<ShipTypeName>('ATTACKER');
     const { getGearPiece, inventory } = useInventory();
@@ -45,16 +45,19 @@ export const SimulationPage: React.FC = () => {
     const [selectedImplantSlot, setSelectedImplantSlot] = useState<ImplantSlotName | null>(null);
     const [hoveredGear, setHoveredGear] = useState<GearPiece | null>(null);
     const { addNotification } = useNotification();
-    const { equipMultipleGear } = useShips();
     const [temporaryImplants, setTemporaryImplants] = useState<
         Partial<Record<ImplantSlotName, string>>
     >({});
 
+    // A `shipId` in the URL picks the ship once; after that the selector owns the choice.
+    const appliedShipParam = useRef<string | null>(null);
+
     useEffect(() => {
         const shipId = searchParams.get('shipId');
-        if (shipId) {
+        if (shipId && appliedShipParam.current !== shipId) {
             const ship = getShipById(shipId);
             if (ship) {
+                appliedShipParam.current = shipId;
                 setSelectedShipId(shipId);
                 setSelectedRole(ship.type);
             }
@@ -117,16 +120,26 @@ export const SimulationPage: React.FC = () => {
 
     const hasChanges = () => hasGearChanges() || hasImplantChanges();
 
-    const handleSaveGearChanges = () => {
+    // Both save handlers work out their whole change before the first write: each write updates
+    // the ship, which resets the temporary loadout to what the ship now wears. The writers report
+    // their own failures.
+    const handleSaveGearChanges = async () => {
         if (!selectedShip) return;
+        const { id, equipment } = selectedShip;
+        const slots = Object.keys({ ...equipment, ...temporaryGear }) as GearSlotName[];
+        const emptied = slots.filter((slot) => equipment[slot] && !temporaryGear[slot]);
+        const assignments = slots.flatMap((slot) => {
+            const gearId = temporaryGear[slot];
+            return gearId && gearId !== equipment[slot] ? [{ slot, gearId }] : [];
+        });
 
-        const gearAssignments = Object.entries(temporaryGear).map(([slot, gearId]) => ({
-            slot: slot as GearSlotName,
-            gearId: gearId || '',
-        }));
-
-        void equipMultipleGear(selectedShip.id, gearAssignments);
-        addNotification('success', 'Gear changes saved successfully');
+        try {
+            for (const slot of emptied) await removeGear(id, slot);
+            if (assignments.length > 0) await equipMultipleGear(id, assignments);
+            addNotification('success', 'Gear changes saved successfully');
+        } catch (error) {
+            console.error('Error saving gear changes:', error);
+        }
     };
 
     const handleResetGearChanges = () => {
@@ -138,9 +151,21 @@ export const SimulationPage: React.FC = () => {
 
     const handleSaveImplantChanges = async () => {
         if (!selectedShip) return;
+        const { id, implants } = selectedShip;
+        const slots = Object.keys({ ...implants, ...temporaryImplants }) as ImplantSlotName[];
+        const emptied = slots.filter((slot) => implants[slot] && !temporaryImplants[slot]);
+        const assignments = slots.flatMap((slot) => {
+            const gearId = temporaryImplants[slot];
+            return gearId && gearId !== implants[slot] ? [{ slot, gearId }] : [];
+        });
 
-        await updateShip(selectedShip.id, { implants: temporaryImplants });
-        addNotification('success', 'Implant changes saved successfully');
+        try {
+            for (const slot of emptied) await removeImplant(id, slot);
+            for (const { slot, gearId } of assignments) await equipImplant(id, slot, gearId);
+            addNotification('success', 'Implant changes saved successfully');
+        } catch (error) {
+            console.error('Error saving implant changes:', error);
+        }
     };
 
     const handleResetImplantChanges = () => {
@@ -244,7 +269,7 @@ export const SimulationPage: React.FC = () => {
                                             return next;
                                         });
                                     }}
-                                    onSaveChanges={handleSaveGearChanges}
+                                    onSaveChanges={() => void handleSaveGearChanges()}
                                     onResetChanges={handleResetGearChanges}
                                     hasChanges={hasGearChanges()}
                                 />

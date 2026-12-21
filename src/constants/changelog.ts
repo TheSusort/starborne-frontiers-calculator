@@ -17,6 +17,13 @@ export const UNRELEASED_CHANGES: string[] = [
     'Engineering: the role you pick now stays selected when creating stats.',
     'Ship stats: sub-roles such as Security Defender now get engineering bonuses.',
     'Gear: default sorting now puts more stars and higher levels first.',
+    'Ships: newly added ships can be deleted, starred and equipped immediately.',
+    'Ships: removed refits now stay removed after a reload.',
+    'Ships: saving a ship no longer duplicates newly added refits.',
+    'Ships: removing a refit or stat no longer submits the form.',
+    'Simulation: moving implants from other ships now saves correctly.',
+    'Simulation: unequipping gear or implants now saves.',
+    'Simulation: saving no longer jumps back to the ship you arrived with.',
 ];
 
 export const CHANGELOG: ChangelogEntry[] = [

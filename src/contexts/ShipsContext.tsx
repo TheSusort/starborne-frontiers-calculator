@@ -16,7 +16,7 @@ import {
     isGearSlotName,
     isImplantSlotName,
 } from '../constants/gearTypes';
-import { Ship } from '../types/ship';
+import { Ship, Refit } from '../types/ship';
 import { normaliseShipFields } from '../utils/ship/normaliseShipFields';
 import { fetchShips } from '../services/fleetReads';
 import { useStorage } from '../hooks/useStorage';
@@ -81,6 +81,29 @@ type TemplateRow = {
     charged_target: string | null;
     charged_pattern: string | null;
 };
+
+/** `refits` with an id on every refit and stat. An id is kept only where `prior` already holds it
+ *  (a stat's within the same refit); anything else is new and gets a fresh one. Refit and stat
+ *  ids are generated here, not by the database, so local state and the rows always agree. */
+const withRefitIds = (refits: Refit[], prior: Refit[] = []): Refit[] =>
+    refits.map((refit) => {
+        const known = refit.id ? prior.find((r) => r.id === refit.id) : undefined;
+        const knownStatIds = new Set(known?.stats.map((stat) => stat.id).filter(Boolean));
+        return {
+            ...refit,
+            id: known ? refit.id : uuidv4(),
+            stats: refit.stats.map((stat) => ({
+                ...stat,
+                id: stat.id && knownStatIds.has(stat.id) ? stat.id : uuidv4(),
+            })),
+        };
+    });
+
+const sameImplants = (a: Ship['implants'] = {}, b: Ship['implants'] = {}): boolean =>
+    Object.keys({ ...a, ...b }).every((key) => {
+        const slot = key as ImplantSlotName;
+        return (a[slot] || undefined) === (b[slot] || undefined);
+    });
 
 const ShipsContext = createContext<ShipsContextType | undefined>(undefined);
 
@@ -340,15 +363,17 @@ export const ShipsProvider: React.FC<{ children: React.ReactNode }> = ({ childre
             const optimisticShip: Ship = {
                 ...newShip,
                 id: tempId,
+                refits: withRefitIds(newShip.refits),
             };
             commitShips([...localShipsRef.current, optimisticShip]);
 
-            if (!activeProfileId) return getShipById(tempId) as Ship;
-            if (!isSupabaseSyncEnabled()) return getShipById(tempId) as Ship;
+            if (!activeProfileId) return optimisticShip;
+            if (!isSupabaseSyncEnabled()) return optimisticShip;
 
             try {
                 // Create ship record
                 const shipData = {
+                    id: tempId,
                     user_id: activeProfileId,
                     name: newShip.name,
                     type: newShip.type,
@@ -360,25 +385,16 @@ export const ShipsProvider: React.FC<{ children: React.ReactNode }> = ({ childre
                     copies: newShip.copies || 1,
                 };
 
-                const { data: insertedShip, error: shipError } = await supabase
-                    .from('ships')
-                    .insert(shipData)
-                    .select('*')
-                    .single();
+                const { error: shipError } = await supabase.from('ships').insert(shipData);
 
                 if (shipError) {
                     console.error('Error inserting ship:', shipError);
                     throw shipError;
                 }
 
-                if (!insertedShip) {
-                    console.error('No data returned after ship insert');
-                    throw new Error('No data returned after ship insert');
-                }
-
                 // Create base stats
                 const { error: statsError } = await supabase.from('ship_base_stats').insert({
-                    ship_id: insertedShip.id,
+                    ship_id: tempId,
                     hp: newShip.baseStats.hp,
                     attack: newShip.baseStats.attack,
                     defence: newShip.baseStats.defence,
@@ -398,14 +414,10 @@ export const ShipsProvider: React.FC<{ children: React.ReactNode }> = ({ childre
                 }
 
                 // Create refits
-                for (const refit of newShip.refits) {
-                    const { data: refitsData, error: refitsError } = await supabase
+                for (const refit of optimisticShip.refits) {
+                    const { error: refitsError } = await supabase
                         .from('ship_refits')
-                        .insert({
-                            ship_id: insertedShip.id,
-                        })
-                        .select('id')
-                        .single();
+                        .insert({ id: refit.id, ship_id: tempId });
 
                     if (refitsError) {
                         console.error('Error inserting refit:', refitsError);
@@ -416,7 +428,8 @@ export const ShipsProvider: React.FC<{ children: React.ReactNode }> = ({ childre
                         const { error: refitStatsError } = await supabase
                             .from('ship_refit_stats')
                             .insert({
-                                refit_id: refitsData.id,
+                                id: stat.id,
+                                refit_id: refit.id,
                                 name: stat.name,
                                 value: stat.value,
                                 type: stat.type,
@@ -429,7 +442,7 @@ export const ShipsProvider: React.FC<{ children: React.ReactNode }> = ({ childre
                     }
                 }
 
-                return getShipById(insertedShip.id as string) as Ship;
+                return optimisticShip;
             } catch (error) {
                 // Revert optimistic update on error
                 commitShips(localShipsRef.current.filter((s) => s.id !== tempId));
@@ -438,15 +451,29 @@ export const ShipsProvider: React.FC<{ children: React.ReactNode }> = ({ childre
                 throw error;
             }
         },
-        [activeProfileId, getShipById, addNotification, commitShips]
+        [activeProfileId, addNotification, commitShips]
     );
 
     const updateShip = useCallback(
         async (id: string, updates: Partial<Ship>) => {
-            // Optimistic update
-            const updatedShips = localShipsRef.current.map((ship) =>
-                ship.id === id ? { ...ship, ...updates } : ship
-            );
+            const previous = localShipsRef.current.find((ship) => ship.id === id);
+            const priorRefits = previous?.refits ?? [];
+            const refits = updates.refits && withRefitIds(updates.refits, priorRefits);
+            const implants =
+                updates.implants && previous && !sameImplants(previous.implants, updates.implants)
+                    ? updates.implants
+                    : undefined;
+            const implantIds = Object.values(implants ?? {}).filter(Boolean);
+
+            // Optimistic update. An implant has one wearer, so it leaves every other ship.
+            const updatedShips = localShipsRef.current.map((ship) => {
+                if (ship.id === id) return { ...ship, ...updates, ...(refits && { refits }) };
+                const kept = Object.entries(ship.implants ?? {}).filter(
+                    ([, gearId]) => !implantIds.includes(gearId)
+                );
+                if (kept.length === Object.keys(ship.implants ?? {}).length) return ship;
+                return { ...ship, implants: Object.fromEntries(kept) };
+            });
             commitShips(updatedShips);
 
             if (!activeProfileId) return;
@@ -492,8 +519,18 @@ export const ShipsProvider: React.FC<{ children: React.ReactNode }> = ({ childre
                     if (statsError) throw statsError;
                 }
 
-                // Update implants if provided
-                if (updates.implants) {
+                // Update implants if they changed
+                if (implants) {
+                    // `ship_implants.id` is the implant's own id and the primary key, so a
+                    // wearer's row must go before this ship can insert it.
+                    if (implantIds.length > 0) {
+                        const { error: donorError } = await supabase
+                            .from('ship_implants')
+                            .delete()
+                            .in('id', implantIds);
+                        if (donorError) throw donorError;
+                    }
+
                     // Delete existing implants for this ship
                     const { error: deleteImplantsError } = await supabase
                         .from('ship_implants')
@@ -503,9 +540,7 @@ export const ShipsProvider: React.FC<{ children: React.ReactNode }> = ({ childre
                     if (deleteImplantsError) throw deleteImplantsError;
 
                     // Insert new implants
-                    const implantEntries = Object.entries(updates.implants).filter(
-                        ([_, gearId]) => gearId
-                    );
+                    const implantEntries = Object.entries(implants).filter(([_, gearId]) => gearId);
                     if (implantEntries.length > 0) {
                         const { error: insertImplantsError } = await supabase
                             .from('ship_implants')
@@ -521,44 +556,67 @@ export const ShipsProvider: React.FC<{ children: React.ReactNode }> = ({ childre
                     }
                 }
 
-                if (updates.refits) {
-                    for (const refit of updates.refits) {
-                        let refitId;
-                        if (refit.id) {
-                            refitId = refit.id;
-                        } else {
-                            const { data: refitData, error: refitError } = await supabase
+                if (refits) {
+                    // Everything that stays is written before anything is deleted.
+                    for (const refit of refits) {
+                        const prior = priorRefits.find((r) => r.id === refit.id);
+                        if (!prior) {
+                            const { error: refitError } = await supabase
                                 .from('ship_refits')
-                                .insert({ ship_id: id })
-                                .select('id')
-                                .single();
+                                .insert({ id: refit.id, ship_id: id });
                             if (refitError) throw refitError;
-                            refitId = refitData.id;
                         }
 
                         for (const stat of refit.stats) {
-                            if (stat.id) {
-                                const { error: statError } = await supabase
-                                    .from('ship_refit_stats')
-                                    .update({
-                                        name: stat.name,
-                                        value: stat.value,
-                                        type: stat.type,
-                                    })
-                                    .eq('id', stat.id);
-                                if (statError) throw statError;
-                            } else {
-                                const { error: statError } = await supabase
-                                    .from('ship_refit_stats')
-                                    .insert({
-                                        refit_id: refitId,
-                                        name: stat.name,
-                                        value: stat.value,
-                                        type: stat.type,
-                                    });
-                                if (statError) throw statError;
-                            }
+                            const fields = {
+                                name: stat.name,
+                                value: stat.value,
+                                type: stat.type,
+                            };
+                            const { error: statError } = prior?.stats.some((s) => s.id === stat.id)
+                                ? await supabase
+                                      .from('ship_refit_stats')
+                                      .update(fields)
+                                      .eq('id', stat.id)
+                                : await supabase
+                                      .from('ship_refit_stats')
+                                      .insert({ id: stat.id, refit_id: refit.id, ...fields });
+                            if (statError) throw statError;
                         }
+                    }
+
+                    // Only rows this ship held before the save and no longer lists are deleted.
+                    for (const prior of priorRefits) {
+                        const kept = refits.find((r) => r.id === prior.id);
+                        if (!kept) continue;
+                        const removedStatIds = prior.stats
+                            .map((stat) => stat.id)
+                            .filter((statId) => statId && !kept.stats.some((s) => s.id === statId));
+                        if (removedStatIds.length === 0) continue;
+                        const { error: statError } = await supabase
+                            .from('ship_refit_stats')
+                            .delete()
+                            .in('id', removedStatIds)
+                            .eq('refit_id', prior.id);
+                        if (statError) throw statError;
+                    }
+
+                    const removedRefitIds = priorRefits
+                        .map((refit) => refit.id)
+                        .filter((refitId) => refitId && !refits.some((r) => r.id === refitId));
+                    if (removedRefitIds.length > 0) {
+                        const { error: statsError } = await supabase
+                            .from('ship_refit_stats')
+                            .delete()
+                            .in('refit_id', removedRefitIds);
+                        if (statsError) throw statsError;
+
+                        const { error: refitsError } = await supabase
+                            .from('ship_refits')
+                            .delete()
+                            .in('id', removedRefitIds)
+                            .eq('ship_id', id);
+                        if (refitsError) throw refitsError;
                     }
                 }
             } catch (error) {
