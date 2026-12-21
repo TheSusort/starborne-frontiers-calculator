@@ -14,6 +14,7 @@ export const UNRELEASED_CHANGES: string[] = [
     'Combat simulator: copying your team to the enemy side enables Run.',
     'Profile: the username check now always matches what you have typed.',
     'DPS Calculator: debuff landing chance now includes affinity advantage and disadvantage.',
+    'Ship leaderboards: each board now lists only the ship you picked.',
 ];
 
 export const CHANGELOG: ChangelogEntry[] = [
