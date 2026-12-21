@@ -15,6 +15,7 @@ import { calculateTotalStats } from '../../../utils/ship/statsCalculator';
 import { parseSkillDamage } from '../../../utils/skillTextParser';
 import { formatCount } from '../../../utils/calculators/damageDeconstruction';
 import {
+    CRIT_DAMAGE_CAP,
     DefendedHit,
     DefenderDeconstructionForm,
     DefenderSolveCard,
@@ -219,7 +220,7 @@ const crownFor = (hit: Extract<DefendedHit, { state: 'ok' }>) => {
             sub: 'a crit alone cannot split attack from crit damage; see the trade-off below',
             figures: [
                 reduction,
-                ...(hit.maxCritDamage !== undefined
+                ...(hit.maxCritDamage !== undefined && hit.maxCritDamage < CRIT_DAMAGE_CAP
                     ? [
                           {
                               label: 'At most',

@@ -15,11 +15,11 @@ import { BaseChart, ChartTooltip, LINE_CHART_MARGIN, chartLineDefaults } from '.
 import { useThemeColors } from '../../../hooks/useThemeColors';
 import { formatCount } from '../../../utils/calculators/damageDeconstruction';
 import {
+    CRIT_DAMAGE_CAP as MAX_CRIT_DAMAGE,
     attackAtCritDamage,
     tradeOffCurve,
 } from '../../../utils/calculators/defenderDeconstruction';
 
-const MAX_CRIT_DAMAGE = 400;
 const DEFAULT_CRIT_DAMAGE = 150;
 const CHART_HEIGHT = 320;
 
@@ -32,7 +32,7 @@ interface DefenderTradeOffChartProps {
     solved?: { attack: number; critDamage: number };
 }
 
-const clampCrit = (n: number) => Math.max(0, Math.min(MAX_CRIT_DAMAGE, Math.round(n)));
+const clampCrit = (n: number) => Math.max(0, Math.min(MAX_CRIT_DAMAGE, n));
 
 /** Every attack / crit damage pair that lands the observed crit, with a slider to read one off. */
 export const DefenderTradeOffChart: React.FC<DefenderTradeOffChartProps> = ({
@@ -49,12 +49,14 @@ export const DefenderTradeOffChart: React.FC<DefenderTradeOffChartProps> = ({
     }, [solvedCrit]);
 
     const data = useMemo(
-        () => tradeOffCurve(critProduct, { baseAttack, maxCritDamage: MAX_CRIT_DAMAGE }),
-        [critProduct, baseAttack]
+        () => tradeOffCurve(critProduct, { maxCritDamage: MAX_CRIT_DAMAGE }),
+        [critProduct]
     );
     const low = data[0].attack;
+    const high = data[data.length - 1].attack;
     const markerAttack = attackAtCritDamage(critProduct, critDamage);
-    const hasBase = baseAttack !== undefined && baseAttack > 0;
+    // Drawn only when it falls on the plotted range; outside it the crown's warning speaks.
+    const hasBase = baseAttack !== undefined && baseAttack > low && baseAttack <= high;
 
     return (
         <div className="space-y-3">
@@ -64,7 +66,7 @@ export const DefenderTradeOffChart: React.FC<DefenderTradeOffChartProps> = ({
                 aria-live="polite"
             >
                 At <span className="text-primary">{formatCount(markerAttack)}</span> attack →{' '}
-                <span className="text-primary">{critDamage}%</span> crit damage
+                <span className="text-primary">{Math.round(critDamage)}%</span> crit damage
             </p>
             <RangeSlider
                 label="Crit damage"
@@ -109,7 +111,7 @@ export const DefenderTradeOffChart: React.FC<DefenderTradeOffChartProps> = ({
                             />
                         }
                     />
-                    {hasBase && baseAttack > low && (
+                    {hasBase && (
                         <ReferenceArea
                             x1={low}
                             x2={baseAttack}

@@ -14,6 +14,7 @@ import {
     critDamageAtAttack,
     deconstructDefendedHit,
     tradeOffCurve,
+    CRIT_DAMAGE_CAP,
     type DefenderDeconstructionForm,
 } from '../defenderDeconstruction';
 
@@ -254,16 +255,8 @@ describe('tradeOffCurve', () => {
         expect(points[0].attack).toBeCloseTo(k / 2, 6);
     });
 
-    it('widens the domain to include a base attack outside it', () => {
-        const below = tradeOffCurve(k, { baseAttack: 5_000 });
-        expect(below[0].attack).toBeCloseTo(5_000, 6);
-        expect(below[0].critDamage).toBeCloseTo(1_100, 6);
-        const above = tradeOffCurve(k, { baseAttack: 80_000 });
-        expect(above[59].attack).toBeCloseTo(80_000, 6);
-        expect(above[59].critDamage).toBeLessThan(0);
-        const inside = tradeOffCurve(k, { baseAttack: 30_000 });
-        expect(inside[0].attack).toBeCloseTo(k / 5, 6);
-        expect(inside[59].attack).toBeCloseTo(k, 6);
+    it('defaults its cap to CRIT_DAMAGE_CAP', () => {
+        expect(tradeOffCurve(k)[0].critDamage).toBeCloseTo(CRIT_DAMAGE_CAP, 6);
     });
 });
 
@@ -280,6 +273,17 @@ describe('solve cards', () => {
         expect(crit.solve[4].value).toBeCloseTo(crit.critProduct!, 6);
         const two = ok(deconstructDefendedHit(defenderForm({ nonCritHit: forwardHit(false) })));
         expect(two.solve[4].value).toBeCloseTo(two.attack!, 6);
+    });
+
+    it('chains: the undefended card divided by the skill factor is the result card', () => {
+        for (const form of [
+            defenderForm(),
+            defenderForm({ nonCritHit: forwardHit(false) }),
+            defenderForm({ observedHit: forwardHit(false), observedIsCrit: false }),
+        ]) {
+            const r = ok(deconstructDefendedHit(form));
+            expect(r.solve[3].value / r.skillFactor / r.solve[4].value).toBeCloseTo(1, 8);
+        }
     });
 
     it('says so when there are no buffs or pen', () => {

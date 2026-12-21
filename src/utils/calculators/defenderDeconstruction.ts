@@ -87,21 +87,21 @@ export const critDamageAtAttack = (critProduct: number, attack: number) =>
 export const attackAtCritDamage = (critProduct: number, critDamage: number) =>
     critProduct / (1 + critDamage / 100);
 
+/** The highest crit damage % the trade-off curve plots. */
+export const CRIT_DAMAGE_CAP = 400;
+
 /**
  * The attack / crit damage curve of one crit. The attack domain runs from the attack that needs
- * `maxCritDamage` up to the attack that needs none, widened to include `baseAttack`.
+ * `maxCritDamage` up to the attack that needs none. A base attack never widens it: an ungeared
+ * base sits far below any real attacker and would squash the curve into one corner.
  */
 export const tradeOffCurve = (
     critProduct: number,
-    opts: { maxCritDamage?: number; baseAttack?: number; points?: number } = {}
+    opts: { maxCritDamage?: number; points?: number } = {}
 ): { attack: number; critDamage: number }[] => {
-    const { maxCritDamage = 400, baseAttack, points = 60 } = opts;
-    let low = attackAtCritDamage(critProduct, maxCritDamage);
-    let high = critProduct;
-    if (baseAttack !== undefined && baseAttack > 0) {
-        low = Math.min(low, baseAttack);
-        high = Math.max(high, baseAttack);
-    }
+    const { maxCritDamage = CRIT_DAMAGE_CAP, points = 60 } = opts;
+    const low = attackAtCritDamage(critProduct, maxCritDamage);
+    const high = critProduct;
     const count = Math.max(2, Math.floor(points));
     return Array.from({ length: count }, (_, i) => {
         const attack = low + ((high - low) * i) / (count - 1);
@@ -140,6 +140,7 @@ export const deconstructDefendedHit = (
     const damageReduction = calculateDamageReduction(effectiveDefense);
     const undefendedOf = (hit: number) => hit / (1 - damageReduction / 100);
     const undefended = undefendedOf(observed);
+    const undefendedNonCrit = form.nonCritHit > 0 ? undefendedOf(form.nonCritHit) : undefined;
 
     const twoHit = form.observedIsCrit && form.nonCritHit > 0;
     const kind = !form.observedIsCrit ? 'non-crit' : twoHit ? 'two-hit' : 'crit-only';
@@ -155,7 +156,7 @@ export const deconstructDefendedHit = (
         attack = undefended / factor;
     } else if (kind === 'two-hit') {
         critProduct = undefended / factor;
-        attack = undefendedOf(form.nonCritHit) / factor;
+        attack = (undefendedNonCrit ?? 0) / factor;
         critDamage = (observed / form.nonCritHit - 1) * 100;
     } else {
         critProduct = undefended / factor;
@@ -181,6 +182,9 @@ export const deconstructDefendedHit = (
                   .join(', ')
             : 'no buffs or pen';
     const resultIsProduct = critProduct !== undefined && attack === undefined;
+    // Two hits: attack comes from the non-crit, so the chain walks the non-crit hit.
+    const chainHit = kind === 'two-hit' ? form.nonCritHit : observed;
+    const chainUndefended = kind === 'two-hit' ? (undefendedNonCrit ?? 0) : undefended;
 
     const solve: DefenderSolveCard[] = [
         { key: 'defence', label: 'Your defence', value: form.defense, op: 'what you entered' },
@@ -193,9 +197,9 @@ export const deconstructDefendedHit = (
         },
         {
             key: 'undefended',
-            label: 'Their undefended hit',
-            value: undefended,
-            op: `${formatCount(observed)} ÷ (1 − ${trimmed(damageReduction)}%)`,
+            label: kind === 'two-hit' ? 'Their undefended non-crit' : 'Their undefended hit',
+            value: chainUndefended,
+            op: `${formatCount(chainHit)} ÷ (1 − ${trimmed(damageReduction)}%)`,
         },
         {
             key: 'result',
