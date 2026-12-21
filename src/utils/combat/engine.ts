@@ -7142,18 +7142,23 @@ export function runCombat(rawInput: CombatEngineInput): {
                         // `composeIncomingFactorWithBlock`). `damage` carries the caller's composed
                         // factor, so it is rescaled from that factor to the blocked one, and the
                         // Protection cascade below divides by the blocked one. A basis-less hit
-                        // folded no incoming composition: its factor reads as 1.
+                        // folded no incoming composition: its factor reads as 1. A Bomb splash
+                        // copy folded none of the victim's implant reduction either, so the
+                        // block has no implant sum to join.
                         const before = redirectBasis?.incomingFactor ?? 1;
+                        const victimParts = redirectBasis
+                            ? hitReductionFor(
+                                  cause?.killerId ?? '',
+                                  victim.id,
+                                  redirectBasis.didCrit
+                              ).parts
+                            : {};
                         const after = composeIncomingFactorWithBlock(
                             before,
                             blocked,
-                            redirectBasis
-                                ? hitReductionFor(
-                                      cause?.killerId ?? '',
-                                      victim.id,
-                                      redirectBasis.didCrit
-                                  ).parts
-                                : {}
+                            cause?.isSplashCopy
+                                ? { ...victimParts, implantPct: undefined }
+                                : victimParts
                         );
                         // A zero composed factor already zeroed the hit; it stays 0.
                         damage = before > 0 ? damage * (after / before) : 0;

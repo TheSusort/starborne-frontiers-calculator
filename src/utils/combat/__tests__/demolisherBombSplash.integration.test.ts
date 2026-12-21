@@ -196,6 +196,67 @@ describe('Ship-kit W5 Task C3: Demolisher reactive bomb-splash to adjacent enemi
         expect(result.rounds[0].perActorReflected?.attacker ?? 0).toBe(0);
     });
 
+    it('a splash copy folds no implant reduction, so an Ironclad block on it is a plain 50%', () => {
+        // Two bombs on tgt → two splash copies onto nbrB in one round. nbrB wears a 20% implant
+        // reduction and a forced Ironclad (50%, 2nd intake on). The flat copy folds none of the
+        // victim's reductions, so the block alone prices the 2nd copy: 2000 + 1000 = 3000.
+        const implantNeighbour: EnemyAttacker = {
+            ...enemyAt('nbrB', 'T3', 0),
+            shipSkills: {
+                slots: [
+                    {
+                        slot: 'passive',
+                        abilities: [
+                            {
+                                id: 'voidshade',
+                                type: 'incoming-reduction',
+                                target: 'self',
+                                trigger: 'on-cast',
+                                conditions: [],
+                                source: 'equipment',
+                                equipmentEffectId: 'implant-VOIDSHADE-g1',
+                                config: {
+                                    type: 'incoming-reduction',
+                                    scope: 'direct',
+                                    condition: 'always',
+                                    pct: 20,
+                                    critFamily: false,
+                                },
+                            },
+                            {
+                                id: 'ironclad',
+                                type: 'incoming-block',
+                                target: 'self',
+                                trigger: 'on-cast',
+                                conditions: [],
+                                source: 'equipment',
+                                equipmentEffectId: 'implant-IRONCLAD-g2',
+                                config: {
+                                    type: 'incoming-block',
+                                    condition: 'nth-hit-2plus',
+                                    procChance: 1,
+                                    blockPct: 0.5,
+                                    oncePerRound: false,
+                                },
+                            },
+                        ],
+                    },
+                ],
+            },
+        };
+        const { result } = collect(
+            CASTER_BASE({
+                enemyAttackers: [enemyAt('tgt', 'M4', 0), implantNeighbour],
+                __testTapActors: (actors: CombatActor[]) => {
+                    actors
+                        .find((a) => a.id === 'tgt')
+                        ?.pendingBombs.push(bomb('attacker'), bomb('attacker'));
+                },
+            })
+        );
+        expect(result.rounds[0].perTargetDamage?.nbrB).toBe(3000);
+    });
+
     it('team symmetry: an ENEMY-side Demolisher splashes onto PLAYER-side neighbours of the bombed player', () => {
         // Mirror roster: the bombed victim is the focus 'attacker' (player side, M4); its
         // neighbours + non-neighbour are PLAYER-side walked team actors (teamActors is the only
