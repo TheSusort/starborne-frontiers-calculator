@@ -31,11 +31,17 @@ export const TeamLoadoutCard: React.FC<TeamLoadoutCardProps> = ({
     const { equipMultipleGear } = useShips();
     const { addNotification } = useNotification();
 
+    // Equipping gear for a ship that is gone would only take it off the ship wearing it.
+    const ownedLoadouts = teamLoadout.shipLoadouts.filter(({ shipId }) =>
+        ships.some((ship) => ship.id === shipId)
+    );
+    const missingShips = teamLoadout.shipLoadouts.length - ownedLoadouts.length;
+
     const handleEquipTeam = async () => {
-        for (const shipLoadout of teamLoadout.shipLoadouts) {
+        for (const shipLoadout of ownedLoadouts) {
             const gearAssignments = Object.entries(shipLoadout.equipment)
                 .filter(([slot, gearId]) => {
-                    if (!isGearSlotName(slot)) return false;
+                    if (!isGearSlotName(slot) || !gearId) return false;
                     const gear = getGearPiece(gearId);
                     if (!gear) {
                         addNotification('error', `Gear piece ${gearId} not found in inventory`);
@@ -45,7 +51,12 @@ export const TeamLoadoutCard: React.FC<TeamLoadoutCardProps> = ({
                 })
                 .map(([slot, gearId]) => ({ slot: slot as GearSlotName, gearId }));
 
-            await equipMultipleGear(shipLoadout.shipId, gearAssignments);
+            try {
+                await equipMultipleGear(shipLoadout.shipId, gearAssignments);
+            } catch {
+                // equipMultipleGear reports its own failure.
+                return;
+            }
         }
 
         addNotification('success', 'Team loadout equipped successfully');
@@ -85,6 +96,7 @@ export const TeamLoadoutCard: React.FC<TeamLoadoutCardProps> = ({
                         title="Equip team loadout"
                         variant="secondary"
                         size="sm"
+                        disabled={ownedLoadouts.length === 0}
                         onClick={() => void handleEquipTeam()}
                     >
                         Equip Team
@@ -100,6 +112,13 @@ export const TeamLoadoutCard: React.FC<TeamLoadoutCardProps> = ({
                     </Button>
                 </div>
             </div>
+
+            {missingShips > 0 && (
+                <p className="mb-4 text-sm text-yellow-400">
+                    {missingShips} ship{missingShips === 1 ? ' is' : 's are'} no longer in your
+                    fleet and will be skipped.
+                </p>
+            )}
 
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                 {teamLoadout.shipLoadouts.map((shipLoadout) => {
