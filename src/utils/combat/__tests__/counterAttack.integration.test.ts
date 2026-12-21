@@ -112,7 +112,7 @@ describe('G PR1 — Stalwart counterattack END-TO-END via the real registry', ()
 
         const bus = createEventBus();
         const buffEvents: CombatEvent[] = [];
-        bus.on('buff-applied', (e) => buffEvents.push(e as CombatEvent));
+        bus.on('buff-applied', (e) => buffEvents.push(e));
 
         const result = runCombat(counterBase(skills, { bus }));
 
@@ -415,7 +415,7 @@ describe('G PR2 — Centurion self/adjacent-ally counterattack END-TO-END via th
         const skills = buildShipAbilities(centurionShip(CENTURION_P2));
         const bus = createEventBus();
         const reactive: CombatEvent[] = [];
-        bus.on('reactive-damage-performed', (e) => reactive.push(e as CombatEvent));
+        bus.on('reactive-damage-performed', (e) => reactive.push(e));
 
         runCombat(
             counterBase(skills, {
@@ -504,7 +504,7 @@ describe('R4 — one incoming attack draws ONE Centurion retaliation, not one pe
 
         const bus = createEventBus();
         const reactive: CombatEvent[] = [];
-        bus.on('reactive-damage-performed', (e) => reactive.push(e as CombatEvent));
+        bus.on('reactive-damage-performed', (e) => reactive.push(e));
 
         runCombat(
             counterBase(skills, {

@@ -323,7 +323,7 @@ const aoeBattle = (
 const runEvents = (input: CombatEngineInput) => {
     const bus = createEventBus();
     const events: CombatEvent[] = [];
-    bus.on('ability-performed', (e) => events.push(e as CombatEvent));
+    bus.on('ability-performed', (e) => events.push(e));
     runCombat({ ...input, bus });
     return events;
 };
@@ -403,7 +403,7 @@ describe('per-victim crit — attacker ability-performed crit signal (Task 5)', 
         setRateGateRng(() => 0.9);
         const bus = createEventBus();
         const events: CombatEvent[] = [];
-        bus.on('ability-performed', (e) => events.push(e as CombatEvent));
+        bus.on('ability-performed', (e) => events.push(e));
         const teamVictim0 = (
             id: string,
             position: Position,
@@ -511,7 +511,7 @@ describe('per-victim crit — attacker ability-performed crit signal (Task 5)', 
         setRateGateRng(() => 0.9);
         const bus = createEventBus();
         const events: CombatEvent[] = [];
-        bus.on('ability-performed', (e) => events.push(e as CombatEvent));
+        bus.on('ability-performed', (e) => events.push(e));
         const teamVictim = (
             id: string,
             position: Position,

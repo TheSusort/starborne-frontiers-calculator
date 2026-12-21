@@ -386,7 +386,7 @@ describe.each(SIDES)('Major Grand with 2 or more debuffs, on the %s side', (plac
         const { input, id } = boardInput(placement, caster, [], opp, 1);
         const bus = createEventBus();
         const events: CombatEvent[] = [];
-        for (const t of LOG_EVENT_TYPES) bus.on(t, (e) => events.push(e as CombatEvent));
+        for (const t of LOG_EVENT_TYPES) bus.on(t, (e) => events.push(e));
         runCombat({ ...input, bus });
         const roster = [caster, ...opp].map((u) => ({
             actorId: id(u),

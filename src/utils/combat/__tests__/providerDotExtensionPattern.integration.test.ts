@@ -192,7 +192,7 @@ const run = (input: CombatEngineInput) => {
     const bus = createEventBus();
     const events: CombatEvent[] = [];
     for (const type of ['dot-applied', 'dot-ticked', 'attacked', 'ship-destroyed'] as const)
-        bus.on(type, (e) => events.push(e as CombatEvent));
+        bus.on(type, (e) => events.push(e));
     runCombat({ ...input, bus });
     return events;
 };

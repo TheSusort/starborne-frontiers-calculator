@@ -226,8 +226,8 @@ describe('bomb-splash-on-death (positional core mechanic)', () => {
         const bus = createEventBus();
         const bursts: CombatEvent[] = [];
         const deaths: CombatEvent[] = [];
-        bus.on('bomb-detonated', (e) => bursts.push(e as CombatEvent));
-        bus.on('ship-destroyed', (e) => deaths.push(e as CombatEvent));
+        bus.on('bomb-detonated', (e) => bursts.push(e));
+        bus.on('ship-destroyed', (e) => deaths.push(e));
         const result = runCombat({ ...input, bus });
         const round = result.rounds[0];
 

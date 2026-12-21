@@ -1413,7 +1413,7 @@ export function simulateBattle(
     // combatLog (round/turn boundaries, attacked/hp-changed, charge, shields, effects). The
     // assembler's own loops guard by `e.type`, so the extra builder-only events are inert there.
     for (const t of LOG_EVENT_TYPES) {
-        bus.on(t, (e) => events.push(e as CombatEvent));
+        bus.on(t, (e) => events.push(e));
     }
     const auditEvents: CombatEvent[] = [];
     if (input.__auditTrail) {

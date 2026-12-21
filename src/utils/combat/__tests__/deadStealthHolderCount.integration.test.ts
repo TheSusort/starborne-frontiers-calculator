@@ -63,10 +63,10 @@ const holderKit = (stealthy: boolean): ShipSkills => ({
 const record = (input: Parameters<typeof runCombat>[0]): CombatEvent[] => {
     const bus = createEventBus();
     const events: CombatEvent[] = [];
-    bus.on('ability-performed', (e) => events.push(e as CombatEvent));
-    bus.on('ship-destroyed', (e) => events.push(e as CombatEvent));
-    bus.on('round-started', (e) => events.push(e as CombatEvent));
-    bus.on('charge-changed', (e) => events.push(e as CombatEvent));
+    bus.on('ability-performed', (e) => events.push(e));
+    bus.on('ship-destroyed', (e) => events.push(e));
+    bus.on('round-started', (e) => events.push(e));
+    bus.on('charge-changed', (e) => events.push(e));
     runCombat({ ...input, bus });
     return events;
 };

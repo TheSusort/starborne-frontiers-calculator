@@ -30,8 +30,8 @@ const combatStartGranters = (placement: Placement, tychoSpeed: number, ionSpeed:
     const { input, id } = boardInput(placement, tycho, [], [ion], 1);
     const bus = createEventBus();
     const events: CombatEvent[] = [];
-    bus.on('buff-applied', (e) => events.push(e as CombatEvent));
-    bus.on('turn-started', (e) => events.push(e as CombatEvent));
+    bus.on('buff-applied', (e) => events.push(e));
+    bus.on('turn-started', (e) => events.push(e));
     runCombat({ ...input, bus });
     const granters: string[] = [];
     for (const e of events) {

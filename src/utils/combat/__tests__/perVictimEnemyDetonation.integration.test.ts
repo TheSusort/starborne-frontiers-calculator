@@ -360,7 +360,7 @@ describe('per-victim skill-triggered detonation (positional ENEMY → player)', 
         // --- PLAYER side (PR1 path): the FOCUS attacker detonates two ENEMY victims. ---
         const playerBus = createEventBus();
         const playerEvents: CombatEvent[] = [];
-        playerBus.on('bomb-detonated', (e) => playerEvents.push(e as CombatEvent));
+        playerBus.on('bomb-detonated', (e) => playerEvents.push(e));
         const playerResult = runCombat({
             bus: playerBus,
             attack: ENEMY_ATTACK,
@@ -427,7 +427,7 @@ describe('per-victim skill-triggered detonation (positional ENEMY → player)', 
         // --- ENEMY side (PR3 path): an ENEMY attacker detonates two PLAYER victims. ---
         const enemyBus = createEventBus();
         const enemyEvents: CombatEvent[] = [];
-        enemyBus.on('bomb-detonated', (e) => enemyEvents.push(e as CombatEvent));
+        enemyBus.on('bomb-detonated', (e) => enemyEvents.push(e));
         const enemyResult = runCombat({
             bus: enemyBus,
             ...BASE({

@@ -1784,8 +1784,8 @@ describe('D-PR7 Task 4 integration — Martyrdom routes on-destroyed Disable to 
     function collect(input: CombatEngineInput) {
         const bus = createEventBus();
         const events: CombatEvent[] = [];
-        bus.on('debuff-applied', (e) => events.push(e as CombatEvent));
-        bus.on('ship-destroyed', (e) => events.push(e as CombatEvent));
+        bus.on('debuff-applied', (e) => events.push(e));
+        bus.on('ship-destroyed', (e) => events.push(e));
         runCombat({ ...input, bus });
         return events;
     }
@@ -1924,9 +1924,9 @@ describe('D-PR7 Task 4 integration — Martyrdom routes on-destroyed Disable to 
     function runSkip(martyrSlots: ShipSkills['slots']) {
         const bus = createEventBus();
         const events: CombatEvent[] = [];
-        bus.on('ability-performed', (e) => events.push(e as CombatEvent));
-        bus.on('ship-destroyed', (e) => events.push(e as CombatEvent));
-        bus.on('debuff-applied', (e) => events.push(e as CombatEvent));
+        bus.on('ability-performed', (e) => events.push(e));
+        bus.on('ship-destroyed', (e) => events.push(e));
+        bus.on('debuff-applied', (e) => events.push(e));
         runCombat({
             ...POS_BASE({
                 numRounds: SKIP_NUM_ROUNDS,
@@ -2247,8 +2247,8 @@ describe('D-PR7 Task 5 integration — Battlecry grants Inc. Damage Down II to l
     function collect(input: CombatEngineInput) {
         const bus = createEventBus();
         const events: CombatEvent[] = [];
-        bus.on('buff-applied', (e) => events.push(e as CombatEvent));
-        bus.on('ship-destroyed', (e) => events.push(e as CombatEvent));
+        bus.on('buff-applied', (e) => events.push(e));
+        bus.on('ship-destroyed', (e) => events.push(e));
         runCombat({ ...input, bus });
         return events;
     }
@@ -2350,8 +2350,8 @@ describe('D-PR7 Task 5 integration — enemy-side mirror: enemy Martyrdom routes
     function collect(input: CombatEngineInput) {
         const bus = createEventBus();
         const events: CombatEvent[] = [];
-        bus.on('debuff-applied', (e) => events.push(e as CombatEvent));
-        bus.on('ship-destroyed', (e) => events.push(e as CombatEvent));
+        bus.on('debuff-applied', (e) => events.push(e));
+        bus.on('ship-destroyed', (e) => events.push(e));
         runCombat({ ...input, bus });
         return events;
     }
@@ -2553,7 +2553,7 @@ describe('D-PR8 Task 4 integration — not-hit-this-round gate (engine hit-track
     function collectGrants(input: CombatEngineInput): CombatEvent[] {
         const bus = createEventBus();
         const events: CombatEvent[] = [];
-        bus.on('buff-applied', (e) => events.push(e as CombatEvent));
+        bus.on('buff-applied', (e) => events.push(e));
         runCombat({ ...input, bus });
         return events.filter(
             (e) => e.type === 'buff-applied' && e.actorId === 'attacker' && e.buffName === BUFF_NAME
@@ -2595,8 +2595,8 @@ describe('D-PR8 Task 4 integration — not-hit-this-round gate (engine hit-track
         // from scenario (a) (no hit at all → buff granted), proving nothing about the DoT path.
         const bus = createEventBus();
         const events: CombatEvent[] = [];
-        bus.on('buff-applied', (e) => events.push(e as CombatEvent));
-        bus.on('dot-ticked', (e) => events.push(e as CombatEvent));
+        bus.on('buff-applied', (e) => events.push(e));
+        bus.on('dot-ticked', (e) => events.push(e));
         runCombat({ ...PR8_BASE({ numRounds: 2, enemyAttackers: [makeDotEnemy()] }), bus });
         const dotTicks = events.filter((e) => e.type === 'dot-ticked' && e.targetId === 'attacker');
         const grants = events.filter(
@@ -2711,7 +2711,7 @@ describe('D-PR8 Task 6 integration — Synaptic Resonance fires on enemy repair 
     function collectGrants(input: CombatEngineInput): CombatEvent[] {
         const bus = createEventBus();
         const events: CombatEvent[] = [];
-        bus.on('buff-applied', (e) => events.push(e as CombatEvent));
+        bus.on('buff-applied', (e) => events.push(e));
         runCombat({ ...input, bus });
         return events.filter(
             (e) => e.type === 'buff-applied' && e.actorId === OWNER_ID && e.buffName === SPEED_UP
@@ -2848,7 +2848,7 @@ describe('D-PR8 Task 6 integration — Ambush gate via seeded Stealth (start-of-
     function collectGrants(input: CombatEngineInput): CombatEvent[] {
         const bus = createEventBus();
         const events: CombatEvent[] = [];
-        bus.on('buff-applied', (e) => events.push(e as CombatEvent));
+        bus.on('buff-applied', (e) => events.push(e));
         runCombat({ ...input, bus });
         return events.filter(
             (e) =>

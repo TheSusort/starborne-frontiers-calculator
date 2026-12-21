@@ -781,7 +781,7 @@ function runReportedFixture(args: {
     const events: CombatEvent[] = [];
     // EXACTLY the production surface `simulateBattle` subscribes. Not a hand-picked list: that is
     // what makes "the assembler can see the tick" a claim about production wiring.
-    for (const t of LOG_EVENT_TYPES) bus.on(t, (e) => events.push(e as CombatEvent));
+    for (const t of LOG_EVENT_TYPES) bus.on(t, (e) => events.push(e));
 
     let holder: CombatActor | undefined;
     const seed = (actors: CombatActor[]): void => {

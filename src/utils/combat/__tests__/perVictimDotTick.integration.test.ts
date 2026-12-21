@@ -478,7 +478,7 @@ describe('per-victim DoT ticks at each positioned ship’s turn-start (PR-C C2)'
         const enemyRun = (() => {
             const bus = createEventBus();
             const events: CombatEvent[] = [];
-            bus.on('dot-ticked', (e) => events.push(e as CombatEvent));
+            bus.on('dot-ticked', (e) => events.push(e));
             const result = runCombat({
                 ...POSITIONAL_BASE({
                     shipSkills: { slots: [stasisOnlyInflict(9)] },

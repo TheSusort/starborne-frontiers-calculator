@@ -221,7 +221,7 @@ const fixture = (helperSlots: ShipSkills['slots'], helperDefence = 0): CombatEng
 const channels = (input: CombatEngineInput) => {
     const bus = createEventBus();
     const bursts: CombatEvent[] = [];
-    bus.on('bomb-detonated', (e) => bursts.push(e as CombatEvent));
+    bus.on('bomb-detonated', (e) => bursts.push(e));
     const r1 = runCombat({ ...input, bus }).rounds[0];
     return { ...readChannels(r1), bursts };
 };
@@ -386,8 +386,8 @@ const detonateChannels = (input: CombatEngineInput) => {
     const bus = createEventBus();
     const bombEvents: CombatEvent[] = [];
     const dotEvents: CombatEvent[] = [];
-    bus.on('bomb-detonated', (e) => bombEvents.push(e as CombatEvent));
-    bus.on('dot-detonated', (e) => dotEvents.push(e as CombatEvent));
+    bus.on('bomb-detonated', (e) => bombEvents.push(e));
+    bus.on('dot-detonated', (e) => dotEvents.push(e));
     const r1 = runCombat({ ...input, bus }).rounds[0];
     return { ...readChannels(r1), bombEvents, dotEvents };
 };
@@ -481,7 +481,7 @@ describe('accumulator burst booking (processAccumulators creditDetonation)', () 
         const run = (withProtector: boolean) => {
             const bus = createEventBus();
             const bursts: CombatEvent[] = [];
-            bus.on('accumulator-detonated', (e) => bursts.push(e as CombatEvent));
+            bus.on('accumulator-detonated', (e) => bursts.push(e));
             const r1 = runCombat({
                 ...BASE({
                     teamActors: [
@@ -547,7 +547,7 @@ describe('forced bomb detonation booking (forceDetonateBombOnVictim)', () => {
         const run = (withProtector: boolean) => {
             const bus = createEventBus();
             const bursts: CombatEvent[] = [];
-            bus.on('bomb-detonated', (e) => bursts.push(e as CombatEvent));
+            bus.on('bomb-detonated', (e) => bursts.push(e));
             const r1 = runCombat({
                 attack: 0,
                 crit: 0,

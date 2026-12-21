@@ -147,7 +147,7 @@ const engineBase = (enemyAttackers: EnemyAttacker[]): CombatEngineInput => ({
 const focusDamage = (input: CombatEngineInput): number => {
     const bus = createEventBus();
     const events: CombatEvent[] = [];
-    bus.on('ability-performed', (e) => events.push(e as CombatEvent));
+    bus.on('ability-performed', (e) => events.push(e));
     runCombat({ ...input, bus });
     const hit = events.find((e) => e.type === 'ability-performed' && e.actorId === 'attacker');
     return hit && hit.type === 'ability-performed' ? (hit.damage ?? 0) : NaN;

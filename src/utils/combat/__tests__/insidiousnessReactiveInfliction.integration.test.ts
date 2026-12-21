@@ -170,7 +170,7 @@ const run = (input: CombatEngineInput) => {
     const bus = createEventBus();
     const events: CombatEvent[] = [];
     for (const type of ['debuff-applied', 'reactive-damage-performed'] as const)
-        bus.on(type, (e) => events.push(e as CombatEvent));
+        bus.on(type, (e) => events.push(e));
     runCombat({ ...input, bus });
     return events;
 };
@@ -406,7 +406,7 @@ describe('Insidiousness — real catalogue Ripper kit (R0), DoT arm', () => {
         const bus = createEventBus();
         const events: CombatEvent[] = [];
         for (const type of ['dot-applied', 'reactive-damage-performed'] as const)
-            bus.on(type, (e) => events.push(e as CombatEvent));
+            bus.on(type, (e) => events.push(e));
         runCombat({ ...input, bus });
         return events;
     };

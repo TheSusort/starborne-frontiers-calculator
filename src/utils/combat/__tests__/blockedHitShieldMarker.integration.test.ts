@@ -117,7 +117,7 @@ const run = (side: 'player' | 'enemy', block: boolean) => {
     const specOf = (id: string) => ['nyxen', 'a1', 'a2'].find((s) => idOf(s) === id) ?? id;
     const bus = createEventBus();
     const events: CombatEvent[] = [];
-    for (const t of LOG_EVENT_TYPES) bus.on(t, (e) => events.push(e as CombatEvent));
+    for (const t of LOG_EVENT_TYPES) bus.on(t, (e) => events.push(e));
     const counteredAt: string[] = [];
     bus.on(
         'reactive-damage-performed',

@@ -537,7 +537,7 @@ describe('D-PR13 Task 3 — reactive suppression: (iv) on-attacked self-buff sup
          */
         const bus = createEventBus();
         const buffApplied: CombatEvent[] = [];
-        bus.on('buff-applied', (e) => buffApplied.push(e as CombatEvent));
+        bus.on('buff-applied', (e) => buffApplied.push(e));
 
         runCombat({
             attack: 0,

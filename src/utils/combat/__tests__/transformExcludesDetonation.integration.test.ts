@@ -151,8 +151,8 @@ const intake = (input: CombatEngineInput, id: string) => {
     const bus = createEventBus();
     const bursts: CombatEvent[] = [];
     const ticks: CombatEvent[] = [];
-    bus.on('bomb-detonated', (e) => bursts.push(e as CombatEvent));
-    bus.on('dot-ticked', (e) => ticks.push(e as CombatEvent));
+    bus.on('bomb-detonated', (e) => bursts.push(e));
+    bus.on('dot-ticked', (e) => ticks.push(e));
     const r1 = runCombat({ ...input, bus }).rounds[0];
     const genericTicks = ticks.filter(
         (e) =>

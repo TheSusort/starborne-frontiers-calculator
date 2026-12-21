@@ -119,8 +119,8 @@ const focusCast = (hits: number, pattern: ParsedPattern, crit = 100): CombatEngi
 const runStream = (input: CombatEngineInput): CombatEvent[] => {
     const bus = createEventBus();
     const stream: CombatEvent[] = [];
-    bus.on('ability-performed', (e) => stream.push(e as CombatEvent));
-    bus.on('attacked', (e) => stream.push(e as CombatEvent));
+    bus.on('ability-performed', (e) => stream.push(e));
+    bus.on('attacked', (e) => stream.push(e));
     runCombat({ ...input, bus });
     return stream;
 };
@@ -593,7 +593,7 @@ describe('combat log — one attack row per sub-attack, splash amount per sub-at
             'turn-ended',
             'round-ended',
         ] as const) {
-            bus.on(t, (e) => events.push(e as CombatEvent));
+            bus.on(t, (e) => events.push(e));
         }
         runCombat({ ...focusCast(hits, allPattern()), bus });
         return events;

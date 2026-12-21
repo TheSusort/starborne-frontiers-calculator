@@ -334,8 +334,8 @@ describe('Block Debuff — cast-side DoT block + resist event (engine)', () => {
     it('immune target BLOCKS an inflicted DoT: no dot-applied, resisted Inferno III event + resistedDots', () => {
         const bus = createEventBus();
         const events: CombatEvent[] = [];
-        bus.on('dot-applied', (e) => events.push(e as CombatEvent));
-        bus.on('debuff-resisted', (e) => events.push(e as CombatEvent));
+        bus.on('dot-applied', (e) => events.push(e));
+        bus.on('debuff-resisted', (e) => events.push(e));
 
         const result = runDotWith(blockDebuffSelfSkills(), bus);
 
@@ -359,8 +359,8 @@ describe('Block Debuff — cast-side DoT block + resist event (engine)', () => {
     it('control: WITHOUT Block Debuff the same DoT lands (dot-applied, NO resist event)', () => {
         const bus = createEventBus();
         const events: CombatEvent[] = [];
-        bus.on('dot-applied', (e) => events.push(e as CombatEvent));
-        bus.on('debuff-resisted', (e) => events.push(e as CombatEvent));
+        bus.on('dot-applied', (e) => events.push(e));
+        bus.on('debuff-resisted', (e) => events.push(e));
 
         const result = runDotWith({ slots: [] }, bus);
 
@@ -407,8 +407,8 @@ describe('Block Debuff — cast-side control block (engine)', () => {
     it('immune target BLOCKS a control infliction: no control-applied (resist owned by named path)', () => {
         const bus = createEventBus();
         const events: CombatEvent[] = [];
-        bus.on('control-applied', (e) => events.push(e as CombatEvent));
-        bus.on('debuff-resisted', (e) => events.push(e as CombatEvent));
+        bus.on('control-applied', (e) => events.push(e));
+        bus.on('debuff-resisted', (e) => events.push(e));
 
         runControlWith(blockDebuffSelfSkills(), bus);
 
@@ -423,8 +423,8 @@ describe('Block Debuff — cast-side control block (engine)', () => {
     it('control: WITHOUT Block Debuff the control fires (control-applied, NO resist) — non-vacuity', () => {
         const bus = createEventBus();
         const events: CombatEvent[] = [];
-        bus.on('control-applied', (e) => events.push(e as CombatEvent));
-        bus.on('debuff-resisted', (e) => events.push(e as CombatEvent));
+        bus.on('control-applied', (e) => events.push(e));
+        bus.on('debuff-resisted', (e) => events.push(e));
 
         runControlWith({ slots: [] }, bus);
 
@@ -527,8 +527,8 @@ describe('Block Debuff — reactive timed-debuff fold (engine)', () => {
     it('immune counter target auto-resists a reactive TIMED debuff: not applied, resisted + event', () => {
         const { ctx, resisted } = buildCtx('enemy-1');
         const events: CombatEvent[] = [];
-        ctx.bus.on('debuff-resisted', (e) => events.push(e as CombatEvent));
-        ctx.bus.on('debuff-applied', (e) => events.push(e as CombatEvent));
+        ctx.bus.on('debuff-resisted', (e) => events.push(e));
+        ctx.bus.on('debuff-applied', (e) => events.push(e));
 
         executeIntent(makeReactiveDebuffIntent('enemy-1'), ctx);
 
@@ -550,7 +550,7 @@ describe('Block Debuff — reactive timed-debuff fold (engine)', () => {
         se.beginRound(1);
         const events: CombatEvent[] = [];
         const bus = createEventBus();
-        bus.on('debuff-resisted', (e) => events.push(e as CombatEvent));
+        bus.on('debuff-resisted', (e) => events.push(e));
         const ctx: IntentExecContext = {
             round: 1,
             statusEngine: se,
@@ -586,8 +586,8 @@ describe('Block Debuff — reactive timed-debuff fold (engine)', () => {
     it('control: WITHOUT Block Debuff the same reactive TIMED debuff lands (non-vacuity)', () => {
         const { ctx, resisted } = buildCtx(); // no immunity seeded
         const events: CombatEvent[] = [];
-        ctx.bus.on('debuff-resisted', (e) => events.push(e as CombatEvent));
-        ctx.bus.on('debuff-applied', (e) => events.push(e as CombatEvent));
+        ctx.bus.on('debuff-resisted', (e) => events.push(e));
+        ctx.bus.on('debuff-applied', (e) => events.push(e));
 
         executeIntent(makeReactiveDebuffIntent('enemy-1'), ctx);
 
@@ -693,8 +693,8 @@ describe('Block Debuff — reactive DoT block + resist event (engine)', () => {
     it('immune target BLOCKS a reactive DoT: no dot-applied, resisted Inferno III event, no entry', () => {
         const ctx = buildCtx(VICTIM_ID);
         const events: CombatEvent[] = [];
-        ctx.bus.on('dot-applied', (e) => events.push(e as CombatEvent));
-        ctx.bus.on('debuff-resisted', (e) => events.push(e as CombatEvent));
+        ctx.bus.on('dot-applied', (e) => events.push(e));
+        ctx.bus.on('debuff-resisted', (e) => events.push(e));
 
         executeIntent(makeReactiveDotIntent(), ctx);
 
@@ -712,8 +712,8 @@ describe('Block Debuff — reactive DoT block + resist event (engine)', () => {
     it('control: WITHOUT Block Debuff the same reactive DoT lands (dot-applied, NO resist event)', () => {
         const ctx = buildCtx(); // no immunity seeded
         const events: CombatEvent[] = [];
-        ctx.bus.on('dot-applied', (e) => events.push(e as CombatEvent));
-        ctx.bus.on('debuff-resisted', (e) => events.push(e as CombatEvent));
+        ctx.bus.on('dot-applied', (e) => events.push(e));
+        ctx.bus.on('debuff-resisted', (e) => events.push(e));
 
         executeIntent(makeReactiveDotIntent(), ctx);
 

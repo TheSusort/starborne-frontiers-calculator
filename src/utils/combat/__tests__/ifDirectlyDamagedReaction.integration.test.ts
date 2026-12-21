@@ -110,7 +110,7 @@ const panonRun = (attacks: boolean): CombatEngineInput => ({
 const barrierRounds = (attacks: boolean): number[] => {
     const bus = createEventBus();
     const events: CombatEvent[] = [];
-    bus.on('buff-applied', (e) => events.push(e as CombatEvent));
+    bus.on('buff-applied', (e) => events.push(e));
     runCombat({ ...panonRun(attacks), bus });
     return events
         .filter(

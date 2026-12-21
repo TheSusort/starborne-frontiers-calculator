@@ -173,8 +173,8 @@ const run = (
 const tap = () => {
     const bus = createEventBus();
     const events: CombatEvent[] = [];
-    bus.on('control-applied', (e) => events.push(e as CombatEvent));
-    bus.on('debuff-resisted', (e) => events.push(e as CombatEvent));
+    bus.on('control-applied', (e) => events.push(e));
+    bus.on('debuff-resisted', (e) => events.push(e));
     return { bus, events };
 };
 

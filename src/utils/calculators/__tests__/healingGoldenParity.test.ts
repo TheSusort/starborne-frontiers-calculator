@@ -1563,7 +1563,7 @@ describe('healingGoldenParity', () => {
         idCounter = 0;
         const bus = createEventBus();
         const cheated: { round: number }[] = [];
-        bus.on('cheat-death-activated', (e) => cheated.push(e as { round: number }));
+        bus.on('cheat-death-activated', (e) => cheated.push(e));
         const result = simulateHealing({ ...scenario20Input(), bus });
         // No death recorded; the run continues for all configured rounds.
         expect(result.summary.destroyedRound).toBeUndefined();
@@ -2504,9 +2504,7 @@ describe('healingGoldenParity', () => {
         bus.on('buff-applied', (e) => {
             if (e.buffName === 'Cheat Death') cdGrants.push(e);
         });
-        bus.on('cheat-death-activated', (e) =>
-            cheated.push(e as { round: number; actorId: string })
-        );
+        bus.on('cheat-death-activated', (e) => cheated.push(e));
         const result = simulateHealing({ ...scenario27Input(), bus });
         // Granted ONCE, on round 1, to the tank only (narrowed 'ally'), Infinity duration.
         expect(cdGrants).toHaveLength(1);

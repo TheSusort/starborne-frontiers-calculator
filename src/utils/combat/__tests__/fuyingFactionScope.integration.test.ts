@@ -612,7 +612,7 @@ describe('Fuying Stealth DR aura (#363) — the per-hit gate', () => {
     };
 
     it('reduces a DIRECT hit on a Stealthed victim', () => {
-        expect(incomingReductionPartsForHit([aura as never], base as never).passivePct).toBe(30);
+        expect(incomingReductionPartsForHit([aura as never], base).passivePct).toBe(30);
     });
 
     it('does NOT reduce a DoT tick on the same victim — the clause says "direct damage"', () => {
