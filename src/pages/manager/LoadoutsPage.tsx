@@ -117,9 +117,11 @@ export const LoadoutsPage: React.FC = () => {
                                     editingLoadout
                                         ? {
                                               name: editingLoadout.name,
-                                              ship: ships.find(
-                                                  (s) => s.id === editingLoadout.shipId
-                                              )!,
+                                              ship:
+                                                  ships.find(
+                                                      (s) => s.id === editingLoadout.shipId
+                                                  ) ?? null,
+                                              equipment: editingLoadout.equipment,
                                           }
                                         : undefined
                                 }
@@ -184,6 +186,7 @@ export const LoadoutsPage: React.FC = () => {
                                                   (sl) =>
                                                       ships.find((s) => s.id === sl.shipId) || null
                                               ),
+                                              shipLoadouts: editingTeamLoadout.shipLoadouts,
                                           }
                                         : undefined
                                 }
