@@ -6,7 +6,7 @@ import { bossShip } from '../../../constants/bountyBosses';
 import { encounterBoard } from '../../../utils/simulator/bossBoard';
 import type { BoardState } from '../PlacementBoard';
 
-const trigger = () => screen.getByRole('button', { name: /encounter/i });
+const trigger = () => screen.getByRole('combobox', { name: /encounter/i });
 
 describe('BossEncounterPicker', () => {
     it('offers None and Fenri, and selecting Fenri puts him at his anchor', () => {

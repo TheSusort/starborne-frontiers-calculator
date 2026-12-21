@@ -298,7 +298,7 @@ describe('GearCoverageGrid', () => {
                 />
             );
             expect(
-                screen.getByRole('button', { name: 'Target pieces per slot' })
+                screen.getByRole('combobox', { name: 'Target pieces per slot' })
             ).toHaveTextContent('100');
         });
 

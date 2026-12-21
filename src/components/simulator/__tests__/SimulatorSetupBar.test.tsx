@@ -25,7 +25,7 @@ const props = {
 /** `Select` is a portal-backed button + role="option" list, not a native <select> — the same
  *  driver `SquadLeaderPicker.test.tsx` uses. */
 const pickSavedSetup = (name: string) => {
-    fireEvent.click(screen.getByRole('button', { name: /saved setups/i }));
+    fireEvent.click(screen.getByRole('combobox', { name: /saved setups/i }));
     fireEvent.click(screen.getByRole('option', { name }));
 };
 

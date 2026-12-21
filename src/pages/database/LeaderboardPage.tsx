@@ -16,7 +16,8 @@ import { Select } from '../../components/ui/Select';
 import { getGearSet } from '../../constants/gearSets';
 import { tryDecodeGearStats } from '../../utils/gear/statsCodec';
 
-/** Makes a string match only itself in a LIKE pattern (`*` is PostgREST's alias for `%`). */
+/** Keeps a string's wildcards from matching other names in a LIKE pattern. PostgREST turns `*` into
+ *  `%` even when escaped, so a name with a `*` matches nothing; no unit has one. */
 const literalLikePattern = (value: string): string => value.replace(/[\\%_*]/g, '\\$&');
 
 interface LeaderboardEntry {

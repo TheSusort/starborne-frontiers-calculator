@@ -115,12 +115,12 @@ export const Select: React.FC<Props> = ({
     };
 
     useEffect(() => {
-        if (!isOpen || activeIndex < 0) return;
+        if (!isPositioned || activeIndex < 0) return;
         document.getElementById(`${listboxId}-${activeIndex}`)?.scrollIntoView?.({
             block: 'nearest',
             behavior: 'instant',
         });
-    }, [isOpen, activeIndex, listboxId]);
+    }, [isPositioned, activeIndex, listboxId]);
 
     useEffect(() => {
         if (isOpen && isPositioned) {
@@ -183,8 +183,9 @@ export const Select: React.FC<Props> = ({
             return;
         }
 
-        // An open list owns its keys, so a dialog around the select ignores them.
-        event.stopPropagation();
+        // An open list owns its keys, so a dialog around the select ignores them. Tab leaves the
+        // list, and the dialog keeps it inside.
+        if (event.key !== 'Tab') event.stopPropagation();
         const last = choices.length - 1;
         switch (event.key) {
             case 'ArrowDown':
@@ -328,6 +329,7 @@ export const Select: React.FC<Props> = ({
             <div className="relative">
                 <button
                     type="button"
+                    role="combobox"
                     id={selectId}
                     ref={triggerRef}
                     onClick={() => (isOpen ? close() : open())}

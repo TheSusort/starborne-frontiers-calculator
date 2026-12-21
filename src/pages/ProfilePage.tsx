@@ -229,28 +229,23 @@ export const ProfilePage: React.FC = () => {
             return;
         }
 
-        // Check if username is available (if changed)
-        if (username && username !== profile.username) {
-            setCheckingUsername(true);
-            try {
-                const isAvailable = await checkUsernameAvailability(username);
-                if (!isAvailable) {
-                    setUsernameError('Username is already taken');
-                    setCheckingUsername(false);
+        // Held through the availability check too: editing the field resets `checkingUsername`.
+        setSaving(true);
+        try {
+            // Check if username is available (if changed)
+            if (username && username !== profile.username) {
+                try {
+                    if (!(await checkUsernameAvailability(username))) {
+                        setUsernameError('Username is already taken');
+                        return;
+                    }
+                } catch (error) {
+                    console.error('Error checking username availability:', error);
+                    setUsernameError('Error checking username availability');
                     return;
                 }
-            } catch (error) {
-                console.error('Error checking username availability:', error);
-                setUsernameError('Error checking username availability');
-                setCheckingUsername(false);
-                return;
-            } finally {
-                setCheckingUsername(false);
             }
-        }
 
-        try {
-            setSaving(true);
             const updatedProfile = await updateUserProfile(activeProfileId, {
                 username: username || null,
                 in_game_id: inGameId || null,

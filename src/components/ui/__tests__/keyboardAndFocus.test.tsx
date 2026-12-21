@@ -80,7 +80,7 @@ describe('Select', () => {
     const setup = (props: Partial<React.ComponentProps<typeof Select>> = {}) => {
         const onChange = vi.fn();
         render(<Select label="Stat" options={OPTIONS} value="a" onChange={onChange} {...props} />);
-        return { onChange, trigger: screen.getByRole('button') };
+        return { onChange, trigger: screen.getByRole('combobox', { name: 'Stat' }) };
     };
 
     it('moves with the arrow keys and only changes the value on Enter', () => {
@@ -139,12 +139,35 @@ describe('Select', () => {
                 <Select options={OPTIONS} value="a" onChange={() => {}} aria-label="Inner" />
             </Modal>
         );
-        const trigger = screen.getByRole('button', { name: 'Inner' });
+        const trigger = screen.getByRole('combobox', { name: 'Inner' });
         trigger.focus();
         key('Enter');
         key('Escape');
         expect(screen.queryByRole('listbox')).toBeNull();
         expect(onClose).not.toHaveBeenCalled();
+    });
+
+    it('scrolls to the selected option once the list is on screen', () => {
+        const scrolled: string[] = [];
+        Element.prototype.scrollIntoView = function (this: Element) {
+            scrolled.push(this.textContent ?? '');
+        };
+        const { trigger } = setup({ value: 'c' });
+        fireEvent.click(trigger);
+        expect(scrolled).toEqual(['Gamma']);
+    });
+
+    it('keeps Tab inside the dialog when it is the last control', () => {
+        render(
+            <Modal isOpen onClose={() => {}} title="Outer">
+                <Select options={OPTIONS} value="a" onChange={() => {}} aria-label="Inner" />
+            </Modal>
+        );
+        screen.getByRole('combobox', { name: 'Inner' }).focus();
+        key('Enter');
+        key('Tab');
+        expect(screen.queryByRole('listbox')).toBeNull();
+        expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Close modal' }));
     });
 });
 

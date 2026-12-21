@@ -49,7 +49,9 @@ describe('ShipLorePage', () => {
 
         fireEvent.click(screen.getByRole('button', { name: 'Play all lore entries' }));
         const items = player.playAll.mock.calls[0][0] as PlayItem[];
-        act(() => items[0].onStart?.());
+        const { onStart } = items[0];
+        expect(onStart).toBeTypeOf('function');
+        act(() => onStart!());
 
         expect(readerTitle()).toBeInTheDocument();
     });
@@ -58,7 +60,9 @@ describe('ShipLorePage', () => {
         desktop = false;
         renderPage('/ships/lore?bio=nova');
 
-        for (let el = screen.getByText('A long story.').parentElement; el; el = el.parentElement) {
+        const row = screen.getByText('A long story.').closest('.grid');
+        expect(row).toHaveClass('grid-rows-[1fr]', 'opacity-100');
+        for (let el = row as HTMLElement | null; el; el = el.parentElement) {
             expect(el.style.maxHeight).toBe('');
         }
     });

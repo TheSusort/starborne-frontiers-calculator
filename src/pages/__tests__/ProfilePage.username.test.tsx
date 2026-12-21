@@ -3,7 +3,12 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, act } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { ProfilePage } from '../ProfilePage';
-import { checkUsernameAvailability } from '../../services/userProfileService';
+import {
+    checkUsernameAvailability,
+    getUserProfile,
+    updateUserProfile,
+    type UserProfile,
+} from '../../services/userProfileService';
 
 const USER_ID = '11111111-1111-4111-8111-111111111111';
 
@@ -118,5 +123,20 @@ describe('ProfilePage username availability', () => {
         await reply('New name', false);
 
         expect(screen.getByText('Username is already taken')).toBeInTheDocument();
+    });
+
+    it('stays busy until a started save is done, whatever the field does', async () => {
+        vi.mocked(getUserProfile).mockResolvedValueOnce({ username: 'Original' } as UserProfile);
+        const reply = holdReplies();
+        renderPage();
+        await typeName('Candidate');
+        await reply('Candidate', true);
+        fireEvent.click(screen.getByRole('button', { name: 'Save Changes' }));
+        await typeName('');
+
+        expect(screen.getByRole('button', { name: 'Saving...' })).toBeDisabled();
+        await reply('Candidate', true);
+        expect(updateUserProfile).toHaveBeenCalledTimes(1);
+        expect(screen.getByRole('button', { name: 'Save Changes' })).toBeInTheDocument();
     });
 });

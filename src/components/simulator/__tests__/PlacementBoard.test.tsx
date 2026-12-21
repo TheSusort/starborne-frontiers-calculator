@@ -80,7 +80,7 @@ describe('PlacementBoard load-from-encounter', () => {
 
     it('lists the saved encounter in the dropdown', () => {
         renderBoard();
-        fireEvent.click(screen.getByRole('button', { name: /Load encounter/i }));
+        fireEvent.click(screen.getByRole('combobox', { name: /Load encounter/i }));
         expect(screen.getByRole('option', { name: 'Defense Wall' })).toBeInTheDocument();
     });
 
@@ -88,7 +88,7 @@ describe('PlacementBoard load-from-encounter', () => {
         const onLoadEncounter = vi.fn();
         renderBoard({ onLoadEncounter });
 
-        fireEvent.click(screen.getByRole('button', { name: /Load encounter/i }));
+        fireEvent.click(screen.getByRole('combobox', { name: /Load encounter/i }));
         fireEvent.click(screen.getByRole('option', { name: 'Defense Wall' }));
 
         expect(onLoadEncounter).toHaveBeenCalledTimes(1);
@@ -100,7 +100,7 @@ describe('PlacementBoard load-from-encounter', () => {
 
     it('leaves out Load encounter and Save as encounter when hideEncounterControls is set', () => {
         renderBoard({ hideEncounterControls: true, onCopyToOtherSide: vi.fn() });
-        expect(screen.queryByRole('button', { name: /Load encounter/i })).toBeNull();
+        expect(screen.queryByRole('combobox', { name: /Load encounter/i })).toBeNull();
         expect(screen.queryByRole('button', { name: 'Save as encounter' })).toBeNull();
         expect(screen.getByRole('button', { name: 'Copy to other side' })).toBeInTheDocument();
     });
@@ -161,7 +161,7 @@ describe('PlacementBoard load-from-encounter with a reference ship', () => {
     const loadEncounter = () => {
         const onLoadEncounter = vi.fn();
         renderBoard({ onLoadEncounter });
-        fireEvent.click(screen.getByRole('button', { name: /Load encounter/i }));
+        fireEvent.click(screen.getByRole('combobox', { name: /Load encounter/i }));
         fireEvent.click(screen.getByText('Defense Wall'));
         return onLoadEncounter.mock.calls[0][0];
     };
