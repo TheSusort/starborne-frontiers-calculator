@@ -148,7 +148,9 @@ describe('states', () => {
     it('incomplete without a skill percentage, ahead of every other state', () => {
         expect(deconstructDefendedHit({ ...EMPTY_DEFENDER_FORM })).toEqual({ state: 'incomplete' });
         expect(
-            deconstructDefendedHit(defenderForm({ skillAttackPercent: 0, defensePenetration: 100 }))
+            deconstructDefendedHit(
+                defenderForm({ skillAttackPercent: 0, outgoingDamageBuffs: [buff(-100)] })
+            )
         ).toEqual({ state: 'incomplete' });
     });
 
@@ -157,13 +159,13 @@ describe('states', () => {
             state: 'no-observed',
         });
         expect(
-            deconstructDefendedHit(defenderForm({ observedHit: 0, defensePenetration: 100 }))
+            deconstructDefendedHit(
+                defenderForm({ observedHit: 0, outgoingDamageBuffs: [buff(-100)] })
+            )
         ).toEqual({ state: 'no-observed' });
     });
 
     it.each<[string, Partial<DefenderDeconstructionForm>]>([
-        ['pen', { defensePenetration: 100 }],
-        ['defence buffs', { defenseBuffs: [buff(-100)] }],
         ['attack buffs', { attackBuffs: [buff(-60), buff(-40)] }],
         ['outgoing buffs', { outgoingDamageBuffs: [buff(-100)] }],
     ])('invalid-modifiers for %s', (_name, over) => {
@@ -172,7 +174,9 @@ describe('states', () => {
 
     it('invalid-modifiers comes ahead of noncrit-too-big', () => {
         expect(
-            deconstructDefendedHit(defenderForm({ nonCritHit: 1e9, defensePenetration: 100 }))
+            deconstructDefendedHit(
+                defenderForm({ nonCritHit: 1e9, outgoingDamageBuffs: [buff(-100)] })
+            )
         ).toEqual({ state: 'invalid-modifiers' });
     });
 
@@ -235,6 +239,64 @@ describe('base attack', () => {
     });
 });
 
+describe('zero effective defence', () => {
+    const plain = (over: Partial<DefenderDeconstructionForm>) =>
+        ok(
+            deconstructDefendedHit({
+                ...EMPTY_DEFENDER_FORM,
+                observedHit: 1_000,
+                observedIsCrit: false,
+                defense: 3_500,
+                skillAttackPercent: 100,
+                ...over,
+            })
+        );
+
+    it('100% pen leaves nothing to undo: the hit is the attack', () => {
+        expect(plain({ defensePenetration: 100 }).attack).toBeCloseTo(1_000, 8);
+        expect(plain({ defensePenetration: 150 }).effectiveDefense).toBe(0);
+    });
+
+    it('defence buffs at -100% do the same', () => {
+        expect(plain({ defenseBuffs: [buff(-100)] }).attack).toBeCloseTo(1_000, 8);
+    });
+});
+
+describe('crit-only damage reduction (Hardened)', () => {
+    // Attack 10,000, skill 100%, defence 3,500 (50% DR), crit damage 100%, one Hardened set:
+    // the non-crit lands 5,000 and the crit 10,000 × 2 × 0.95 × 0.5 = 9,500.
+    const form = (over: Partial<DefenderDeconstructionForm> = {}) => ({
+        ...EMPTY_DEFENDER_FORM,
+        observedHit: 9_500,
+        nonCritHit: 5_000,
+        defense: 3_500,
+        skillAttackPercent: 100,
+        critDamageReduction: 5,
+        ...over,
+    });
+
+    it('two hits recover the true crit damage once the crit reduction is entered', () => {
+        const r = ok(deconstructDefendedHit(form()));
+        expect(r.critDamage).toBeCloseTo(100, 8);
+        expect(r.attack).toBeCloseTo(10_000, 8);
+        expect(r.critProduct).toBeCloseTo(20_000, 8);
+    });
+
+    it('without it the ratio under-reads crit damage', () => {
+        expect(ok(deconstructDefendedHit(form({ critDamageReduction: 0 }))).critDamage).toBeCloseTo(
+            90,
+            8
+        );
+    });
+
+    it('a crit alone is divided by the crit reduction too', () => {
+        expect(ok(deconstructDefendedHit(form({ nonCritHit: 0 }))).critProduct).toBeCloseTo(
+            20_000,
+            8
+        );
+    });
+});
+
 describe('tradeOffCurve', () => {
     const k = 60_000;
 
@@ -278,11 +340,16 @@ describe('solve cards', () => {
     it('chains: the undefended card divided by the skill factor is the result card', () => {
         for (const form of [
             defenderForm(),
+            defenderForm({ critDamageReduction: 10 }),
             defenderForm({ nonCritHit: forwardHit(false) }),
             defenderForm({ observedHit: forwardHit(false), observedIsCrit: false }),
         ]) {
             const r = ok(deconstructDefendedHit(form));
-            expect(r.solve[3].value / r.skillFactor / r.solve[4].value).toBeCloseTo(1, 8);
+            const critDivisor = r.kind === 'crit-only' ? r.critIncomingRatio : 1;
+            expect(r.solve[3].value / r.skillFactor / critDivisor / r.solve[4].value).toBeCloseTo(
+                1,
+                8
+            );
         }
     });
 

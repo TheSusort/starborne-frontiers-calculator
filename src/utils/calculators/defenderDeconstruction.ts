@@ -1,4 +1,5 @@
 import { calculateDamageReduction } from '../autogear/statResolution';
+import { composeIncomingFactor } from '../damageComposition';
 import {
     formatCount,
     skillFactor as skillFactorOf,
@@ -15,6 +16,8 @@ export interface DefenderDeconstructionForm {
     defense: number;
     defenseBuffs: BuffDebuff[];
     incomingDamageBuffs: BuffDebuff[];
+    /** Your crit-only damage reduction, e.g. Hardened's 5% per set. Applies to crits alone. */
+    critDamageReduction: number;
     skillAttackPercent: number;
     /** The attacker's assumed defence penetration. */
     defensePenetration: number;
@@ -29,6 +32,7 @@ export const EMPTY_DEFENDER_FORM: DefenderDeconstructionForm = {
     defense: 0,
     defenseBuffs: [],
     incomingDamageBuffs: [],
+    critDamageReduction: 0,
     skillAttackPercent: 0,
     defensePenetration: 0,
     attackBuffs: [],
@@ -48,7 +52,7 @@ export interface DefenderSolveCard {
 export type DefendedHit =
     | { state: 'incomplete' }
     | { state: 'no-observed' }
-    /** Pen of 100% or more, or a buff sum of -100% or less, leaves nothing to invert. */
+    /** Attack or outgoing buffs summing to -100% or less zero the hit: nothing to invert. */
     | { state: 'invalid-modifiers' }
     | { state: 'noncrit-too-big'; observed: number; nonCrit: number }
     | {
@@ -62,6 +66,8 @@ export type DefendedHit =
           undefended: number;
           /** Everything between attack and defence except crit. */
           skillFactor: number;
+          /** How much more of a crit lands than of a non-crit, from crit-only reductions alone. */
+          critIncomingRatio: number;
           /** Attack × crit multiplier. Crit-only and two-hit. */
           critProduct?: number;
           /** The attacker's attack. Non-crit and two-hit. */
@@ -121,12 +127,8 @@ export const deconstructDefendedHit = (
 
     const defenseBuffSum = sum(form.defenseBuffs);
     const pen = form.defensePenetration;
-    if (
-        !(pen < 100) ||
-        !(defenseBuffSum > -100) ||
-        !(sum(form.attackBuffs) > -100) ||
-        !(sum(form.outgoingDamageBuffs) > -100)
-    ) {
+    // Defence is never divided by here: pen of 100% or more just leaves zero defence to undo.
+    if (!(sum(form.attackBuffs) > -100) || !(sum(form.outgoingDamageBuffs) > -100)) {
         return { state: 'invalid-modifiers' };
     }
 
@@ -136,7 +138,15 @@ export const deconstructDefendedHit = (
 
     const factor = skillFactorOf(form);
     const afterBuffs = form.defense * (1 + defenseBuffSum / 100);
-    const effectiveDefense = afterBuffs * (1 - pen / 100);
+    const effectiveDefense = Math.max(0, afterBuffs * (1 - pen / 100));
+    // Crit-only reductions compose with the incoming channel the way the combat engine does
+    // (`composeIncomingFactor` with crit parts), and do NOT cancel in the two-hit ratio.
+    const incomingSum = sum(form.incomingDamageBuffs);
+    const critIncomingRatio =
+        composeIncomingFactor(incomingSum, {
+            passivePct: 0,
+            separatePcts: form.critDamageReduction ? [form.critDamageReduction] : [],
+        }) / composeIncomingFactor(incomingSum);
     const damageReduction = calculateDamageReduction(effectiveDefense);
     const undefendedOf = (hit: number) => hit / (1 - damageReduction / 100);
     const undefended = undefendedOf(observed);
@@ -155,11 +165,11 @@ export const deconstructDefendedHit = (
     if (kind === 'non-crit') {
         attack = undefended / factor;
     } else if (kind === 'two-hit') {
-        critProduct = undefended / factor;
+        critProduct = undefended / factor / critIncomingRatio;
         attack = (undefendedNonCrit ?? 0) / factor;
-        critDamage = (observed / form.nonCritHit - 1) * 100;
+        critDamage = (observed / critIncomingRatio / form.nonCritHit - 1) * 100;
     } else {
-        critProduct = undefended / factor;
+        critProduct = undefended / factor / critIncomingRatio;
     }
 
     if (hasBase) {
@@ -205,7 +215,10 @@ export const deconstructDefendedHit = (
             key: 'result',
             label: resultIsProduct ? 'Attack × crit multiplier' : 'Attacker attack',
             value: (resultIsProduct ? critProduct : attack) ?? 0,
-            op: `÷ ${trimmed(factor, 4)} skill, buffs and modifiers`,
+            op:
+                resultIsProduct && critIncomingRatio !== 1
+                    ? `÷ ${trimmed(factor, 4)} skill, buffs and modifiers, ÷ ${trimmed(critIncomingRatio, 4)} crit reduction`
+                    : `÷ ${trimmed(factor, 4)} skill, buffs and modifiers`,
         },
     ];
 
@@ -217,6 +230,7 @@ export const deconstructDefendedHit = (
         damageReduction,
         undefended,
         skillFactor: factor,
+        critIncomingRatio,
         critProduct,
         attack,
         critDamage,

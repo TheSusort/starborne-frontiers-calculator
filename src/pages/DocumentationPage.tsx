@@ -4412,7 +4412,9 @@ const DocumentationPage: React.FC = () => {
                                             <strong>A crit and a non-crit:</strong> add a hit from
                                             the same skill that did not crit and both numbers are
                                             solved. The crit damage comes straight from the ratio of
-                                            the two hits, so it needs no defence or pen guess.
+                                            the two hits, so it needs no defence or pen guess. If
+                                            you wear Hardened, enter its crit damage reduction so
+                                            the ratio comes out right.
                                         </li>
                                         <li>
                                             <strong>Non-crit only:</strong> untick the crit box to

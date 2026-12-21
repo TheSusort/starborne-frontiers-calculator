@@ -136,6 +136,18 @@ export const DefenderDeconstructionSidebar: React.FC<{
                     value={form.incomingDamageBuffs}
                     onChange={(v) => set('incomingDamageBuffs', v)}
                 />
+                <div className="space-y-1.5">
+                    <Input
+                        label="Crit damage reduction %"
+                        type="number"
+                        value={form.critDamageReduction}
+                        className="font-numeric tabular-nums"
+                        onChange={(e) => set('critDamageReduction', Number(e.target.value))}
+                    />
+                    <p className="text-[0.6875rem] text-theme-text-secondary">
+                        Less damage from crits only, such as Hardened&apos;s 5% per set.
+                    </p>
+                </div>
             </div>
 
             <div className="space-y-3">
@@ -176,8 +188,8 @@ export const DefenderDeconstructionSidebar: React.FC<{
                     />
                 </div>
                 <p className="text-[0.6875rem] text-theme-text-secondary">
-                    Their pen is a guess: you cannot see it. Leave it at 0 if unsure; real pen makes
-                    the attacker&apos;s attack higher.
+                    Their pen is a guess: you cannot see it. Leave it at 0 if unsure; real pen means
+                    the attacker&apos;s attack is lower than shown.
                 </p>
                 <ModifierList
                     title="Attack buffs/debuffs %"
@@ -259,8 +271,7 @@ const Results: React.FC<{ hit: DefendedHit; baseAttack?: number }> = ({ hit, bas
             >
                 <AlertPulse>Those modifiers leave nothing to work back from</AlertPulse>
                 <p className="text-sm text-theme-text-secondary">
-                    Defence pen must be below 100%, and defence, attack and outgoing damage debuffs
-                    must each add up to more than −100%.
+                    Attack and outgoing damage debuffs must each add up to more than −100%.
                 </p>
             </div>
         );
@@ -312,7 +323,9 @@ const Results: React.FC<{ hit: DefendedHit; baseAttack?: number }> = ({ hit, bas
                                 role="alert"
                             >
                                 This is probably too low for that ship: its level 60 attack is{' '}
-                                {formatCount(baseAttack ?? 0)}. Pen or buffs are probably missing.
+                                {formatCount(baseAttack ?? 0)}. Check for a missing defence buff or
+                                damage reduction on you, a debuff on the attacker, or a lower skill
+                                %.
                             </p>
                         )}
                     </>
