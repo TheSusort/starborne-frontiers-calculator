@@ -20,6 +20,7 @@ export const UNRELEASED_CHANGES: string[] = [
     'Defense Calculator: only one config is now starred best on the heatmap.',
     "DPS Calculator: heatmap colours now match the legend's percentages.",
     'DPS Calculator: defense penetration chart now labels 2,500 defense as 2.5k.',
+    'JSON Diff Calculator: choosing the same file again now reloads it.',
 ];
 
 export const CHANGELOG: ChangelogEntry[] = [
