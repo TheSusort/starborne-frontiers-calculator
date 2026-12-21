@@ -84,6 +84,15 @@ export const ShipCard: React.FC<Props> = ({
         addNotification('success', `Unequipped all gear on ${ship.name}`);
     };
 
+    // Ownership is read off the fleet: a piece's own `shipId` is absent on gear loaded from the
+    // cloud and stale after a swap made in the planner.
+    const wearerOf = (gearId: string): Ship | undefined =>
+        allShips.find(
+            (s) =>
+                Object.values(s.equipment).includes(gearId) ||
+                Object.values(s.implants).includes(gearId)
+        );
+
     const handleEquipAttempt = (gear: GearPiece) => {
         // First check if the gear is on a locked ship
         const lockedShip = allShips.find(
@@ -102,7 +111,8 @@ export const ShipCard: React.FC<Props> = ({
         }
 
         // Then proceed with normal equip logic
-        if (gear.shipId && gear.shipId !== ship.id) {
+        const wearer = wearerOf(gear.id);
+        if (wearer && wearer.id !== ship.id) {
             setPendingGear(gear);
             setShowConfirmModal(true);
         } else if (selectedSlot) {
@@ -370,7 +380,7 @@ export const ShipCard: React.FC<Props> = ({
                 }}
                 onConfirm={handleConfirmEquip}
                 title="Move Gear"
-                message={`This ${pendingGear?.slot} is currently equipped on ${allShips.find((s) => s.id === pendingGear?.shipId)?.name || 'another ship'}. Would you like to move it to ${ship.name} instead?`}
+                message={`This ${pendingGear?.slot} is currently equipped on ${(pendingGear && wearerOf(pendingGear.id)?.name) || 'another ship'}. Would you like to move it to ${ship.name} instead?`}
                 confirmLabel="Move"
                 cancelLabel="Cancel"
             />

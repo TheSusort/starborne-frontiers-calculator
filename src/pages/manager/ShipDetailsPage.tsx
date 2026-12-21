@@ -18,7 +18,7 @@ import { calculateTotalStats } from '../../utils/ship/statsCalculator';
 import { useOrphanSetPieces, useGearLookup } from '../../hooks/useGear';
 import { StatDistributionChart } from '../../components/stats/StatDistributionChart';
 import { Loader } from '../../components/ui/Loader';
-import { Modal, Button, Input } from '../../components/ui';
+import { Modal, Button, Input, ConfirmModal } from '../../components/ui';
 import { useLoadouts } from '../../hooks/useLoadouts';
 import Seo from '../../components/seo/Seo';
 import { useTutorial } from '../../contexts/TutorialContext';
@@ -40,14 +40,18 @@ export const ShipDetailsPage: React.FC = () => {
         deleteShip,
         toggleEquipmentLock,
         unequipAllEquipment,
+        equipGear,
+        removeGear,
         equipImplant,
         removeImplant,
         loading,
+        fleetLoaded,
     } = useShips();
     const { getEngineeringStatsForShipType } = useEngineeringStats();
     const { addNotification } = useNotification();
     const { startGroup, hasCompletedGroup } = useTutorial();
     const { loadouts, addLoadout } = useLoadouts();
+    const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
     const [saveLoadoutShip, setSaveLoadoutShip] = useState<Ship | null>(null);
     const [loadoutName, setLoadoutName] = useState('');
     const [loadoutNameError, setLoadoutNameError] = useState<string | null>(null);
@@ -80,6 +84,10 @@ export const ShipDetailsPage: React.FC = () => {
             return () => clearTimeout(timer);
         }
     }, [loading, ship, startGroup, hasCompletedGroup]);
+
+    if (!ship && (loading || !fleetLoaded)) {
+        return <Loader />;
+    }
 
     if (!ship) {
         const notFoundBackAction = getBackNavigation();
@@ -127,6 +135,17 @@ export const ShipDetailsPage: React.FC = () => {
         return <Loader />;
     }
 
+    const handleDeleteShip = async () => {
+        try {
+            await unequipAllEquipment(ship.id);
+            await deleteShip(ship.id);
+            addNotification('success', 'Ship removed successfully');
+            void navigate('/ships');
+        } catch (error) {
+            console.error('Error deleting ship:', error);
+        }
+    };
+
     return (
         <>
             <Seo
@@ -167,22 +186,15 @@ export const ShipDetailsPage: React.FC = () => {
                                 hoveredGear={hoveredGear}
                                 availableGear={availableGear}
                                 getGearPiece={getGearPiece}
-                                onRemove={(id) => {
-                                    void deleteShip(id);
-                                    void navigate('/ships');
-                                }}
+                                onRemove={() => setShowDeleteConfirm(true)}
                                 onLockEquipment={async (ship) => {
                                     await toggleEquipmentLock(ship.id);
                                 }}
                                 onEquipGear={(_, slot, gearId) => {
-                                    const updatedShip = { ...ship };
-                                    updatedShip.equipment[slot] = gearId;
-                                    void updateShip(updatedShip.id, updatedShip);
+                                    void equipGear(ship.id, slot, gearId);
                                 }}
                                 onRemoveGear={(_, slot) => {
-                                    const updatedShip = { ...ship };
-                                    delete updatedShip.equipment[slot];
-                                    void updateShip(updatedShip.id, updatedShip);
+                                    void removeGear(ship.id, slot);
                                 }}
                                 onUnequipAll={() => {
                                     void unequipAllEquipment(ship.id);
@@ -244,6 +256,20 @@ export const ShipDetailsPage: React.FC = () => {
                     </div>
                 </div>
             </PageLayout>
+
+            <ConfirmModal
+                isOpen={showDeleteConfirm}
+                onClose={() => setShowDeleteConfirm(false)}
+                onConfirm={() => void handleDeleteShip()}
+                title="Delete Ship"
+                message={
+                    Object.values(ship.equipment).some((id) => id)
+                        ? `This ship has equipped gear that will be unequipped. Are you sure you want to delete ${ship.name}?`
+                        : `Are you sure you want to delete ${ship.name}?`
+                }
+                confirmLabel="Delete"
+                cancelLabel="Cancel"
+            />
 
             <Modal
                 isOpen={saveLoadoutShip !== null}

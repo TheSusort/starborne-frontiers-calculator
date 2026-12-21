@@ -832,24 +832,34 @@ export const ShipsProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
     const equipImplant = useCallback(
         async (shipId: string, slot: ImplantSlotName, gearId: string) => {
-            // Optimistic update
-            const updatedShips = localShipsRef.current.map((ship) =>
-                ship.id === shipId
-                    ? {
-                          ...ship,
-                          implants: {
-                              ...ship.implants,
-                              [slot]: gearId,
-                          },
-                      }
-                    : ship
-            );
+            // Optimistic update: the implant leaves whichever slot currently holds it, on any ship.
+            const updatedShips = localShipsRef.current.map((ship) => {
+                const implants = { ...ship.implants };
+                Object.entries(implants).forEach(([key, value]) => {
+                    if (value === gearId && isImplantSlotName(key)) {
+                        delete implants[key];
+                    }
+                });
+                if (ship.id === shipId) {
+                    implants[slot] = gearId;
+                }
+                return { ...ship, implants };
+            });
             commitShips(updatedShips);
 
             if (!activeProfileId) return;
             if (!isSupabaseSyncEnabled()) return;
 
             try {
+                // `ship_implants.id` is the implant's own id and the primary key, so the row of the
+                // ship that wears it now must go before the insert.
+                const { error: donorError } = await supabase
+                    .from('ship_implants')
+                    .delete()
+                    .eq('id', gearId);
+
+                if (donorError) throw donorError;
+
                 // Delete existing implant in this slot for this ship
                 const { error: deleteError } = await supabase
                     .from('ship_implants')

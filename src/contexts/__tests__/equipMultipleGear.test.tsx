@@ -169,6 +169,34 @@ describe('equipMultipleGear with implants (#558)', () => {
     });
 });
 
+describe('equipImplant taking an implant another ship wears', () => {
+    beforeEach(() => {
+        vi.clearAllMocks();
+        localStorage.clear();
+    });
+
+    it('leaves the implant on one ship only', async () => {
+        const { result } = await mountSignedOut();
+        await act(() => result.current.equipImplant('hayyan', 'implant_major', 'new-major'));
+        for (const ships of [result.current.ships, stored()]) {
+            expect(byId(ships, 'hayyan').implants).toEqual({
+                implant_major: 'new-major',
+                implant_ultimate: 'kept-ultimate',
+            });
+            expect(byId(ships, 'paracelsus').implants).toEqual({});
+        }
+    });
+
+    it('frees the wearer row before inserting, as the implant id is the primary key', async () => {
+        const { ops, view } = await mountSignedIn();
+        ops.length = 0;
+        await act(() => view.result.current.equipImplant('hayyan', 'implant_major', 'new-major'));
+        const implantOps = ops.filter((op) => op.table === 'ship_implants');
+        expect(implantOps.map((op) => op.kind)).toEqual(['delete', 'delete', 'insert']);
+        expect(implantOps[0].filters).toEqual([{ column: 'id', values: ['new-major'] }]);
+    });
+});
+
 describe('writers issued back-to-back in one tick (#560)', () => {
     beforeEach(() => {
         vi.clearAllMocks();
