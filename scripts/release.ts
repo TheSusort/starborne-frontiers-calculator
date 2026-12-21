@@ -182,6 +182,16 @@ export function commitRelease(version: string, run: Run = execFileSync): void {
     run('git', ['commit', '-m', `chore(release): cut ${version}`], { cwd: ROOT, stdio: 'inherit' });
 }
 
+/**
+ * Each push runs the husky pre-push hook, which prints the full suite, so it streams for the same
+ * reason `commitRelease` does. `production` is a fast-forward, so a diverged production is a push
+ * failure rather than a silent overwrite of whatever is live.
+ */
+export function pushRelease(version: string, run: Run = execFileSync): void {
+    run('git', ['push', 'origin', 'main', `v${version}`], { cwd: ROOT, stdio: 'inherit' });
+    run('git', ['push', 'origin', 'main:production'], { cwd: ROOT, stdio: 'inherit' });
+}
+
 const isMain = () => git('rev-parse', '--abbrev-ref', 'HEAD') === 'main';
 
 /** True when `production` can fast-forward to `main`. A `production` that does not exist yet is
@@ -259,10 +269,7 @@ function main() {
         return;
     }
 
-    git('push', 'origin', 'main', `v${version}`);
-    // A fast-forward, so a diverged production is a push failure rather than a silent
-    // overwrite of whatever is live.
-    git('push', 'origin', 'main:production');
+    pushRelease(version);
     console.log(`Pushed. production is now ${version}; Netlify builds it.`);
 }
 

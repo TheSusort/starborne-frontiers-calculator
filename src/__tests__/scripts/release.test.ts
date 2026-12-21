@@ -5,6 +5,7 @@ import { describe, it, expect, vi } from 'vitest';
 import {
     assertVersion,
     commitRelease,
+    pushRelease,
     decodeLiteral,
     foldChanges,
     nextVersion,
@@ -201,6 +202,18 @@ describe('commitRelease', () => {
         expect(file).toBe('git');
         expect(args).toEqual(['commit', '-m', 'chore(release): cut 1.68.0']);
         expect(options.stdio).toBe('inherit');
+    });
+});
+
+describe('pushRelease', () => {
+    it('streams both pushes instead of buffering them, so the pre-push hook output cannot overflow them', () => {
+        const run = vi.fn();
+        pushRelease('1.99.0', run);
+        expect(run.mock.calls.map(([file, args]) => [file, args])).toEqual([
+            ['git', ['push', 'origin', 'main', 'v1.99.0']],
+            ['git', ['push', 'origin', 'main:production']],
+        ]);
+        for (const [, , options] of run.mock.calls) expect(options.stdio).toBe('inherit');
     });
 });
 
