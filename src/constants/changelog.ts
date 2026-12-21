@@ -32,6 +32,7 @@ export const UNRELEASED_CHANGES: string[] = [
     'Simulation: unsaved gear and implant choices now survive a failed save.',
     'Loadouts: equipping a team now skips ships you no longer have.',
     'Loadouts: deleting a loadout now asks for confirmation first.',
+    'Ships: gear and implant pickers now show readable slot names.',
     'Account: a failed account deletion now keeps your local data.',
     'Import: merged identical ships now keep the gear a copy wore.',
     'Import: re-importing now keeps the role you gave a ship.',

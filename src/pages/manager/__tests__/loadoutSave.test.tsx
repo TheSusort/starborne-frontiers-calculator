@@ -7,7 +7,7 @@ import { LoadoutsPage } from '../LoadoutsPage';
 
 const { notify, pending, remove } = vi.hoisted(() => ({
     notify: vi.fn(),
-    remove: vi.fn(),
+    remove: vi.fn(() => Promise.resolve()),
     pending: { reject: (_: Error) => {} },
 }));
 

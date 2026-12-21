@@ -2,7 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { Ship } from '../../types/ship';
 import { GearPiece } from '../../types/gear';
 import { getGearSet, GEAR_SLOTS, GearSlotName, RARITIES } from '../../constants';
-import { isGearSlotName } from '../../constants/gearTypes';
+import { getEquipmentSlotLabel, isGearSlotName } from '../../constants/gearTypes';
 import { ShipDisplay } from '../ship/ShipDisplay';
 import { GearSlot } from '../gear/GearSlot';
 import { GearPieceDisplay } from '../gear/GearPieceDisplay';
@@ -336,7 +336,7 @@ export const LoadoutCard: React.FC<LoadoutCardProps> = ({
             <Modal
                 isOpen={selectedSlot !== null}
                 onClose={() => setSelectedSlot(null)}
-                title={`Select ${selectedSlot} for ${ship.name} loadout`}
+                title={`Select ${getEquipmentSlotLabel(selectedSlot ?? '')} for ${ship.name} loadout`}
             >
                 <GearInventory
                     inventory={availableGear.filter(

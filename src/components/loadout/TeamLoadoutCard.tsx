@@ -70,11 +70,7 @@ export const TeamLoadoutCard: React.FC<TeamLoadoutCardProps> = ({
             loadout.position === position ? { ...loadout, equipment } : loadout
         );
 
-        try {
-            onUpdate(teamLoadout.id, newShipLoadouts);
-        } catch (error) {
-            alert(error instanceof Error ? error.message : 'An error occurred');
-        }
+        onUpdate(teamLoadout.id, newShipLoadouts);
     };
 
     return (

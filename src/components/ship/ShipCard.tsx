@@ -10,6 +10,7 @@ import {
 } from '../../constants';
 import {
     type EquipmentSlotName,
+    getEquipmentSlotLabel,
     isGearSlotName,
     isImplantSlotName,
 } from '../../constants/gearTypes';
@@ -129,7 +130,10 @@ export const ShipCard: React.FC<Props> = ({
             } else {
                 onEquipGear(ship.id, selectedSlot, gear.id);
                 setSelectedSlot(null);
-                addNotification('success', `Equipped ${gear.slot} on ${ship.name}`);
+                addNotification(
+                    'success',
+                    `Equipped ${getEquipmentSlotLabel(gear.slot)} on ${ship.name}`
+                );
             }
         }
     };
@@ -150,7 +154,10 @@ export const ShipCard: React.FC<Props> = ({
             } else {
                 onEquipGear(ship.id, selectedSlot, pendingGear.id);
                 setSelectedSlot(null);
-                addNotification('success', `Equipped ${pendingGear.slot} on ${ship.name}`);
+                addNotification(
+                    'success',
+                    `Equipped ${getEquipmentSlotLabel(pendingGear.slot)} on ${ship.name}`
+                );
                 setPendingGear(null);
             }
         }
@@ -359,7 +366,7 @@ export const ShipCard: React.FC<Props> = ({
             <Modal
                 isOpen={selectedSlot !== null}
                 onClose={() => setSelectedSlot(null)}
-                title={`Select ${selectedSlot} for ${ship.name}`}
+                title={`Select ${getEquipmentSlotLabel(selectedSlot ?? '')} for ${ship.name}`}
             >
                 <GearInventory
                     inventory={availableGear.filter(
@@ -380,7 +387,7 @@ export const ShipCard: React.FC<Props> = ({
                 }}
                 onConfirm={handleConfirmEquip}
                 title="Move Gear"
-                message={`This ${pendingGear?.slot} is currently equipped on ${(pendingGear && wearerOf(pendingGear.id)?.name) || 'another ship'}. Would you like to move it to ${ship.name} instead?`}
+                message={`This ${getEquipmentSlotLabel(pendingGear?.slot ?? '')} is currently equipped on ${(pendingGear && wearerOf(pendingGear.id)?.name) || 'another ship'}. Would you like to move it to ${ship.name} instead?`}
                 confirmLabel="Move"
                 cancelLabel="Cancel"
             />
