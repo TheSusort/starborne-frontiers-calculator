@@ -59,6 +59,11 @@ const ALLOWED: readonly Allowed[] = [
         reason: "A Protection share's defence-curve term on the protector, not a non-defence composition.",
     },
     {
+        file: 'src/utils/calculators/defenderDeconstruction.ts',
+        snippet: '(1 - damageReduction / 100)',
+        reason: "Undoes the defender's defence-curve term on an observed hit; the incoming buff channel is composed by composeIncomingFactor.",
+    },
+    {
         file: 'src/utils/simulation/simulationCalculator.ts',
         snippet: '1 - damageReduction / 100',
         reason: 'Attacker damage against the reference enemy defence curve, not a victim composition.',

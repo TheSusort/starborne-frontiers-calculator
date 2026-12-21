@@ -82,7 +82,29 @@ export type Deconstruction =
           solve: SolveCard[];
       } & Chain);
 
-const sum = (list: readonly BuffDebuff[]) => list.reduce((s, b) => s + b.value, 0);
+export const sum = (list: readonly BuffDebuff[]) => list.reduce((s, b) => s + b.value, 0);
+
+/** The multipliers of the forward chain. Both deconstruction modes read them from here. */
+export const attackBuffFactor = (attackBuffSum: number) => 1 + attackBuffSum / 100;
+export const skillPercentFactor = (skillAttackPercent: number) => skillAttackPercent / 100;
+export const critFactor = (isCrit: boolean, critDamagePercent: number) =>
+    isCrit ? 1 + critDamagePercent / 100 : 1;
+export const outgoingFactor = (outgoingSum: number) => 1 + outgoingSum / 100;
+export const incomingFactor = (incomingSum: number) => composeIncomingFactor(incomingSum);
+
+export interface SkillFactorInputs {
+    attackBuffs: readonly BuffDebuff[];
+    skillAttackPercent: number;
+    outgoingDamageBuffs: readonly BuffDebuff[];
+    incomingDamageBuffs: readonly BuffDebuff[];
+}
+
+/** Everything between attack and the defence step except crit. */
+export const skillFactor = (inputs: SkillFactorInputs): number =>
+    attackBuffFactor(sum(inputs.attackBuffs)) *
+    skillPercentFactor(inputs.skillAttackPercent) *
+    outgoingFactor(sum(inputs.outgoingDamageBuffs)) *
+    incomingFactor(sum(inputs.incomingDamageBuffs));
 
 const trimmed = (n: number, digits = 2) => String(Number(n.toFixed(digits)));
 
@@ -96,11 +118,11 @@ export const deconstructHit = (form: DamageDeconstructionForm): Deconstruction =
     const defenseBuffSum = sum(form.enemyDefenseBuffs);
 
     const factors: [HitStepKey, string, number][] = [
-        ['attackBuffs', 'Attack buffs', 1 + attackBuffSum / 100],
-        ['skill', 'Skill', form.skillAttackPercent / 100],
-        ['crit', 'Crit', form.isCrit ? 1 + form.critDamagePercent / 100 : 1],
-        ['outgoing', 'Outgoing damage', 1 + outgoingSum / 100],
-        ['incoming', 'Enemy incoming', composeIncomingFactor(sum(form.enemyIncomingDamageBuffs))],
+        ['attackBuffs', 'Attack buffs', attackBuffFactor(attackBuffSum)],
+        ['skill', 'Skill', skillPercentFactor(form.skillAttackPercent)],
+        ['crit', 'Crit', critFactor(form.isCrit, form.critDamagePercent)],
+        ['outgoing', 'Outgoing damage', outgoingFactor(outgoingSum)],
+        ['incoming', 'Enemy incoming', incomingFactor(sum(form.enemyIncomingDamageBuffs))],
     ];
     let running = form.shipAttack;
     const steps: HitStep[] = [

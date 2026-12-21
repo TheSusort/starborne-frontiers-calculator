@@ -4385,6 +4385,42 @@ const DocumentationPage: React.FC = () => {
                                             skill %. The card says how far over it is.
                                         </li>
                                     </ul>
+                                    <p className="text-theme-text mt-3 mb-2">
+                                        <strong>Defender mode:</strong> switch the mode at the top
+                                        of the sidebar to work a hit you took back to the
+                                        attacker&apos;s attack and crit damage. The mode is kept in
+                                        the page address, so you can share it.
+                                    </p>
+                                    <ul className="text-theme-text list-disc pl-4 space-y-1">
+                                        <li>
+                                            <strong>Inputs:</strong> enter the hit you took and
+                                            whether it was a crit, your defence (or pick one of your
+                                            ships) with your buffs, and the attacker&apos;s skill %.
+                                            Picking the attacking ship fills the skill % from its
+                                            active or charged skill. Their pen is a guess, so leave
+                                            it at 0 if you are unsure.
+                                        </li>
+                                        <li>
+                                            <strong>One crit:</strong> a crit alone only gives
+                                            attack times crit multiplier. The chart shows every
+                                            attack and crit damage pair that fits; drag the slider
+                                            to read off the attack for a given crit damage. The
+                                            shaded area is below the picked ship&apos;s level 60
+                                            attack, where it probably is not.
+                                        </li>
+                                        <li>
+                                            <strong>A crit and a non-crit:</strong> add a hit from
+                                            the same skill that did not crit and both numbers are
+                                            solved. The crit damage comes straight from the ratio of
+                                            the two hits, so it needs no defence or pen guess. If
+                                            you wear Hardened, enter its crit damage reduction so
+                                            the ratio comes out right.
+                                        </li>
+                                        <li>
+                                            <strong>Non-crit only:</strong> untick the crit box to
+                                            get the attack directly.
+                                        </li>
+                                    </ul>
                                 </div>
 
                                 <div className="card">
