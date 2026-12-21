@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Button } from '../ui/Button';
+import { RangeSlider } from '../ui/RangeSlider';
 import { ChevronLeftIcon, ChevronRightIcon, PlayIcon, PauseIcon } from '../ui/icons';
 
 interface RoundStepperProps {
@@ -119,15 +120,7 @@ const RoundStepper: React.FC<RoundStepperProps> = ({ round, total, onChange, pla
                 </Button>
             </div>
 
-            <input
-                type="range"
-                min={1}
-                max={total}
-                value={round}
-                onChange={(e) => go(Number(e.target.value))}
-                aria-label="Round"
-                className="w-full accent-primary cursor-pointer"
-            />
+            <RangeSlider label="Round" min={1} max={total} value={round} onChange={go} />
         </div>
     );
 };

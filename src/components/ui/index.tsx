@@ -29,6 +29,7 @@ export * from './MeterBar';
 export * from './Pagination';
 export * from './ProgressBar';
 export * from './QuickStartCard';
+export * from './RangeSlider';
 export * from './SectionHeader';
 export * from './SearchInput';
 export * from './Select';
