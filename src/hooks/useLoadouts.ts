@@ -18,6 +18,8 @@ export const useLoadouts = () => {
     const { addNotification } = useNotification();
     const { activeProfileId } = useActiveProfile();
     const [loading, setLoading] = useState(true);
+    /** The last read failed, so `loadouts` and `teamLoadouts` may be missing entries. */
+    const [loadFailed, setLoadFailed] = useState(false);
 
     // Use useStorage for loadouts
     const { data: loadouts, setData: setLoadouts } = useStorage<Loadout[]>({
@@ -34,6 +36,7 @@ export const useLoadouts = () => {
     const loadLoadouts = useCallback(async () => {
         try {
             setLoading(true);
+            setLoadFailed(false);
 
             if (activeProfileId && isSupabaseSyncEnabled()) {
                 const { data: loadoutData, error: loadoutError } = await supabase
@@ -67,6 +70,7 @@ export const useLoadouts = () => {
             }
         } catch (error) {
             console.error('Error loading loadouts:', error);
+            setLoadFailed(true);
             addNotification('error', 'Failed to load loadouts');
         } finally {
             setLoading(false);
@@ -606,6 +610,7 @@ export const useLoadouts = () => {
     return {
         loadouts,
         loading,
+        loadFailed,
         addLoadout,
         updateLoadout,
         deleteLoadout,

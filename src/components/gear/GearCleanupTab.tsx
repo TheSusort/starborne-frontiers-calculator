@@ -6,7 +6,7 @@ import { GEAR_SLOT_ORDER, getEquipmentSlotLabel } from '../../constants/gearType
 import { useShips } from '../../contexts/ShipsContext';
 import { useLoadouts } from '../../hooks/useLoadouts';
 import { findOutclassedGear, OutclassedPiece } from '../../utils/gear/outclassedGear';
-import { Pagination, SegmentedControl, Select } from '../ui';
+import { Button, Pagination, SegmentedControl, Select } from '../ui';
 import { Loader } from '../ui/Loader';
 
 const ITEMS_PER_PAGE = 24;
@@ -144,11 +144,11 @@ interface Props {
  * better piece. Read-only: the planner cannot scrap gear in the game.
  */
 export const GearCleanupTab: React.FC<Props> = ({ inventory }) => {
-    const { gearToShipMap, loading: shipsLoading } = useShips();
-    const { loadouts, teamLoadouts, loading: loadoutsLoading } = useLoadouts();
+    const { gearToShipMap, loading: shipsLoading, error: shipsError } = useShips();
+    const { loadouts, teamLoadouts, loading: loadoutsLoading, loadFailed } = useLoadouts();
     const [keep, setKeep] = useState('1');
-    const [slot, setSlot] = useState('');
-    const [gearSet, setGearSet] = useState('');
+    const [chosenSlot, setChosenSlot] = useState('');
+    const [chosenSet, setChosenSet] = useState('');
     const [page, setPage] = useState(1);
 
     const spareGear = useMemo(() => {
@@ -179,6 +179,24 @@ export const GearCleanupTab: React.FC<Props> = ({ inventory }) => {
         [spareGear, keep]
     );
 
+    const setOptions = countedOptions(
+        outclassed,
+        (piece) => piece.setBonus ?? 'none',
+        setLabel,
+        'All sets'
+    );
+    const slotOptions = countedOptions(
+        outclassed,
+        (piece) => piece.slot,
+        (piece) => getEquipmentSlotLabel(piece.slot),
+        'All slots'
+    );
+    // A choice that has no pieces left is no longer an option, and filters nothing.
+    const available = (options: { value: string }[], chosen: string) =>
+        options.some((option) => option.value === chosen) ? chosen : '';
+    const gearSet = available(setOptions, chosenSet);
+    const slot = available(slotOptions, chosenSlot);
+
     const shown = outclassed.filter(
         ({ piece }) =>
             (slot === '' || piece.slot === slot) &&
@@ -194,6 +212,17 @@ export const GearCleanupTab: React.FC<Props> = ({ inventory }) => {
 
     // Until both are known, gear in use would be listed as spare.
     if (shipsLoading || loadoutsLoading) return <Loader />;
+    if (shipsError || loadFailed) {
+        return (
+            <div className="card space-y-4 text-center">
+                <p>
+                    Your ships or loadouts could not be loaded, so gear in use cannot be told from
+                    spare gear.
+                </p>
+                <Button onClick={() => window.location.reload()}>Reload page</Button>
+            </div>
+        );
+    }
 
     return (
         <div className="space-y-6">
@@ -215,26 +244,16 @@ export const GearCleanupTab: React.FC<Props> = ({ inventory }) => {
                         <Select
                             label="Set"
                             value={gearSet}
-                            onChange={(value) => changeFilter(() => setGearSet(value))}
-                            options={countedOptions(
-                                outclassed,
-                                (piece) => piece.setBonus ?? 'none',
-                                setLabel,
-                                'All sets'
-                            )}
+                            onChange={(value) => changeFilter(() => setChosenSet(value))}
+                            options={setOptions}
                         />
                     </div>
                     <div className="w-full sm:w-56">
                         <Select
                             label="Slot"
                             value={slot}
-                            onChange={(value) => changeFilter(() => setSlot(value))}
-                            options={countedOptions(
-                                outclassed,
-                                (piece) => piece.slot,
-                                (piece) => getEquipmentSlotLabel(piece.slot),
-                                'All slots'
-                            )}
+                            onChange={(value) => changeFilter(() => setChosenSlot(value))}
+                            options={slotOptions}
                         />
                     </div>
                 </div>

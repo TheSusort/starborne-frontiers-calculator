@@ -7,18 +7,25 @@ const state = vi.hoisted(() => ({
     gearToShipMap: new Map<string, string>(),
     shipsLoading: false,
     loadoutsLoading: false,
+    shipsError: null as string | null,
+    loadFailed: false,
     loadouts: [] as unknown[],
     teamLoadouts: [] as unknown[],
 }));
 
 vi.mock('../../../contexts/ShipsContext', () => ({
-    useShips: () => ({ gearToShipMap: state.gearToShipMap, loading: state.shipsLoading }),
+    useShips: () => ({
+        gearToShipMap: state.gearToShipMap,
+        loading: state.shipsLoading,
+        error: state.shipsError,
+    }),
 }));
 vi.mock('../../../hooks/useLoadouts', () => ({
     useLoadouts: () => ({
         loadouts: state.loadouts,
         teamLoadouts: state.teamLoadouts,
         loading: state.loadoutsLoading,
+        loadFailed: state.loadFailed,
     }),
 }));
 // Sidebar imports /favicon.ico?url, which the test environment cannot load.
@@ -50,6 +57,8 @@ describe('GearCleanupTab', () => {
         state.gearToShipMap = new Map();
         state.shipsLoading = false;
         state.loadoutsLoading = false;
+        state.shipsError = null;
+        state.loadFailed = false;
         state.loadouts = [];
         state.teamLoadouts = [];
     });
@@ -102,6 +111,27 @@ describe('GearCleanupTab', () => {
         render(<GearCleanupTab inventory={[piece(3), piece(9), piece(6)]} />);
         expect(screen.queryByRole('status')).toBeNull();
         expect(screen.queryByRole('row')).toBeNull();
+    });
+
+    it.each<[string, () => void]>([
+        ['ships', () => void (state.shipsError = 'offline')],
+        ['loadouts', () => void (state.loadFailed = true)],
+    ])('lists nothing when the %s could not be read', (_, fail) => {
+        fail();
+        render(<GearCleanupTab inventory={[piece(3), piece(9), piece(6)]} />);
+        expect(screen.queryByRole('row')).toBeNull();
+        expect(screen.getByRole('button', { name: 'Reload page' })).toBeTruthy();
+    });
+
+    it('drops a slot filter that has no pieces left', () => {
+        const hull = { slot: 'hull' };
+        show([piece(3), piece(9), piece(4, hull), piece(5, hull), piece(8, hull)]);
+        fireEvent.click(screen.getByText('All slots'));
+        fireEvent.click(screen.getByText('Sensors (1)'));
+        expect(status()).toBe('1 of 5 spare pieces can go');
+        fireEvent.click(screen.getByRole('button', { name: '2' }));
+        expect(screen.getByRole('heading').textContent).toMatch(/Hull$/);
+        expect(screen.getByText('All slots')).toBeTruthy();
     });
 
     it('filters by slot', () => {
