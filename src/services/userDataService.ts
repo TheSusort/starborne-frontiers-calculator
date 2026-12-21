@@ -1,5 +1,6 @@
 import { SupabaseClient } from '@supabase/supabase-js';
 import { supabase } from '../config/supabase';
+import { WishlistEntry } from '../types/wishlist';
 import { StorageKey, inventoryCacheKey } from '../constants/storage';
 import { getFromIndexedDB } from '../hooks/useStorage';
 import { Ship } from '../types/ship';
@@ -297,7 +298,11 @@ export async function pruneEngineeringStatsNotNamed(
     if (error) throw error;
 }
 
-export async function reuploadLocalDataToSupabase(userId: string): Promise<string[]> {
+export async function reuploadLocalDataToSupabase(
+    userId: string,
+    // The local wishlist says nothing about the cloud one unless a backup just wrote it.
+    { restoreWishlist = false }: { restoreWishlist?: boolean } = {}
+): Promise<string[]> {
     // See `normaliseShipFields` — a stored ship is a trust boundary, and this upserts
     // `ship.rarity`/`ship.type`/`ship.affinity` straight to Supabase below (#568).
     const ships = loadLocalData<Ship[]>(StorageKey.SHIPS).map(normaliseShipFields);
@@ -567,6 +572,7 @@ export async function reuploadLocalDataToSupabase(userId: string): Promise<strin
                     note_id: note.id,
                     position: pos.position,
                     ship_id: pos.shipId,
+                    sort_order: pos.sortOrder ?? null,
                 }))
         );
 
@@ -749,6 +755,23 @@ export async function reuploadLocalDataToSupabase(userId: string): Promise<strin
         // which already succeeded.
         console.error('Error re-uploading autogear teams:', error);
         incomplete.push(StorageKey.AUTOGEAR_TEAMS);
+    }
+
+    // Step 9: Upsert the gear wishlist a backup restored. An empty list is left unwritten.
+    const wishlist = restoreWishlist
+        ? loadLocalData<WishlistEntry[]>(StorageKey.GEAR_WISHLIST)
+        : [];
+    if (wishlist.length > 0) {
+        const { error } = await supabase
+            .from('gear_wishlists')
+            .upsert(
+                { user_id: userId, entries: wishlist, updated_at: new Date().toISOString() },
+                { onConflict: 'user_id' }
+            );
+        if (error) {
+            console.error('Error upserting gear wishlist:', error);
+            incomplete.push(StorageKey.GEAR_WISHLIST);
+        }
     }
 
     return [...new Set(incomplete)];

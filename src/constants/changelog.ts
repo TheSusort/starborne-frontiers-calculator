@@ -28,6 +28,11 @@ export const UNRELEASED_CHANGES: string[] = [
     'Loadouts: team loadouts with empty gear slots now save.',
     'Loadouts: a failed save no longer reports success.',
     'Loadouts: picking gear on a loadout now changes only that slot.',
+    'Account: a failed account deletion now keeps your local data.',
+    'Import: merged identical ships now keep the gear a copy wore.',
+    'Import: re-importing now keeps the role you gave a ship.',
+    'Backup: restoring while signed in now restores your gear wishlist.',
+    'Encounters: ship order now survives backup restore and sign-in sync.',
 ];
 
 export const CHANGELOG: ChangelogEntry[] = [

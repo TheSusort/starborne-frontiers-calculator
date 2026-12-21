@@ -3,7 +3,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { BackupRestoreData } from '../BackupRestoreData';
 import { StorageKey, inventoryCacheKey } from '../../../constants/storage';
-import { getFromIndexedDB, setInIndexedDB } from '../../../hooks/useStorage';
+import { clearIndexedDBStorage, getFromIndexedDB, setInIndexedDB } from '../../../hooks/useStorage';
 import {
     reuploadLocalDataToSupabase,
     pruneSupabaseDataNotInLocal,
@@ -157,7 +157,9 @@ describe('BackupRestoreData', () => {
             });
 
             await waitFor(() =>
-                expect(reuploadLocalDataToSupabase).toHaveBeenCalledWith(PROFILE_ID)
+                expect(reuploadLocalDataToSupabase).toHaveBeenCalledWith(PROFILE_ID, {
+                    restoreWishlist: false,
+                })
             );
             expect(supabase.from).not.toHaveBeenCalled();
         });
@@ -329,6 +331,38 @@ describe('BackupRestoreData', () => {
                 'success',
                 'Data restored and synced to cloud storage'
             );
+        });
+    });
+
+    describe('deleting the account', () => {
+        const confirmDelete = async () => {
+            localStorage.setItem(StorageKey.SHIPS, JSON.stringify(SHIPS));
+            render(<BackupRestoreData />);
+            // The last "Delete" is the account one.
+            fireEvent.click(screen.getAllByRole('button', { name: 'Delete' }).at(-1)!);
+            fireEvent.click(screen.getByRole('button', { name: 'Delete Account' }));
+            await waitFor(() => expect(addNotification).toHaveBeenCalled());
+        };
+
+        it('keeps local data and reports the failure when the deletion is refused', async () => {
+            (supabase.rpc as ReturnType<typeof vi.fn>).mockResolvedValue({
+                error: { message: 'no' },
+            });
+            await confirmDelete();
+
+            expect(addNotification).toHaveBeenCalledWith('error', expect.any(String));
+            expect(addNotification).not.toHaveBeenCalledWith('success', expect.any(String));
+            expect(localStorage.getItem(StorageKey.SHIPS)).not.toBeNull();
+            expect(clearIndexedDBStorage).not.toHaveBeenCalled();
+        });
+
+        it('wipes local data once the account is gone', async () => {
+            (supabase.rpc as ReturnType<typeof vi.fn>).mockResolvedValue({ error: null });
+            await confirmDelete();
+
+            expect(addNotification).toHaveBeenCalledWith('success', expect.any(String));
+            expect(localStorage.getItem(StorageKey.SHIPS)).toBeNull();
+            expect(clearIndexedDBStorage).toHaveBeenCalled();
         });
     });
 });

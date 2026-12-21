@@ -108,3 +108,49 @@ describe('reuploadLocalDataToSupabase', () => {
         });
     });
 });
+
+describe('reuploadLocalDataToSupabase wishlist and encounter order', () => {
+    beforeEach(() => {
+        vi.clearAllMocks();
+        localStorage.clear();
+        (getFromIndexedDB as ReturnType<typeof vi.fn>).mockResolvedValue([]);
+    });
+
+    const wishlist = [{ id: 'wish-1' }];
+
+    it('writes the wishlist a restore brought back', async () => {
+        localStorage.setItem(StorageKey.GEAR_WISHLIST, JSON.stringify(wishlist));
+        const ops = fakeSupabase({});
+
+        await reuploadLocalDataToSupabase(USER, { restoreWishlist: true });
+
+        const [upsert] = upsertsOn(ops, 'gear_wishlists');
+        expect(upsert.onConflict).toBe('user_id');
+        expect(upsert.payload).toMatchObject({ user_id: USER, entries: wishlist });
+    });
+
+    it('leaves the cloud wishlist alone otherwise', async () => {
+        localStorage.setItem(StorageKey.GEAR_WISHLIST, JSON.stringify(wishlist));
+        const ops = fakeSupabase({});
+
+        await reuploadLocalDataToSupabase(USER);
+        localStorage.setItem(StorageKey.GEAR_WISHLIST, '[]');
+        await reuploadLocalDataToSupabase(USER, { restoreWishlist: true });
+
+        expect(ops.filter((op) => op.table === 'gear_wishlists')).toEqual([]);
+    });
+
+    it('keeps the order of an encounter formation', async () => {
+        localStorage.setItem(
+            StorageKey.ENCOUNTERS,
+            JSON.stringify([
+                { id: 'note-1', formation: [{ shipId: 's1', position: 'T1', sortOrder: 2 }] },
+            ])
+        );
+        const ops = fakeSupabase({ ships: [{ id: 's1' }] });
+
+        await reuploadLocalDataToSupabase(USER);
+
+        expect(upsertsOn(ops, 'encounter_formations')[0].payload).toMatchObject({ sort_order: 2 });
+    });
+});

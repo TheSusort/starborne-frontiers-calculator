@@ -238,7 +238,9 @@ export const BackupRestoreData: React.FC = () => {
                         // every table. Building the payload here instead meant a
                         // rejected insert after an already-committed delete, which
                         // emptied cloud gear and ships outright (#504).
-                        const incomplete = await reuploadLocalDataToSupabase(activeProfileId);
+                        const incomplete = await reuploadLocalDataToSupabase(activeProfileId, {
+                            restoreWishlist: restoredSections.includes(StorageKey.GEAR_WISHLIST),
+                        });
 
                         // Only now that every row in the backup exists remotely is
                         // it safe to remove what the backup does not have. The old
@@ -304,13 +306,14 @@ export const BackupRestoreData: React.FC = () => {
         if (!user?.id) return;
 
         try {
+            // Delete the account first: local data is only wiped once it is really gone.
+            const { error } = await supabase.rpc('delete_user');
+            if (error) throw error;
+
             // Clear local storage
             BACKUP_KEYS.forEach((key) => localStorage.removeItem(key));
             // Inventory and gear_upgrades live in IndexedDB, not localStorage.
             await clearIndexedDBStorage();
-
-            // Delete user account
-            await supabase.rpc('delete_user');
             await signOut();
 
             addNotification('success', 'Account deleted successfully');
