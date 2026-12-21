@@ -1,5 +1,12 @@
 import { describe, it, expect } from 'vitest';
-import { calculateShipProbability, getAffinityTickets } from '../recruitmentCalculator';
+import {
+    calculateMultipleShipsProbability,
+    calculateProbabilityOfAllShipsAfterPulls,
+    calculatePullsForConfidence,
+    calculateRecruitmentResults,
+    calculateShipProbability,
+    getAffinityTickets,
+} from '../recruitmentCalculator';
 import { Ship, AffinityName } from '../../types/ship';
 import { RarityName } from '../../constants/rarities';
 import { FactionName } from '../../constants/factions';
@@ -177,5 +184,94 @@ describe('calculateShipProbability — faction events stack on affinity tickets'
         // Elite ignores faction event: tickets 10 vs 1 → total 11
         const p = calculateShipProbability(pool[0], 'elite', pool, [], factionEvent);
         expect(p).toBeCloseTo(10 / 11, 10);
+    });
+});
+
+describe('calculateMultipleShipsProbability — one pull gives one ship', () => {
+    it('adds the per-ship chances', () => {
+        const pool = [makeShip('legendary', 'thermal'), makeShip('legendary', 'thermal')];
+        expect(calculateMultipleShipsProbability(pool, 'elite', pool)).toBeCloseTo(1, 10);
+    });
+
+    it('never exceeds 1 when event rates sum past 100%', () => {
+        const pool = [
+            makeShip('legendary', 'thermal', 'XAOC', 'A'),
+            makeShip('legendary', 'thermal', 'XAOC', 'B'),
+            makeShip('legendary', 'thermal', 'XAOC', 'C'),
+        ];
+        const events = [
+            { name: 'A', rate: 50 },
+            { name: 'B', rate: 50 },
+        ];
+        expect(calculateMultipleShipsProbability(pool, 'specialist', pool, events)).toBe(1);
+    });
+
+    it('needs one pull, not zero, for a certain drop', () => {
+        expect(calculatePullsForConfidence(1, 0.9, 'elite')).toBe(1);
+        expect(
+            calculatePullsForConfidence(1, 0.9, 'specialist', [{ name: 'A', threshold: 40 }], ['A'])
+        ).toBe(1);
+    });
+});
+
+describe('"all of them" honours each target\'s pity threshold', () => {
+    const pool = [
+        makeShip('legendary', 'thermal', 'XAOC', 'Pity'),
+        makeShip('legendary', 'thermal', 'XAOC', 'Plain'),
+    ];
+    const events = [{ name: 'Pity', threshold: 100 }];
+    const p = 1 / 66 / 2;
+
+    it('treats a target as certain from its threshold on', () => {
+        const at = (n: number) =>
+            calculateProbabilityOfAllShipsAfterPulls(pool, 'specialist', pool, n, events);
+        expect(at(99)).toBeCloseTo((1 - Math.pow(1 - p, 99)) ** 2, 10);
+        expect(at(100)).toBeCloseTo(1 - Math.pow(1 - p, 100), 10);
+    });
+
+    it('ignores the threshold outside specialist beacons', () => {
+        expect(calculateProbabilityOfAllShipsAfterPulls(pool, 'elite', pool, 100, events)).toBe(
+            calculateProbabilityOfAllShipsAfterPulls(pool, 'elite', pool, 100)
+        );
+    });
+
+    it('reports the first pull count that reaches the confidence', () => {
+        const result = calculateRecruitmentResults(pool, pool, events, 'and').find(
+            (r) => r.beaconType === 'specialist'
+        )!;
+        const at = (n: number) =>
+            calculateProbabilityOfAllShipsAfterPulls(pool, 'specialist', pool, n, events);
+        // Only Plain is still uncertain once Pity is guaranteed.
+        expect(result.pullsFor90Percent).toBe(Math.ceil(Math.log(0.1) / Math.log(1 - p)));
+        expect(at(result.pullsFor90Percent)).toBeGreaterThanOrEqual(0.9);
+        expect(at(result.pullsFor90Percent - 1)).toBeLessThan(0.9);
+    });
+
+    it('counts a pity-only target as obtainable', () => {
+        expect(
+            calculatePullsForConfidence(
+                [0, 0.5],
+                0.9,
+                'specialist',
+                events,
+                ['Pity', 'Plain'],
+                'and'
+            )
+        ).toBe(100);
+    });
+});
+
+describe('event rates over 100% combined', () => {
+    it('leaves the other ships at no chance rather than a negative one', () => {
+        const pool = [
+            makeShip('legendary', 'thermal', 'XAOC', 'A'),
+            makeShip('legendary', 'thermal', 'XAOC', 'B'),
+            makeShip('legendary', 'thermal', 'XAOC', 'C'),
+        ];
+        const events = [
+            { name: 'A', rate: 0.6 },
+            { name: 'B', rate: 0.6 },
+        ];
+        expect(calculateShipProbability(pool[2], 'specialist', pool, events)).toBe(0);
     });
 });

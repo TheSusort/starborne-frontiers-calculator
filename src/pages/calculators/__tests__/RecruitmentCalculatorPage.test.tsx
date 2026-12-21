@@ -166,3 +166,29 @@ describe('RecruitmentCalculatorPage crown', () => {
         expect(screen.getAllByText(/any target/i).length).toBeGreaterThanOrEqual(2);
     });
 });
+
+describe('RecruitmentCalculatorPage event rate input', () => {
+    const rateInput = () => {
+        renderPage();
+        fireEvent.click(screen.getByRole('button', { name: /^Event/ }));
+        fireEvent.click(screen.getByRole('button', { name: 'Aurora' }));
+        return screen.getByLabelText<HTMLInputElement>('Rate Change (%)');
+    };
+
+    it('keeps the rate within 0 to 100', () => {
+        const input = rateInput();
+        fireEvent.change(input, { target: { value: '250' } });
+        expect(input.value).toBe('100');
+        fireEvent.change(input, { target: { value: '-5' } });
+        expect(input.value).toBe('0');
+    });
+
+    it('can be cleared and typed again', () => {
+        const input = rateInput();
+        fireEvent.change(input, { target: { value: '50' } });
+        fireEvent.change(input, { target: { value: '' } });
+        expect(input.value).toBe('');
+        fireEvent.change(input, { target: { value: '30' } });
+        expect(input.value).toBe('30');
+    });
+});

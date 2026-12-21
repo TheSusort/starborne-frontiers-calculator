@@ -8,6 +8,9 @@ export const UNRELEASED_CHANGES: string[] = [
     "Combat simulator: Ironclad's block now adds to Voidshade and Nebula Nullifier reductions.",
     "Combat simulator: Iridium's crit damage reduction now stacks with the Hardened set.",
     "Ship stats and autogear: Iridium's crit damage reduction now stacks with Hardened.",
+    'Beacon Calculator: chances for several targets now add up correctly.',
+    'Beacon Calculator: All of them now counts guaranteed pulls per ship.',
+    'Beacon Calculator: event rates now stay between 0 and 100 percent.',
 ];
 
 export const CHANGELOG: ChangelogEntry[] = [
