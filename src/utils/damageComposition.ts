@@ -108,6 +108,15 @@ export function composeIncomingFactorWithBlock(
 }
 
 /**
+ * The `damageReduction` stat (crit-damage reduction) of a ship whose innate passive gives
+ * `innatePct` and whose gear gives `gearPct`. The two are different source categories, so they
+ * multiply: Iridium 35 with three Hardened sets (15) is 100 × (1 − 0.65 × 0.85) = 44.75.
+ */
+export function combineCritReductionPct(innatePct: number, gearPct: number): number {
+    return 100 * (1 - (1 - innatePct / 100) * (1 - gearPct / 100));
+}
+
+/**
  * The expected incoming factor of one hit from an enemy that crits `critRatePct`% of the time.
  * `critReductionPct` is the victim's `damageReduction` stat (Iridium's passive / the Hardened set),
  * which reduces CRITICAL hits only; the non-crit branch sees the buff channel alone. Each branch

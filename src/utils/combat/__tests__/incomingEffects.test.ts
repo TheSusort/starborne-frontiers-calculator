@@ -178,52 +178,38 @@ describe('incomingReductionPartsForHit (#672 buckets)', () => {
         expect(parts).toEqual({ passivePct: 0, separatePcts: [15], implantPct: 20 });
         expect(composeIncomingFactor(0, parts)).toBeCloseTo(0.85 * 0.8, 12);
     });
-    it('Iridium (kit, crit) and Hardened (gear, crit) do not stack: only the larger applies (#673)', () => {
+    it('Iridium (unit skill, crit) and Hardened (gear set, crit) are different categories: they multiply', () => {
         const abilities = [
             red(35, { condition: 'incoming-crit', critFamily: true }),
             red(15, { condition: 'incoming-crit', critFamily: true, equipment: true }),
         ];
-        expect(incomingReductionPartsForHit(abilities, ctx({ didCrit: true }))).toEqual({
-            passivePct: 0,
-            separatePcts: [35],
-        });
+        const onCrit = incomingReductionPartsForHit(abilities, ctx({ didCrit: true }));
+        expect(onCrit).toEqual({ passivePct: 35, separatePcts: [15] });
+        expect(composeIncomingFactor(0, onCrit)).toBeCloseTo(0.65 * 0.85, 12);
         expect(incomingReductionPartsForHit(abilities, ctx({ didCrit: false }))).toEqual({
             passivePct: 0,
             separatePcts: [],
         });
     });
-    it('the larger crit-family entry wins whichever source it comes from (#673)', () => {
-        const abilities = [
-            red(20, { condition: 'incoming-crit', critFamily: true }),
-            red(35, { condition: 'incoming-crit', critFamily: true, equipment: true }),
-        ];
-        expect(incomingReductionPartsForHit(abilities, ctx({ didCrit: true }))).toEqual({
-            passivePct: 0,
-            separatePcts: [35],
-        });
-    });
-    it('two equipment crit-family entries: only the larger applies (#673)', () => {
-        const abilities = [
-            red(10, { condition: 'incoming-crit', critFamily: true, equipment: true }),
-            red(15, { condition: 'incoming-crit', critFamily: true, equipment: true }),
-        ];
-        expect(incomingReductionPartsForHit(abilities, ctx({ didCrit: true }))).toEqual({
-            passivePct: 0,
-            separatePcts: [15],
-        });
-    });
-    it('a crit-family winner leaves a non-crit-family passive in its own bucket (#673)', () => {
+    it('a crit reduction adds with the other reductions of its own category', () => {
         const abilities = [
             red(35, { condition: 'incoming-crit', critFamily: true }),
-            red(15, { condition: 'incoming-crit', critFamily: true, equipment: true }),
             red(25, { condition: 'always' }),
+            red(20, {
+                condition: 'incoming-crit',
+                critFamily: true,
+                equipment: true,
+                effectId: 'implant-HYPERION_GAZE-g1',
+            }),
+            red(10, { equipment: true, effectId: 'implant-VOIDSHADE-g2' }),
         ];
         expect(incomingReductionPartsForHit(abilities, ctx({ didCrit: true }))).toEqual({
-            passivePct: 25,
-            separatePcts: [35],
+            passivePct: 60,
+            separatePcts: [],
+            implantPct: 30,
         });
     });
-    it('an inapplicable larger crit-family entry does not shadow an applicable smaller one (#673)', () => {
+    it('a crit reduction whose condition fails contributes nothing; the applicable one stays', () => {
         const abilities = [
             red(35, { condition: 'incoming-crit-by-stealthed', critFamily: true }),
             red(15, { condition: 'incoming-crit', critFamily: true, equipment: true }),
@@ -235,7 +221,7 @@ describe('incomingReductionPartsForHit (#672 buckets)', () => {
             )
         ).toEqual({ passivePct: 0, separatePcts: [15] });
     });
-    it('crit-family entries contribute nothing on a non-crit hit (#673)', () => {
+    it('crit reductions contribute nothing on a non-crit hit', () => {
         const abilities = [
             red(35, { condition: 'incoming-crit', critFamily: true }),
             red(15, { condition: 'incoming-crit', critFamily: true, equipment: true }),
@@ -286,12 +272,10 @@ describe('incomingReductionPartsForHit — condition gates', () => {
         expect(passiveFor([reduction('incoming-crit', 35, true)], ctx({ didCrit: false }))).toBe(0);
     });
     it('Hyperion gates on crit AND attacker-stealthed', () => {
-        // A crit-family winner lands in `separatePcts`, not the passive bucket (#673).
         const a = [reduction('incoming-crit-by-stealthed', 35, true)];
-        const sepFor = (c: IncomingHitContext) => incomingReductionPartsForHit(a, c).separatePcts;
-        expect(sepFor(ctx({ didCrit: true, attackerStealthed: true }))).toEqual([35]);
-        expect(sepFor(ctx({ didCrit: true, attackerStealthed: false }))).toEqual([]);
-        expect(sepFor(ctx({ didCrit: false, attackerStealthed: true }))).toEqual([]);
+        expect(passiveFor(a, ctx({ didCrit: true, attackerStealthed: true }))).toBe(35);
+        expect(passiveFor(a, ctx({ didCrit: true, attackerStealthed: false }))).toBe(0);
+        expect(passiveFor(a, ctx({ didCrit: false, attackerStealthed: true }))).toBe(0);
     });
     it('dot-scope reductions apply only on the dot path', () => {
         const a = [reduction('dot-inferno-corrosion', 30, false, 'dot')];

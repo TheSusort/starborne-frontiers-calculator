@@ -1,8 +1,8 @@
 /**
  * The stat page's Hardened bonus: the `damageReduction` stat ("Critical DR" — less damage taken
  * from critical hits), 5% per COMPLETE set, the same per-set count the combat sim uses
- * (`completeSetCount`). It does not stack with Iridium's innate 35% crit damage reduction: the
- * higher of the two applies.
+ * (`completeSetCount`). It multiplies with Iridium's innate 35% crit damage reduction
+ * (`combineCritReductionPct`).
  */
 import { describe, it, expect } from 'vitest';
 import { calculateTotalStats } from '../statsCalculator';
@@ -64,8 +64,8 @@ describe('Hardened on the stat page', () => {
         }
     });
 
-    it("does not stack with Iridium's innate 35%: the higher applies", () => {
-        expect(finalCritDr(6, base({ damageReduction: 35 }))).toBe(35);
+    it("multiplies with Iridium's innate 35%: 100 × (1 − 0.65 × 0.85) = 44.75", () => {
+        expect(finalCritDr(6, base({ damageReduction: 35 }))).toBeCloseTo(44.75, 10);
         expect(finalCritDr(0, base({ damageReduction: 35 }))).toBe(35);
     });
 });

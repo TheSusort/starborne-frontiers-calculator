@@ -6,6 +6,8 @@ import { ChangelogEntry } from '../types/changelog';
 // dialog listing nothing. Do it by hand only if that script cannot.
 export const UNRELEASED_CHANGES: string[] = [
     "Combat simulator: Ironclad's block now adds to Voidshade and Nebula Nullifier reductions.",
+    "Combat simulator: Iridium's crit damage reduction now stacks with the Hardened set.",
+    "Ship stats and autogear: Iridium's crit damage reduction now stacks with Hardened.",
 ];
 
 export const CHANGELOG: ChangelogEntry[] = [

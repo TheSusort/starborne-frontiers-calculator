@@ -159,9 +159,8 @@ function equipmentCategory(a: Ability): string {
  * into `implantPct`; every other `source: 'equipment'` entry sums with the entries of its own
  * category (gear sets with gear sets, squad-leader abilities with each other) into one entry of
  * `separatePcts`. The category is the `equipmentEffectId` prefix (`set-`, `leader-`, `implant-`).
- * `critFamily` entries (Iridium's passive, Hardened, Hyperion Gaze) do not stack with each other:
- * of those that apply to this hit only the largest counts, and it is its own entry in
- * `separatePcts` whatever its source (#673; an owner ruling, not measured in game).
+ * A crit-damage reduction (Iridium's passive, Hardened, Hyperion Gaze) is bucketed by its source
+ * like any other entry, so Iridium × Hardened multiply (confirmed by the game's developers).
  * `scope` must match the hit: on a detonation (`ctx.detonation`) only 'detonation' entries
  * apply; otherwise 'dot' entries apply only when ctx.dotType is set and 'direct' entries only when
  * it is not.
@@ -174,7 +173,6 @@ export function incomingReductionPartsForHit(
     let passivePct = 0;
     let implantPct = 0;
     const categoryPcts = new Map<string, number>();
-    let critFamilyMax = 0;
     let livingAllyFactor = 1;
     for (const a of victimAbilities) {
         if (a.config.type !== 'incoming-reduction') continue;
@@ -195,8 +193,7 @@ export function incomingReductionPartsForHit(
             );
             continue;
         }
-        if (a.config.critFamily) critFamilyMax = Math.max(critFamilyMax, effectivePct);
-        else if (a.source !== 'equipment') passivePct += effectivePct;
+        if (a.source !== 'equipment') passivePct += effectivePct;
         else if (isImplantEffectId(a.equipmentEffectId)) implantPct += effectivePct;
         else {
             const category = equipmentCategory(a);
@@ -204,7 +201,6 @@ export function incomingReductionPartsForHit(
         }
     }
     const separatePcts = [...categoryPcts.values()];
-    if (critFamilyMax > 0) separatePcts.push(critFamilyMax);
     if (passivePct === 0 && implantPct === 0 && separatePcts.length === 0 && livingAllyFactor === 1)
         return NO_INCOMING_REDUCTION;
     return {

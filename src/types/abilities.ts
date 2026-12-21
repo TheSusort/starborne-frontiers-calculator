@@ -1276,9 +1276,9 @@ export type AbilityConfig =
            *  IGNORED when `hpScaling` is set (Tormenter) — the effective reduction is computed
            *  from `hpScaling` instead. */
           pct: number;
-          /** Marks a crit-damage-reduction source. It does not change how the entry composes
-           *  (`incomingReductionPartsForHit` buckets by `source`), and the crit gate itself is
-           *  enforced by condition='incoming-crit*'. */
+          /** Marks a crit-damage-reduction source, for display and parsing only. Composition
+           *  ignores it (`incomingReductionPartsForHit` buckets by source category), and the crit
+           *  gate itself is enforced by condition='incoming-crit*'. */
           critFamily: boolean;
           /** HP-proportional reduction (Tormenter — "gains up to 30% damage
            *  reduction as its health decreases"; Valentine — "… as its HP decreases, with the
