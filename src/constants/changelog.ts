@@ -12,6 +12,7 @@ export const UNRELEASED_CHANGES: string[] = [
     'Beacon Calculator: All of them now counts guaranteed pulls per ship.',
     'Beacon Calculator: event rates now stay between 0 and 100 percent.',
     'Combat simulator: copying your team to the enemy side enables Run.',
+    'Profile: the username check now always matches what you have typed.',
 ];
 
 export const CHANGELOG: ChangelogEntry[] = [
