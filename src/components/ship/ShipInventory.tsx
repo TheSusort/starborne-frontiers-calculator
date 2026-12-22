@@ -107,12 +107,15 @@ export const ShipInventory: React.FC<Props> = ({
             setLoadoutNameError('A loadout with this name already exists');
             return;
         }
+        // `addLoadout` reports its own failure.
         void addLoadout({
             name: trimmed,
             shipId: saveLoadoutShip.id,
             equipment: saveLoadoutShip.equipment,
-        });
-        addNotification('success', `Loadout "${trimmed}" saved`);
+        }).then(
+            () => addNotification('success', `Loadout "${trimmed}" saved`),
+            (error) => console.error('Error saving loadout:', error)
+        );
         setSaveLoadoutShip(null);
     };
 

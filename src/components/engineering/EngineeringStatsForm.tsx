@@ -1,15 +1,19 @@
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import React, { useState, useEffect } from 'react';
 import { EngineeringStat, Stat, StatName } from '../../types/stats';
 import { ShipTypeName, SHIP_TYPES, STATS, isShipTypeName } from '../../constants';
 import {
     BaseRoleName,
     ENGINEERING_STATS_BY_ROLE,
+    getBaseRole,
     isEngineeringFlatStat,
 } from '../../constants/engineeringStats';
 import { Button, Select, Input } from '../ui';
 import { useEngineeringStats } from '../../hooks/useEngineeringStats';
 
 const BASE_ROLES: BaseRoleName[] = ['ATTACKER', 'DEFENDER', 'SUPPORTER', 'DEBUFFER'];
+
+const valuesOf = (entry?: EngineeringStat | null): Partial<Record<StatName, number>> =>
+    Object.fromEntries((entry?.stats ?? []).map((stat) => [stat.name, stat.value]));
 
 interface EngineeringStatsFormProps {
     initialStats?: EngineeringStat | null;
@@ -20,84 +24,84 @@ export const EngineeringStatsForm: React.FC<EngineeringStatsFormProps> = ({
     initialStats,
     onSubmit,
 }) => {
-    const [shipType, setShipType] = useState<ShipTypeName>(initialStats?.shipType || 'ATTACKER');
-    const [stats, setStats] = useState<Stat[]>(initialStats?.stats || []);
+    const [chosenRole, setChosenRole] = useState<ShipTypeName | null>(
+        initialStats?.shipType ?? null
+    );
+    const [values, setValues] = useState(() => valuesOf(initialStats));
 
     const { engineeringStats } = useEngineeringStats();
 
-    // Get the fixed stats for the selected role
-    const roleStats = useMemo(
-        () => ENGINEERING_STATS_BY_ROLE[shipType as BaseRoleName],
-        [shipType]
-    );
-
-    // Only show the 4 base roles, filtering out ones that already have stats
-    const shipTypeOptions = BASE_ROLES.filter(
+    // The base roles without stats, plus the role being edited, which can be a sub-role.
+    const editedRole = initialStats?.shipType;
+    const freeRoles: ShipTypeName[] = BASE_ROLES.filter(
         (role) =>
-            initialStats?.shipType === role ||
-            !engineeringStats.stats?.some((stat) => stat.shipType === role)
-    ).map((role) => ({
+            role === editedRole || !engineeringStats.stats?.some((stat) => stat.shipType === role)
+    );
+    const availableRoles =
+        editedRole && !freeRoles.includes(editedRole) ? [editedRole, ...freeRoles] : freeRoles;
+    const shipTypeOptions = availableRoles.map((role) => ({
         value: role,
         label: SHIP_TYPES[role].name,
     }));
 
-    // Build stats array from role's fixed stats, preserving existing values
-    const buildStatsForRole = useCallback((role: StatName[], existingStats: Stat[]): Stat[] => {
-        return role.map((statName) => {
-            const existing = existingStats.find((s) => s.name === statName);
-            return {
-                name: statName,
-                value: existing?.value ?? 0,
-                type: isEngineeringFlatStat(statName) ? 'flat' : 'percentage',
-            } as Stat;
-        });
-    }, []);
+    // A choice that has since been saved (or none yet) falls to the first free role, so creating
+    // never lands on a role that already has stats.
+    const shipType = availableRoles.find((role) => role === chosenRole) ?? availableRoles[0];
 
-    // When ship type changes, rebuild stats for the new role
-    useEffect(() => {
-        setStats((prev) => buildStatsForRole(roleStats, prev));
-    }, [roleStats, buildStatsForRole]);
-
-    // Reset form to initial state
-    const resetForm = useCallback(() => {
-        setShipType('ATTACKER');
-        setStats(buildStatsForRole(ENGINEERING_STATS_BY_ROLE['ATTACKER'], []));
-    }, [buildStatsForRole]);
+    const stats = shipType
+        ? ENGINEERING_STATS_BY_ROLE[getBaseRole(shipType)].map(
+              (statName) =>
+                  ({
+                      name: statName,
+                      value: values[statName] ?? 0,
+                      type: isEngineeringFlatStat(statName) ? 'flat' : 'percentage',
+                  }) as Stat
+          )
+        : [];
 
     useEffect(() => {
-        if (initialStats) {
-            setShipType(initialStats.shipType);
-            setStats(buildStatsForRole(roleStats, initialStats.stats));
-        } else {
-            resetForm();
-        }
-    }, [initialStats, roleStats, buildStatsForRole, resetForm]);
+        setChosenRole(initialStats?.shipType ?? null);
+        setValues(valuesOf(initialStats));
+    }, [initialStats]);
+
+    const handleRoleChange = (value: string) => {
+        // Choosing the current role again keeps what has been typed.
+        if (!isShipTypeName(value) || value === shipType) return;
+        setChosenRole(value);
+        setValues(valuesOf(initialStats));
+    };
 
     const handleValueChange = (statName: StatName, value: number) => {
-        setStats((prev) => prev.map((s) => (s.name === statName ? { ...s, value } : s)));
+        setValues((prev) => ({ ...prev, [statName]: value }));
     };
 
     const handleSubmit = (e: React.FormEvent) => {
         e.preventDefault();
+        if (!shipType) return;
         // Only include stats with non-zero values
         const nonZeroStats = stats.filter((s) => s.value !== 0);
         onSubmit({ shipType, stats: nonZeroStats });
         if (!initialStats) {
-            resetForm();
+            setChosenRole(null);
+            setValues({});
         }
     };
 
     return (
         <form onSubmit={handleSubmit} className="card max-w-md">
             <div className="mb-4">
-                <Select
-                    label="Ship Type"
-                    value={shipType}
-                    onChange={(value) => {
-                        if (isShipTypeName(value)) setShipType(value);
-                    }}
-                    options={shipTypeOptions}
-                />
+                {shipType ? (
+                    <Select
+                        label="Ship Type"
+                        value={shipType}
+                        onChange={handleRoleChange}
+                        options={shipTypeOptions}
+                    />
+                ) : (
+                    <p className="text-theme-text-secondary">
+                        Every role has engineering stats. Edit one from the list below.
+                    </p>
+                )}
             </div>
 
             <div className="space-y-3">
@@ -123,6 +127,7 @@ export const EngineeringStatsForm: React.FC<EngineeringStatsFormProps> = ({
                 type="submit"
                 className="mt-6"
                 variant="primary"
+                disabled={!shipType}
             >
                 Save Engineering Stats
             </Button>

@@ -41,6 +41,10 @@ export const InventoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     const [tempInventory, setTempInventory] = useState<GearPiece[]>([]);
     const [localInventory, setLocalInventory] = useState<GearPiece[]>([]);
     const [cacheLoaded, setCacheLoaded] = useState(false);
+    // Read through a ref so `loadInventory` keeps its identity when the piece count changes: the
+    // effect below runs it on every identity change, and each run downloads the whole inventory.
+    const hasLocalInventoryRef = useRef(false);
+    hasLocalInventoryRef.current = localInventory.length > 0;
 
     // One-time wipe of the legacy unkeyed inventory cache entry.
     // Before this task, all profiles shared a single "inventory_items" IndexedDB key.
@@ -95,7 +99,7 @@ export const InventoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
             if (!activeProfileId) return;
 
             // If we have cached data, use syncing mode instead of full loading
-            const hasCachedData = localInventory.length > 0;
+            const hasCachedData = hasLocalInventoryRef.current;
             if (hasCachedData) {
                 setSyncing(true);
                 setLoading(false);
@@ -146,14 +150,7 @@ export const InventoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
             setLoading(false);
             setSyncing(false);
         }
-    }, [
-        activeProfileId,
-        addNotification,
-        setTempInventory,
-        isMigrating,
-        localInventory.length,
-        setStorageInventory,
-    ]);
+    }, [activeProfileId, addNotification, setTempInventory, isMigrating, setStorageInventory]);
 
     // Use tempInventory for display while doing a fresh load (no cache), otherwise use localInventory
     const displayInventory = loading && !cacheLoaded ? tempInventory : localInventory;
@@ -282,6 +279,8 @@ export const InventoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
                 const { data: gearData, error: gearError } = await supabase
                     .from('inventory_items')
                     .insert({
+                        // The id already on screen, so a later edit or delete finds the row.
+                        id: tempId,
                         user_id: activeProfileId,
                         slot: newGear.slot,
                         level: newGear.level,
@@ -300,8 +299,6 @@ export const InventoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
                 // catch below reverted the optimistic update against a reason it could not read.
                 if (!gearData) throw new Error('Gear insert returned no row');
 
-                // Update state with real data
-                //await loadInventory();
                 return transformGearData(gearData as RawGearData) as GearPiece;
             } catch (error) {
                 // Revert optimistic update on error

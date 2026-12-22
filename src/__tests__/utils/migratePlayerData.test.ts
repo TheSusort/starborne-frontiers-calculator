@@ -305,3 +305,30 @@ describe('syncMigratedDataToSupabase engineering stats', () => {
         );
     });
 });
+
+describe('syncMigratedDataToSupabase encounter order', () => {
+    it('keeps the order of an encounter formation', async () => {
+        const ops = fakeSupabase({ ships: [{ id: 's1', user_id: USER_ID }] });
+
+        await syncMigratedDataToSupabase(USER_ID, {
+            ships: [],
+            inventory: [],
+            encounters: [
+                {
+                    id: 'note-1',
+                    name: 'n',
+                    createdAt: 0,
+                    formation: [{ shipId: 's1', position: 'T1', sortOrder: 2 }],
+                },
+            ],
+            loadouts: [],
+            teamLoadouts: [],
+            engineeringStats: { stats: [] },
+            wishlistEntries: [],
+            autogearTeams: [],
+        });
+
+        const insert = ops.find((op) => op.table === 'encounter_formations');
+        expect(insert?.payload).toMatchObject({ sort_order: 2 });
+    });
+});

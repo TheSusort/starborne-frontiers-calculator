@@ -188,7 +188,12 @@ export const ImportButton: React.FC<{
                     const shipsToStore = result.data.ships.map((s) => {
                         const prev = oldShipById.get(s.id);
                         return prev
-                            ? { ...s, equipmentLocked: prev.equipmentLocked, starred: prev.starred }
+                            ? {
+                                  ...s,
+                                  type: prev.type,
+                                  equipmentLocked: prev.equipmentLocked,
+                                  starred: prev.starred,
+                              }
                             : s;
                     });
 

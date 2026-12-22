@@ -63,6 +63,8 @@ export interface ForeignKey {
 }
 
 interface FakeSupabaseOptions {
+    /** Makes a matching statement resolve with an error; it is still recorded. */
+    failOn?: (op: Op) => boolean;
     /**
      * References the fake enforces the way Postgres does: a delete that removes
      * a parent row still pointed at by a live child row resolves with an error
@@ -115,6 +117,18 @@ export const fakeSupabase = (cloud: Cloud, options: FakeSupabaseOptions = {}) =>
 
     const chainFor = (table: string) => {
         const state: Op = { table, kind: 'select' };
+        let comparesNull = false;
+        /** The error a statement resolves with before it touches any row, or null. */
+        const refused = (): { message: string } | null => {
+            if (comparesNull) return { message: 'eq compared a column with null' };
+            return options.failOn?.(state) ? { message: 'failed by the test' } : null;
+        };
+        const equals = (column: string, value: unknown) => {
+            state.column = column;
+            state.values = [value];
+            state.filters = [...(state.filters ?? []), { column, values: [value] }];
+            return chain;
+        };
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         const chain: any = {
             select: (columns?: string) => {
@@ -151,11 +165,10 @@ export const fakeSupabase = (cloud: Cloud, options: FakeSupabaseOptions = {}) =>
                 state.onConflict = options?.onConflict;
                 return chain;
             },
+            // PostgREST has no `eq` for null: a null cell is only matched by `is`.
             eq: (column: string, value: unknown) => {
-                state.column = column;
-                state.values = [value];
-                state.filters = [...(state.filters ?? []), { column, values: [value] }];
-                return chain;
+                comparesNull ||= value === null;
+                return equals(column, value);
             },
             in: (column: string, values: unknown[]) => {
                 state.column = column;
@@ -177,7 +190,7 @@ export const fakeSupabase = (cloud: Cloud, options: FakeSupabaseOptions = {}) =>
                 state.filters = [...(state.filters ?? []), { column, values, negated: true }];
                 return chain;
             },
-            is: () => chain,
+            is: equals,
             // An abort signal changes nothing the fake serves.
             abortSignal: () => chain,
             // PostgREST's `single`: one row or none, never a list. Recorded as the select it
@@ -187,8 +200,18 @@ export const fakeSupabase = (cloud: Cloud, options: FakeSupabaseOptions = {}) =>
                     resolve: (r: { data: Row | null; error: { message: string } | null }) => void
                 ) => {
                     ops.push({ ...state });
+                    const error = refused();
+                    if (error) {
+                        resolve({ data: null, error });
+                        return;
+                    }
                     const rows = live[table] ?? [];
-                    resolve({ data: rows[0] ?? null, error: null });
+                    // After an insert, `single` answers with the row that was written.
+                    const written = state.payload as Row | undefined;
+                    resolve({
+                        data: written ? { ...rows[0], ...written } : (rows[0] ?? null),
+                        error: null,
+                    });
                 },
             }),
             // Recorded, not evaluated: the fake serves rows the way it does for
@@ -214,6 +237,11 @@ export const fakeSupabase = (cloud: Cloud, options: FakeSupabaseOptions = {}) =>
                 resolve: (r: { data: Row[] | null; error: { message: string } | null }) => void
             ) => {
                 ops.push({ ...state });
+                const refusal = refused();
+                if (refusal) {
+                    resolve({ data: null, error: refusal });
+                    return;
+                }
                 if (state.kind === 'delete' && foreignKeys.length > 0) {
                     const error = violatedBy(state);
                     if (error) {

@@ -15,6 +15,9 @@ import { Loadout, TeamLoadout } from '../../types/loadout';
 import Seo from '../../components/seo/Seo';
 import { SEO_CONFIG } from '../../constants/seo';
 
+/** For a loadout write whose failure the writer has already shown to the player. */
+const ignoreReported = (saving: Promise<unknown>) => void saving.catch(() => undefined);
+
 export const LoadoutsPage: React.FC = () => {
     const [showForm, setShowForm] = useState(false);
     const [editingLoadout, setEditingLoadout] = useState<Loadout | null>(null);
@@ -37,6 +40,14 @@ export const LoadoutsPage: React.FC = () => {
 
     const existingLoadoutNames = loadouts.map((loadout) => loadout.name);
     const existingTeamNames = teamLoadouts.map((loadout) => loadout.name);
+
+    // The loadout writers report their own failures.
+    const announceSaved = (saving: Promise<unknown>, message: string) => {
+        void saving.then(
+            () => addNotification('success', message),
+            (error) => console.error('Error saving loadout:', error)
+        );
+    };
 
     if (loading) {
         return <Loader />;
@@ -81,15 +92,19 @@ export const LoadoutsPage: React.FC = () => {
                                 key={editingLoadout?.id || 'create'}
                                 onSubmit={(loadout) => {
                                     if (editingLoadout) {
-                                        void updateLoadout(editingLoadout.id, loadout.equipment, {
-                                            name: loadout.name,
-                                            shipId: loadout.shipId,
-                                        });
+                                        announceSaved(
+                                            updateLoadout(editingLoadout.id, loadout.equipment, {
+                                                name: loadout.name,
+                                                shipId: loadout.shipId,
+                                            }),
+                                            'Loadout updated successfully'
+                                        );
                                         setEditingLoadout(null);
-                                        addNotification('success', 'Loadout updated successfully');
                                     } else {
-                                        void addLoadout(loadout);
-                                        addNotification('success', 'Loadout created successfully');
+                                        announceSaved(
+                                            addLoadout(loadout),
+                                            'Loadout created successfully'
+                                        );
                                     }
                                     setShowForm(false);
                                     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -125,7 +140,7 @@ export const LoadoutsPage: React.FC = () => {
                                 setShowForm(false);
                                 window.scrollTo({ top: 0, behavior: 'smooth' });
                             }}
-                            onUpdate={(...args) => void updateLoadout(...args)}
+                            onUpdate={(...args) => ignoreReported(updateLoadout(...args))}
                             onDelete={(...args) => void deleteLoadout(...args)}
                             getGearPiece={getGearPiece}
                             availableGear={inventory}
@@ -138,35 +153,24 @@ export const LoadoutsPage: React.FC = () => {
                             <TeamLoadoutForm
                                 key={editingTeamLoadout?.id || 'create'}
                                 onSubmit={(teamLoadout) => {
-                                    try {
-                                        if (editingTeamLoadout) {
-                                            void updateTeamLoadout(
+                                    if (editingTeamLoadout) {
+                                        announceSaved(
+                                            updateTeamLoadout(
                                                 editingTeamLoadout.id,
                                                 teamLoadout.shipLoadouts,
                                                 { name: teamLoadout.name }
-                                            );
-                                            setEditingTeamLoadout(null);
-                                            addNotification(
-                                                'success',
-                                                'Team loadout updated successfully'
-                                            );
-                                        } else {
-                                            void addTeamLoadout(teamLoadout);
-                                            addNotification(
-                                                'success',
-                                                'Team loadout created successfully'
-                                            );
-                                        }
-                                        setShowForm(false);
-                                        window.scrollTo({ top: 0, behavior: 'smooth' });
-                                    } catch (error) {
-                                        addNotification(
-                                            'error',
-                                            error instanceof Error
-                                                ? error.message
-                                                : 'Failed to save team loadout'
+                                            ),
+                                            'Team loadout updated successfully'
+                                        );
+                                        setEditingTeamLoadout(null);
+                                    } else {
+                                        announceSaved(
+                                            addTeamLoadout(teamLoadout),
+                                            'Team loadout created successfully'
                                         );
                                     }
+                                    setShowForm(false);
+                                    window.scrollTo({ top: 0, behavior: 'smooth' });
                                 }}
                                 existingNames={existingTeamNames.filter(
                                     (n) => n !== editingTeamLoadout?.name
@@ -201,7 +205,9 @@ export const LoadoutsPage: React.FC = () => {
                                     ships={ships}
                                     availableGear={inventory}
                                     getGearPiece={getGearPiece}
-                                    onUpdate={(...args) => void updateTeamLoadout(...args)}
+                                    onUpdate={(...args) =>
+                                        ignoreReported(updateTeamLoadout(...args))
+                                    }
                                     onEdit={(tl) => {
                                         setEditingTeamLoadout(tl);
                                         setShowForm(false);
