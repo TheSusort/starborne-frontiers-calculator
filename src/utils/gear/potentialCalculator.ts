@@ -54,7 +54,7 @@ interface PotentialResult {
     improvement: number;
 }
 
-function getAvailableStats(
+export function getAvailableStats(
     currentSubStats: Stat[],
     mainStat: Stat
 ): { name: StatName; types: StatType[] }[] {

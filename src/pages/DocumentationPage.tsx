@@ -1197,29 +1197,35 @@ const DocumentationPage: React.FC = () => {
                             </div>
 
                             <div className="mt-4 p-4 bg-dark-lighter">
-                                <h4 className="font-semibold text-primary mb-2">Cleanup Tab</h4>
+                                <h4 className="font-semibold text-primary mb-2">
+                                    Sell Filters Tab
+                                </h4>
                                 <p className="text-theme-text mb-2">
-                                    The Cleanup tab lists spare gear you can scrap in the game. A
-                                    piece is listed when other spare pieces with the same slot, set,
-                                    main stat and level match or beat it on every stat. Below level
-                                    16 the rarity and the kinds of substats must also match, since
-                                    those pieces still gain random stats when upgraded.
+                                    The Sell filters tab tells you which filters to set in the game
+                                    to sell off useless gear. Each filter lists the slots, ranks,
+                                    rarities, sets, primary stats and sub stats to pick, and how
+                                    many pieces and credits it is worth. Before you sell, import
+                                    your latest game data and set both Equipped and Levelled to Hide
+                                    in the game.
                                 </p>
                                 <ul className="text-theme-text list-disc pl-4 space-y-1">
                                     <li>
-                                        <strong>Better pieces to keep:</strong> A piece is listed
-                                        only when you own at least this many better spare pieces.
-                                        They are still there after you scrap everything on the list.
+                                        <strong>Best pieces to keep:</strong> A piece is useless
+                                        when it is not among this many best for its slot in any
+                                        role, scored as if upgraded to level 16. The best piece of
+                                        each set for each slot and role is always kept, and so is
+                                        gear that is calibrated or part of a loadout.
                                     </li>
                                     <li>
-                                        <strong>Left out:</strong> Gear that is equipped, calibrated
-                                        or part of a loadout is never listed, and never counts as
-                                        the better piece.
+                                        <strong>Allow a few good pieces:</strong> Sells more with
+                                        fewer filters, but up to 2% of what a filter sells can be
+                                        gear worth keeping. Those pieces are listed so you can lock
+                                        them first.
                                     </li>
                                     <li>
-                                        <strong>Finding pieces:</strong> The list is sorted by set
-                                        and slot, and you can filter on both. Nothing is deleted in
-                                        the planner. Scrap the gear in the game, then import again.
+                                        <strong>Done:</strong> Tick off filters as you go. Locked
+                                        gear is not part of the import, so the game may sell a
+                                        little less than shown.
                                     </li>
                                 </ul>
                             </div>

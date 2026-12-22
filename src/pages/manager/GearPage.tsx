@@ -6,7 +6,7 @@ import { GearInventory } from '../../components/gear/GearInventory';
 import { GearUpgradeAnalysis } from '../../components/gear/GearUpgradeAnalysis';
 import { GearCalibrationAnalysis } from '../../components/gear/GearCalibrationAnalysis';
 import { CalibrationModal } from '../../components/gear/CalibrationModal';
-import { GearCleanupTab } from '../../components/gear/GearCleanupTab';
+import { SellFiltersTab } from '../../components/gear/SellFiltersTab';
 import { GearWishlistTab } from '../../components/gear/GearWishlistTab';
 import { GearPiece } from '../../types/gear';
 import { useInventory } from '../../contexts/InventoryProvider';
@@ -53,7 +53,7 @@ export const GearPage: React.FC = () => {
         { id: 'calibration', label: 'Calibration', dataTutorial: 'gear-tab-calibration' },
         { id: 'simulation', label: 'Simulate Upgrades', dataTutorial: 'gear-tab-simulation' },
         { id: 'wishlist', label: 'Wishlist' },
-        { id: 'cleanup', label: 'Cleanup' },
+        { id: 'sell-filters', label: 'Sell filters' },
     ];
 
     // Handle URL params for deep linking (e.g., from ShipCard "Calibrate gear" shortcut)
@@ -289,7 +289,7 @@ export const GearPage: React.FC = () => {
                         onOpenInAnalysis={handleOpenInAnalysis}
                     />
                 )}
-                {activeTab === 'cleanup' && <GearCleanupTab inventory={inventory} />}
+                {activeTab === 'sell-filters' && <SellFiltersTab inventory={inventory} />}
 
                 <ConfirmModal
                     isOpen={showDeleteConfirm}
