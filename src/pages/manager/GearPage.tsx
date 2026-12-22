@@ -310,7 +310,7 @@ export const GearPage: React.FC = () => {
                         onOpenInAnalysis={handleOpenInAnalysis}
                     />
                 )}
-                {activeTab === 'sell-filters' && <SellFiltersTab inventory={inventory} />}
+                {activeTab === 'sell-filters' && <SellFiltersTab />}
 
                 <ConfirmModal
                     isOpen={showDeleteConfirm}

@@ -4,6 +4,7 @@ import { Stat } from '../../types/stats';
 import { getGearSet, RARITIES } from '../../constants';
 import { getEquipmentSlotLabel } from '../../constants/gearTypes';
 import { SELL_FILTER_STATS } from '../../constants/sellFilter';
+import { useInventory } from '../../contexts/InventoryProvider';
 import { useShips } from '../../contexts/ShipsContext';
 import { useLoadouts } from '../../hooks/useLoadouts';
 import {
@@ -177,15 +178,17 @@ const FilterCard: React.FC<{
     );
 };
 
-interface Props {
-    inventory: GearPiece[];
-}
-
 /**
  * Lists settings for the game's gear filter that sell off useless gear. Read-only: the planner
  * cannot sell gear in the game.
  */
-export const SellFiltersTab: React.FC<Props> = ({ inventory }) => {
+export const SellFiltersTab: React.FC = () => {
+    const {
+        inventory,
+        loading: inventoryLoading,
+        syncing,
+        loadFailed: inventoryFailed,
+    } = useInventory();
     const { gearToShipMap, loading: shipsLoading, error: shipsError } = useShips();
     const { loadouts, teamLoadouts, loading: loadoutsLoading, loadFailed } = useLoadouts();
     const [keep, setKeep] = useState(DEFAULT_KEEP);
@@ -195,7 +198,9 @@ export const SellFiltersTab: React.FC<Props> = ({ inventory }) => {
         filters: [],
     });
 
-    const isReady = !shipsLoading && !loadoutsLoading && !shipsError && !loadFailed;
+    // A filter is only safe when all gear is known: it can match a piece that is not here yet.
+    const isLoading = inventoryLoading || syncing || shipsLoading || loadoutsLoading;
+    const isReady = !isLoading && !inventoryFailed && !shipsError && !loadFailed;
     const gear = useMemo(() => (isReady ? scoreGear(inventory) : []), [isReady, inventory]);
 
     const plan = useMemo(() => {
@@ -214,14 +219,13 @@ export const SellFiltersTab: React.FC<Props> = ({ inventory }) => {
         });
     }, [gear, inventory, gearToShipMap, loadouts, teamLoadouts, keep, allowMistakes]);
 
-    // Until all of it is known, gear in use would count as useless.
-    if (shipsLoading || loadoutsLoading) return <Loader />;
+    if (isLoading) return <Loader />;
     if (!isReady) {
         return (
             <div className="card space-y-4 text-center">
                 <p>
-                    Your ships or loadouts could not be loaded, so gear in use cannot be told from
-                    spare gear.
+                    Your gear, ships or loadouts could not be loaded, so gear in use cannot be told
+                    from spare gear.
                 </p>
                 <Button onClick={() => window.location.reload()}>Reload page</Button>
             </div>

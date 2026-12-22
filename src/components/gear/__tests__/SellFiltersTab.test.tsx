@@ -4,6 +4,10 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import type { GearPiece } from '../../../types/gear';
 
 const state = vi.hoisted(() => ({
+    inventory: [] as unknown[],
+    inventoryLoading: false,
+    syncing: false,
+    inventoryFailed: false,
     gearToShipMap: new Map<string, string>(),
     shipsLoading: false,
     loadoutsLoading: false,
@@ -13,6 +17,14 @@ const state = vi.hoisted(() => ({
     teamLoadouts: [] as unknown[],
 }));
 
+vi.mock('../../../contexts/InventoryProvider', () => ({
+    useInventory: () => ({
+        inventory: state.inventory,
+        loading: state.inventoryLoading,
+        syncing: state.syncing,
+        loadFailed: state.inventoryFailed,
+    }),
+}));
 vi.mock('../../../contexts/ShipsContext', () => ({
     useShips: () => ({
         gearToShipMap: state.gearToShipMap,
@@ -63,10 +75,17 @@ const strong = Array.from({ length: 10 }, (_, i) =>
     })
 );
 
+const renderTab = (inventory: GearPiece[]) => {
+    state.inventory = inventory;
+    render(<SellFiltersTab />);
+};
 const status = () => screen.getByRole('status').textContent;
 
 describe('SellFiltersTab', () => {
     beforeEach(() => {
+        state.inventoryLoading = false;
+        state.syncing = false;
+        state.inventoryFailed = false;
         state.gearToShipMap = new Map();
         state.shipsLoading = false;
         state.loadoutsLoading = false;
@@ -77,7 +96,7 @@ describe('SellFiltersTab', () => {
     });
 
     it('lists the choices to pick and what the filter sells', () => {
-        render(<SellFiltersTab inventory={[...weak(100), ...strong]} />);
+        renderTab([...weak(100), ...strong]);
         // Every weapon is of one set, so the ten strong ones cover each rule for what to keep.
         expect(status()).toBe('100 of 110 pieces of spare gear can go, for 315,000 credits');
         expect(screen.getAllByRole('heading', { name: /^Filter/ })).toHaveLength(1);
@@ -89,7 +108,7 @@ describe('SellFiltersTab', () => {
 
     it('sells less when more pieces should be kept', () => {
         // Six strong pieces are enough to keep five, but not ten.
-        render(<SellFiltersTab inventory={[...weak(15), ...strong.slice(0, 6)]} />);
+        renderTab([...weak(15), ...strong.slice(0, 6)]);
         expect(status()).toMatch(/^0 of 21 pieces/);
         fireEvent.click(screen.getByRole('button', { name: '5' }));
         expect(status()).toMatch(/^15 of 21 pieces/);
@@ -115,7 +134,7 @@ describe('SellFiltersTab', () => {
             () => [weapon('weak-0', { calibration: { shipId: 'ship' } }), ...weak(100).slice(1)],
         ],
     ])('sells nothing that would take a piece %s with it', (_, setUp) => {
-        render(<SellFiltersTab inventory={[...setUp(), ...strong]} />);
+        renderTab([...setUp(), ...strong]);
         expect(status()).toMatch(/^0 of 110 pieces/);
         expect(screen.getByText(/try keeping fewer/i)).toBeTruthy();
         fireEvent.click(screen.getByLabelText('Allow up to 2% good pieces'));
@@ -124,13 +143,13 @@ describe('SellFiltersTab', () => {
 
     it('leaves equipped gear out, since it is hidden in the game', () => {
         state.gearToShipMap = new Map([['weak-0', 'ship']]);
-        render(<SellFiltersTab inventory={[...weak(100), ...strong]} />);
+        renderTab([...weak(100), ...strong]);
         expect(status()).toMatch(/^99 of 109 pieces/);
     });
 
     it('lists the good pieces a filter catches when a few are allowed', () => {
         // Nine strong pieces leave the tenth place to a weak one.
-        render(<SellFiltersTab inventory={[...weak(100), ...strong.slice(0, 9)]} />);
+        renderTab([...weak(100), ...strong.slice(0, 9)]);
         expect(status()).toMatch(/^0 of 109 pieces/);
         fireEvent.click(screen.getByLabelText('Allow up to 2% good pieces'));
         expect(status()).toMatch(/^100 of 109 pieces/);
@@ -141,7 +160,7 @@ describe('SellFiltersTab', () => {
     });
 
     it('clears the ticks when the filters change', () => {
-        render(<SellFiltersTab inventory={[...weak(100), ...strong]} />);
+        renderTab([...weak(100), ...strong]);
         const tick = () => screen.getByLabelText<HTMLInputElement>('Done');
         fireEvent.click(tick());
         expect(tick().checked).toBe(true);
@@ -149,19 +168,23 @@ describe('SellFiltersTab', () => {
         expect(tick().checked).toBe(false);
     });
 
-    it.each(['shipsLoading', 'loadoutsLoading'] as const)('lists nothing during %s', (flag) => {
-        state[flag] = true;
-        render(<SellFiltersTab inventory={[...weak(100), ...strong]} />);
-        expect(screen.queryByRole('status')).toBeNull();
-        expect(screen.queryByRole('heading')).toBeNull();
-    });
+    it.each(['inventoryLoading', 'syncing', 'shipsLoading', 'loadoutsLoading'] as const)(
+        'lists nothing during %s',
+        (flag) => {
+            state[flag] = true;
+            renderTab([...weak(100), ...strong]);
+            expect(screen.queryByRole('status')).toBeNull();
+            expect(screen.queryByRole('heading')).toBeNull();
+        }
+    );
 
     it.each<[string, () => void]>([
+        ['gear', () => void (state.inventoryFailed = true)],
         ['ships', () => void (state.shipsError = 'offline')],
         ['loadouts', () => void (state.loadFailed = true)],
     ])('lists nothing when the %s could not be read', (_, fail) => {
         fail();
-        render(<SellFiltersTab inventory={[...weak(100), ...strong]} />);
+        renderTab([...weak(100), ...strong]);
         expect(screen.queryByRole('heading')).toBeNull();
         expect(screen.getByRole('button', { name: 'Reload page' })).toBeTruthy();
     });
