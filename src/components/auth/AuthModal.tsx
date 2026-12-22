@@ -1,10 +1,12 @@
-import React, { useEffect, useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useAuth } from '../../contexts/AuthProvider';
 import { useNotification } from '../../hooks/useNotification';
 import { Button } from '../ui/Button';
 import { Input } from '../ui/Input';
 import { CloseIcon } from '../ui/icons/CloseIcon';
+import { useBodyScrollLock } from '../ui/layout/useBodyScrollLock';
+import { useDialog } from '../ui/layout/useDialog';
 
 interface AuthModalProps {
     isOpen: boolean;
@@ -34,25 +36,9 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, googleRed
     const { signInWithEmail, signUpWithEmail, signInWithGoogle } = useAuth();
     const { addNotification } = useNotification();
 
-    useEffect(() => {
-        if (!isOpen) return;
-        const scrollY = window.scrollY;
-        document.body.style.position = 'fixed';
-        document.body.style.top = `-${scrollY}px`;
-        document.body.style.width = '100%';
-        document.body.style.overflow = 'hidden';
-        const handleEscape = (e: KeyboardEvent) => {
-            if (e.key === 'Escape') onClose();
-        };
-        document.addEventListener('keydown', handleEscape);
-        return () => {
-            document.body.style.position = '';
-            document.body.style.top = '';
-            document.body.style.width = '';
-            document.body.style.overflow = '';
-            document.removeEventListener('keydown', handleEscape);
-        };
-    }, [isOpen, onClose]);
+    const panelRef = useRef<HTMLDivElement>(null);
+    useBodyScrollLock(isOpen);
+    useDialog(panelRef, isOpen, onClose);
 
     if (!isOpen) return null;
 
@@ -104,9 +90,12 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, googleRed
             <div className="fixed inset-0 z-[70]" onClick={onClose}>
                 <div className="flex h-full items-center justify-center p-4">
                     <div
-                        className="relative bg-dark-lighter border border-dark-border shadow-xl w-full max-w-lg flex"
+                        className="relative bg-dark-lighter border border-dark-border shadow-xl w-full max-w-lg flex focus:outline-none"
                         onClick={(e) => e.stopPropagation()}
+                        ref={panelRef}
                         role="dialog"
+                        aria-modal="true"
+                        tabIndex={-1}
                         aria-labelledby="auth-modal-title"
                     >
                         {/* Brand panel — desktop only */}

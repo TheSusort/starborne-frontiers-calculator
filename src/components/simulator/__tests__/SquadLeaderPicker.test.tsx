@@ -49,7 +49,7 @@ const brandisherStage3: SquadLeaderSelection = {
 describe('SquadLeaderPicker selects', () => {
     it('lists all 10 factions plus a None option', () => {
         renderPicker();
-        fireEvent.click(screen.getByRole('button', { name: /Faction/i }));
+        fireEvent.click(screen.getByRole('combobox', { name: /Faction/i }));
         expect(screen.getByRole('option', { name: 'None' })).toBeInTheDocument();
         expect(screen.getByRole('option', { name: 'Marauders' })).toBeInTheDocument();
         expect(screen.getByRole('option', { name: 'Atlas Syndicate' })).toBeInTheDocument();
@@ -61,7 +61,7 @@ describe('SquadLeaderPicker selects', () => {
     it('selecting a faction picks its first leader at the default stage', () => {
         const onChange = vi.fn();
         renderPicker({ onChange });
-        fireEvent.click(screen.getByRole('button', { name: /Faction/i }));
+        fireEvent.click(screen.getByRole('combobox', { name: /Faction/i }));
         fireEvent.click(screen.getByRole('option', { name: 'Marauders' }));
         expect(onChange).toHaveBeenCalledWith({ faction: 'MARAUDERS', name: 'Puppet', stage: 3 });
     });
@@ -72,7 +72,7 @@ describe('SquadLeaderPicker selects', () => {
             selection: { faction: 'ATLAS_SYNDICATE', name: 'Negotiator', stage: 2 },
             onChange,
         });
-        fireEvent.click(screen.getByRole('button', { name: /Faction/i }));
+        fireEvent.click(screen.getByRole('combobox', { name: /Faction/i }));
         fireEvent.click(screen.getByRole('option', { name: 'Marauders' }));
         expect(onChange).toHaveBeenCalledWith({ faction: 'MARAUDERS', name: 'Puppet', stage: 2 });
     });
@@ -80,7 +80,7 @@ describe('SquadLeaderPicker selects', () => {
     it('selecting None clears the selection', () => {
         const onChange = vi.fn();
         renderPicker({ selection: brandisherStage3, onChange });
-        fireEvent.click(screen.getByRole('button', { name: /Faction/i }));
+        fireEvent.click(screen.getByRole('combobox', { name: /Faction/i }));
         fireEvent.click(screen.getByRole('option', { name: 'None' }));
         expect(onChange).toHaveBeenCalledWith(undefined);
     });
@@ -88,7 +88,7 @@ describe('SquadLeaderPicker selects', () => {
     it('lists the faction leaders with rarity labels and switches leader', () => {
         const onChange = vi.fn();
         renderPicker({ selection: brandisherStage3, onChange });
-        fireEvent.click(screen.getByRole('button', { name: /Leader/i }));
+        fireEvent.click(screen.getByRole('combobox', { name: /Leader/i }));
         expect(screen.getByRole('option', { name: 'Puppet (Rare)' })).toBeInTheDocument();
         expect(screen.getByRole('option', { name: 'Reaper (Epic)' })).toBeInTheDocument();
         fireEvent.click(screen.getByRole('option', { name: 'Reaper (Epic)' }));
@@ -98,7 +98,7 @@ describe('SquadLeaderPicker selects', () => {
     it('changes the stage via the I / II / III select', () => {
         const onChange = vi.fn();
         renderPicker({ selection: brandisherStage3, onChange });
-        fireEvent.click(screen.getByRole('button', { name: /Stage/i }));
+        fireEvent.click(screen.getByRole('combobox', { name: /Stage/i }));
         fireEvent.click(screen.getByRole('option', { name: 'I' }));
         expect(onChange).toHaveBeenCalledWith({
             faction: 'MARAUDERS',

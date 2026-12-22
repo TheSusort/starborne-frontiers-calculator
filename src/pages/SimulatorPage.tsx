@@ -254,6 +254,11 @@ const SimulatorPage: React.FC = () => {
         setSelected(undefined);
     };
 
+    // Whether the user switched the enemy card to boss mode before choosing a boss. The mode
+    // itself is derived: a loaded boss always means boss mode, so this never disagrees with the
+    // board.
+    const [bossModePicked, setBossModePicked] = useState(false);
+
     // Copies ships AND their overrides — a near-mirror board is the common setup and rebuilding it
     // by hand is the friction this removes. An un-overridden placement copies to `undefined`, the
     // same "no overrides" representation the override-change handler below writes, so a board
@@ -270,13 +275,11 @@ const SimulatorPage: React.FC = () => {
             };
         }
         (from === 'player' ? setEnemyBoard : setPlayerBoard)(copy);
+        // A copied team is the enemy side's choice now, not a boss still to be picked.
+        if (from === 'player') setBossModePicked(false);
     };
 
     const enemyHasBoss = loadedBossShipId(enemyBoard) !== undefined;
-    // Whether the user switched the enemy card to boss mode before choosing a boss. The mode
-    // itself is derived: a loaded boss always means boss mode, so this never disagrees with the
-    // board.
-    const [bossModePicked, setBossModePicked] = useState(false);
     const enemyMode: 'team' | 'boss' =
         enemyHasBoss || (bossModePicked && gridMode === 'normal') ? 'boss' : 'team';
     // Edit setup and a load/restore set this; a newly landed result clears it. The setup is

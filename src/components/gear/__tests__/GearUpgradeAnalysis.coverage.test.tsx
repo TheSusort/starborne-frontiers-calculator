@@ -300,7 +300,7 @@ describe('GearUpgradeAnalysis coverage grid', () => {
             await vi.runAllTimersAsync();
         });
 
-        fireEvent.click(screen.getByRole('button', { name: 'Target pieces per slot' }));
+        fireEvent.click(screen.getByRole('combobox', { name: 'Target pieces per slot' }));
         fireEvent.click(screen.getByRole('option', { name: '100' }));
 
         // Proves the wiring end-to-end: Select -> persisted state -> the

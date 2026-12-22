@@ -230,7 +230,7 @@ describe('SimulatorPage named setups', () => {
         fireEvent.click(screen.getByText(/remove Your Team/i));
         expect(screen.getByTestId('formation-Your Team')).toHaveTextContent('');
 
-        fireEvent.click(screen.getByRole('button', { name: /saved setups/i }));
+        fireEvent.click(screen.getByRole('combobox', { name: /saved setups/i }));
         fireEvent.click(screen.getByRole('option', { name: 'Wave 3' }));
         fireEvent.click(screen.getByRole('button', { name: /load/i }));
         expect(screen.getByTestId('formation-Your Team (1)')).toHaveTextContent('fake-ship');
