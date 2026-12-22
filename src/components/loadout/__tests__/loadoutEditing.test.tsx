@@ -83,4 +83,37 @@ describe('editing a team loadout', () => {
             { position: 2, shipId: 'other', equipment: { weapon: 'other-now' } },
         ]);
     });
+
+    it('stops at a piece two ships would share, and keeps the form filled in', () => {
+        const onSubmit = vi.fn();
+        render(
+            <TeamLoadoutForm
+                onSubmit={onSubmit}
+                existingNames={[]}
+                initialValues={{
+                    name: 'Team',
+                    ships: [ship('a'), ship('b')],
+                    shipLoadouts: [
+                        { position: 1, shipId: 'a', equipment: { weapon: 'other-now' } },
+                        { position: 2, shipId: 'b', equipment: { weapon: 'b-saved' } },
+                    ],
+                }}
+            />
+        );
+        const save = () =>
+            fireEvent.click(screen.getByRole('button', { name: 'Save team loadout' }));
+        fireEvent.click(screen.getAllByText('choose other')[1]);
+        save();
+        expect(onSubmit).not.toHaveBeenCalled();
+        expect(screen.getByRole('alert')).toHaveTextContent(/same piece of gear/);
+        expect(screen.getByLabelText('Team Loadout Name')).toHaveValue('Team');
+
+        fireEvent.click(screen.getByLabelText(REPLACE));
+        expect(screen.queryByRole('alert')).toBeNull();
+        save();
+        expect(onSubmit.mock.calls[0][0].shipLoadouts).toEqual([
+            { position: 1, shipId: 'a', equipment: { weapon: 'a-now' } },
+            { position: 2, shipId: 'other', equipment: { weapon: 'other-now' } },
+        ]);
+    });
 });

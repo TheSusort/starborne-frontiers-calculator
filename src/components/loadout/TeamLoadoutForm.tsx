@@ -3,6 +3,7 @@ import { Ship } from '../../types/ship';
 import { Button, Checkbox, Input } from '../ui';
 import { ShipSelector } from '../ship/ShipSelector';
 import { TeamLoadout } from '../../types/loadout';
+import { hasDuplicateGear } from '../../utils/loadoutGear';
 
 interface TeamLoadoutFormProps {
     onSubmit: (loadout: Omit<TeamLoadout, 'id' | 'createdAt'>) => void;
@@ -27,6 +28,7 @@ export const TeamLoadoutForm: React.FC<TeamLoadoutFormProps> = ({
     );
     const [useCurrentGear, setUseCurrentGear] = useState(false);
     const [error, setError] = useState<string | null>(null);
+    const [gearError, setGearError] = useState<string | null>(null);
 
     const isEditing = !!initialValues;
 
@@ -34,6 +36,7 @@ export const TeamLoadoutForm: React.FC<TeamLoadoutFormProps> = ({
         const newSelectedShips = [...selectedShips];
         newSelectedShips[position] = ship;
         setSelectedShips(newSelectedShips);
+        setGearError(null);
     };
 
     const handleSubmit = (e: React.FormEvent) => {
@@ -60,6 +63,15 @@ export const TeamLoadoutForm: React.FC<TeamLoadoutFormProps> = ({
             shipId: ship!.id,
             equipment: savedGear(ship!.id) ?? ship!.equipment,
         }));
+
+        if (hasDuplicateGear(shipLoadouts)) {
+            setGearError(
+                isEditing && !useCurrentGear
+                    ? 'Two of these ships would use the same piece of gear. Choose another ship, or replace the saved gear with what the ships wear now.'
+                    : 'Two of these ships would use the same piece of gear. Choose another ship.'
+            );
+            return;
+        }
 
         onSubmit({
             name: trimmedName,
@@ -99,8 +111,17 @@ export const TeamLoadoutForm: React.FC<TeamLoadoutFormProps> = ({
                     id="team-loadout-use-current-gear"
                     label="Replace the saved gear with what the ships wear now"
                     checked={useCurrentGear}
-                    onChange={setUseCurrentGear}
+                    onChange={(checked) => {
+                        setUseCurrentGear(checked);
+                        setGearError(null);
+                    }}
                 />
+            )}
+
+            {gearError && (
+                <p role="alert" className="text-sm text-red-500">
+                    {gearError}
+                </p>
             )}
 
             <div className="flex justify-end gap-2">
