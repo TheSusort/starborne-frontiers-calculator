@@ -118,6 +118,8 @@ describe('SellFiltersTab', () => {
         render(<SellFiltersTab inventory={[...setUp(), ...strong]} />);
         expect(status()).toMatch(/^0 of 110 pieces/);
         expect(screen.getByText(/try keeping fewer/i)).toBeTruthy();
+        fireEvent.click(screen.getByLabelText('Allow up to 2% good pieces'));
+        expect(status()).toMatch(/^0 of 110 pieces/);
     });
 
     it('leaves equipped gear out, since it is hidden in the game', () => {
@@ -127,10 +129,11 @@ describe('SellFiltersTab', () => {
     });
 
     it('lists the good pieces a filter catches when a few are allowed', () => {
-        state.loadouts = [{ equipment: { weapon: 'weak-0' } }];
-        render(<SellFiltersTab inventory={[...weak(100), ...strong]} />);
+        // Nine strong pieces leave the tenth place to a weak one.
+        render(<SellFiltersTab inventory={[...weak(100), ...strong.slice(0, 9)]} />);
+        expect(status()).toMatch(/^0 of 109 pieces/);
         fireEvent.click(screen.getByLabelText('Allow up to 2% good pieces'));
-        expect(status()).toMatch(/^100 of 110 pieces/);
+        expect(status()).toMatch(/^100 of 109 pieces/);
         expect(screen.getByText(/includes 1 piece worth keeping/i)).toBeTruthy();
         fireEvent.click(screen.getByRole('button', { name: 'Show pieces' }));
         expect(screen.getByText('Attack Weapon, 4 stars, Uncommon')).toBeTruthy();

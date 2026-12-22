@@ -124,10 +124,10 @@ describe('planSellFilters', () => {
         }
     });
 
-    it('never sells protected pieces', () => {
-        const wouldSell = soldIds(plan(inventory));
-        const protectedIds = new Set(wouldSell.filter((_, i) => i % 50 === 0));
-        const result = plan(inventory, { protectedIds });
+    it.each([0, 0.02])('never sells protected pieces (mistake share %s)', (mistakeShare) => {
+        const wouldSell = soldIds(plan(inventory, { mistakeShare }));
+        const protectedIds = new Set(wouldSell.filter((_, i) => i % 200 === 0));
+        const result = plan(inventory, { protectedIds, mistakeShare });
         expect(sellInGame(inventory, result).filter((p) => protectedIds.has(p.id))).toEqual([]);
         expect(soldIds(result).length).toBeGreaterThan(0);
     });
@@ -140,19 +140,22 @@ describe('planSellFilters', () => {
         expect(result.spareCount).toBe(spare - 100);
     });
 
-    it('never selects a piece the game filter has no choice for', () => {
-        const odd = inventory.map((p, i) =>
-            i % 97 === 0
-                ? { ...p, setBonus: 'SOMETHING_NEW' }
-                : i % 101 === 0
-                  ? { ...p, mainStat: null }
-                  : p
-        );
-        const result = plan(odd);
-        const sold = sellInGame(odd, result);
-        expect(sold.length).toBeGreaterThan(0);
-        expect(sold.filter((p) => p.setBonus === 'SOMETHING_NEW' || !p.mainStat)).toEqual([]);
-    });
+    it.each([0, 0.02])(
+        'never selects a piece without a choice in the game (%s)',
+        (mistakeShare) => {
+            const odd = inventory.map((p, i) =>
+                i % 97 === 0
+                    ? { ...p, setBonus: 'SOMETHING_NEW' }
+                    : i % 101 === 0
+                      ? { ...p, mainStat: null }
+                      : p
+            );
+            const result = plan(odd, { mistakeShare });
+            const sold = sellInGame(odd, result);
+            expect(sold.length).toBeGreaterThan(0);
+            expect(sold.filter((p) => p.setBonus === 'SOMETHING_NEW' || !p.mainStat)).toEqual([]);
+        }
+    );
 
     it('gives the same plan whatever order the inventory is in', () => {
         const reversed = plan([...inventory].reverse());

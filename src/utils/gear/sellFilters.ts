@@ -36,7 +36,7 @@ export interface PlannedFilter {
     filter: SellFilter;
     /** The useless pieces it sells that no earlier filter in the plan sells. */
     sells: GearPiece[];
-    /** The pieces worth keeping that it would sell too. */
+    /** The pieces worth keeping that it would sell too, never a protected one. */
     mistakes: GearPiece[];
     /** What selling both brings in. */
     credits: number;
@@ -59,7 +59,7 @@ export interface ScoredPiece {
 
 export interface SellPlanOptions {
     equippedIds: ReadonlySet<string>;
-    /** Pieces to keep whatever they score, e.g. those in a loadout. */
+    /** Pieces no filter may match, e.g. those in a loadout. */
     protectedIds: ReadonlySet<string>;
     /** How many of the best pieces to keep for each slot and role. */
     keepPerRole: number;
@@ -127,10 +127,16 @@ const CATEGORIES: { values: readonly unknown[]; valueOf: (piece: GearPiece) => u
 interface Candidate {
     piece: GearPiece;
     useless: boolean;
+    /** No filter may match it, whatever share of good pieces is allowed. */
+    untouchable: boolean;
     /** Per category the index of its value; one past the end when the game does not list it. */
     values: number[];
     subStats: Set<FilterStat>;
 }
+
+/** What matching a piece worth keeping costs of the allowed mistakes, more than any filter has. */
+const UNTOUCHABLE_COST = 1e9;
+const mistakeCost = ({ untouchable }: Candidate) => (untouchable ? UNTOUCHABLE_COST : 1);
 
 interface Selection {
     /** Per category and value: whether pieces with it are matched. */
@@ -169,12 +175,13 @@ const searchFilter = (
     const count = (i: number, sign: 1 | -1) => {
         const { useless: isUseless, values } = pool[i];
         const counts = isUseless ? useless : good;
+        const amount = isUseless ? sign : sign * mistakeCost(pool[i]);
         if (rejections[i] === 0) {
-            total[isUseless ? 'useless' : 'good'] += sign;
-            values.forEach((value, cat) => (counts[cat][value] += sign));
+            total[isUseless ? 'useless' : 'good'] += amount;
+            values.forEach((value, cat) => (counts[cat][value] += amount));
         } else if (rejections[i] === 1) {
             const cat = values.findIndex((value, c) => !allowed[c][value]);
-            counts[cat][values[cat]] += sign;
+            counts[cat][values[cat]] += amount;
         }
     };
     const setAllowed = (cat: number, value: number, next: boolean) => {
@@ -279,7 +286,7 @@ const withoutNeedlessSubStats = (
     const wider = { ...selection, subStats: [] };
     const matched = left.filter((c) => isMatch(c, wider));
     const useless = matched.filter((c) => c.useless).length;
-    const good = matched.length - useless;
+    const good = matched.reduce((sum, c) => (c.useless ? sum : sum + mistakeCost(c)), 0);
     if (good > mistakeShare * useless) return selection;
     return { ...wider, useless, good, taps: selection.taps - selection.subStats.length };
 };
@@ -314,9 +321,11 @@ export const planSellFilters = (
                 return index === -1 ? category.values.length : index;
             });
             const isListed = values.every((value, cat) => value < CATEGORIES[cat].values.length);
+            const untouchable = !isListed || protectedIds.has(piece.id);
             return {
                 piece,
-                useless: isListed && !best.has(piece.id) && !protectedIds.has(piece.id),
+                useless: !untouchable && !best.has(piece.id),
+                untouchable,
                 values,
                 subStats: new Set(piece.subStats.map(filterStat)),
             };

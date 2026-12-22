@@ -12,6 +12,33 @@ const averageRoll = (name: StatName, type: StatType, rarity: string): number => 
 };
 
 /**
+ * The chance of each stat (`name:type`) being added within `additions` draws. A drawn stat cannot
+ * come again, so each later draw is weighed over what the earlier ones could have been.
+ */
+const additionChances = (
+    subStats: Stat[],
+    mainStat: Stat,
+    additions: number
+): Map<string, number> => {
+    const chances = new Map<string, number>();
+    if (additions === 0) return chances;
+    const add = (key: string, chance: number) => chances.set(key, (chances.get(key) ?? 0) + chance);
+
+    const available = getAvailableStats(subStats, mainStat);
+    for (const { name, types } of available) {
+        for (const type of types) {
+            const chance = 1 / available.length / types.length;
+            add(`${name}:${type}`, chance);
+            const drawn = { name, type, value: 0 } as Stat;
+            additionChances([...subStats, drawn], mainStat, additions - 1).forEach((later, key) =>
+                add(key, chance * later)
+            );
+        }
+    }
+    return chances;
+};
+
+/**
  * The piece as it is expected to look at level 16: every random upgrade counts with its average
  * roll times its chance, so the substats hold fractions, and a substat the piece may still gain is
  * spread over all the stats it could be. `simulateUpgrade` rolls one possible outcome of the same
@@ -40,19 +67,14 @@ export const expectedUpgrade = (piece: GearPiece): GearPiece => {
             (increases / piece.subStats.length) * averageRoll(stat.name, stat.type, piece.rarity),
     }));
 
-    if (additions > 0) {
-        const available = getAvailableStats(piece.subStats, piece.mainStat);
-        for (const option of available) {
-            const chance = additions / available.length / option.types.length;
-            for (const statType of option.types) {
-                subStats.push({
-                    name: option.name,
-                    type: statType,
-                    value: chance * averageRoll(option.name, statType, piece.rarity),
-                } as Stat);
-            }
-        }
-    }
+    additionChances(piece.subStats, piece.mainStat, additions).forEach((chance, key) => {
+        const [statName, statType] = key.split(':') as [StatName, StatType];
+        subStats.push({
+            name: statName,
+            type: statType,
+            value: chance * averageRoll(statName, statType, piece.rarity),
+        } as Stat);
+    });
 
     return { ...piece, level: MAX_GEAR_LEVEL, mainStat, subStats };
 };

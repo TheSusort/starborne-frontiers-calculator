@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { GearPiece } from '../../../types/gear';
+import { SUBSTAT_RANGES } from '../../../constants/statValues';
 import { expectedUpgrade } from '../expectedUpgrade';
 import { simulateUpgrade } from '../potentialCalculator';
 
@@ -60,6 +61,40 @@ describe('expectedUpgrade', () => {
             // Flat attack, defence and HP roll in the hundreds, so allow for their wider spread.
             expect(Math.abs(value - average[key])).toBeLessThan(Math.max(0.25, value * 0.15));
         }
+    });
+
+    it('weighs the second new substat of rare gear over what the first can be', () => {
+        const start = piece({
+            rarity: 'rare',
+            level: 8,
+            subStats: [
+                { name: 'crit', value: 4, type: 'percentage' },
+                { name: 'speed', value: 3, type: 'flat' },
+            ],
+        });
+        // The chance of each new substat, by listing both draws.
+        const names = { hp: ['flat', '%'], attack: ['flat'], defence: ['flat', '%'] };
+        const all: Record<string, string[]> = {
+            ...names,
+            hacking: ['flat'],
+            security: ['flat'],
+            critDamage: ['%'],
+        };
+        let hpFlat = 0;
+        for (const [first, types] of Object.entries(all)) {
+            for (const type of types) {
+                const chance = 1 / 6 / types.length;
+                if (first === 'hp' && type === 'flat') {
+                    hpFlat += chance;
+                    continue;
+                }
+                const namesLeft = types.length === 1 ? 5 : 6;
+                const hpTypesLeft = first === 'hp' ? 1 : 2;
+                hpFlat += chance / namesLeft / hpTypesLeft;
+            }
+        }
+        const { min, max } = SUBSTAT_RANGES.hp.flat.rare;
+        expect(totals(expectedUpgrade(start))['hp:flat']).toBeCloseTo((hpFlat * (min + max)) / 2);
     });
 
     it.each<[string, Partial<GearPiece>]>([
