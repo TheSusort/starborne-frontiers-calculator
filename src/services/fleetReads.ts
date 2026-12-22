@@ -1,4 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { getBaseRole } from '../constants/engineeringStats';
 import type { GearSlotName, ImplantSlotName } from '../constants/gearTypes';
 import { isShipTypeName, type ShipTypeName } from '../constants/shipTypes';
 import type { GearPiece } from '../types/gear';
@@ -646,14 +647,17 @@ export async function fetchEngineeringStats(
     return data ? transformEngineeringStats(data as RawEngineeringStat[]) : null;
 }
 
-/** The engineering entry a ship of `shipType` uses. `SUPPORTER_BUFFER` has no engineering tree
- *  of its own in game; it uses `SUPPORTER`'s. */
+/** The engineering entry a ship of `shipType` uses: one stored under that type if there is one,
+ *  else the base role's. A sub-role has no engineering tree of its own in game. */
 export const engineeringStatForShipType = (
     stats: EngineeringStats,
     shipType: ShipTypeName
 ): EngineeringStat | undefined => {
-    const engineeringType = shipType === 'SUPPORTER_BUFFER' ? 'SUPPORTER' : shipType;
-    return stats.stats.find((stat) => stat.shipType === engineeringType);
+    const baseRole = getBaseRole(shipType);
+    return (
+        stats.stats.find((stat) => stat.shipType === shipType) ??
+        stats.stats.find((stat) => stat.shipType === baseRole)
+    );
 };
 
 /** Every ship name on one profile, by ship id. Lighter than `fetchEquippedOn`, which also reads

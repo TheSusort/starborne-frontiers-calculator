@@ -71,10 +71,10 @@ export const ShipForm: React.FC<Props> = ({ onSubmit, editingShip }) => {
             rarity,
             affinity,
             baseStats,
-            equipment: editingShip?.equipment || {},
             equipmentLocked: editingShip?.equipmentLocked || false,
             refits,
-            implants: editingShip?.implants || {},
+            // The form edits neither, so an existing ship keeps what it wears when saved.
+            ...(editingShip ? {} : { equipment: {}, implants: {} }),
         };
 
         try {
@@ -270,6 +270,7 @@ export const ShipForm: React.FC<Props> = ({ onSubmit, editingShip }) => {
                         <div className="absolute top-4 right-4">
                             <Button
                                 aria-label="Delete refit"
+                                type="button"
                                 variant="danger"
                                 size="sm"
                                 onClick={() => handleRefitDelete(index)}
