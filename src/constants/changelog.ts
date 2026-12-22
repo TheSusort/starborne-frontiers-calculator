@@ -41,6 +41,8 @@ export const UNRELEASED_CHANGES: string[] = [
     'Encounters: shared formations now show their ships to other players.',
     'Combat simulator: a failed ship load no longer drops ships from your setup.',
     'Images: one image that fails to load no longer hides the next.',
+    'Speed Calculator: a buff two skills grant now counts only once.',
+    'Defense Calculator: duplicate buffs now count once in Theoretical EHP.',
 ];
 
 export const CHANGELOG: ChangelogEntry[] = [
