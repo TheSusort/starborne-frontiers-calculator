@@ -6,10 +6,13 @@ import { useLoadouts } from '../useLoadouts';
 import { useEncounterNotes } from '../useEncounterNotes';
 import { StorageKey } from '../../constants/storage';
 
-const { profile, notify, requests } = vi.hoisted(() => {
+const { profile, notify, requests, upserts } = vi.hoisted(() => {
     const profile: { id: string | null; loading: boolean } = { id: null, loading: false };
     const requests: { table: string; userId: unknown; respond: (data: unknown) => void }[] = [];
-    return { profile, requests, notify: vi.fn() };
+    const upserts: { result: () => Promise<{ error: Error | null }> } = {
+        result: () => Promise.resolve({ error: null }),
+    };
+    return { profile, requests, upserts, notify: vi.fn() };
 });
 
 // Every select stays pending until a test answers it.
@@ -31,7 +34,7 @@ vi.mock('../../config/supabase', () => ({
                     return chain;
                 },
                 single: () => chain,
-                upsert: () => Promise.resolve({ error: null }),
+                upsert: () => upserts.result(),
                 then: (resolve: (value: unknown) => unknown) => response.then(resolve),
             };
             return chain;
@@ -57,10 +60,12 @@ const switchTo = async (id: string, rerender: () => void) => {
     await act(async () => rerender());
 };
 
-const answer = async (table: string, userId: string, data: unknown) => {
+/** Answers every matching read, or only the `nth` one. */
+const answer = async (table: string, userId: string, data: unknown, nth?: number) => {
     await act(async () => {
         requests
             .filter((r) => r.table === table && r.userId === userId)
+            .filter((_, i) => nth === undefined || i === nth)
             .forEach((r) => r.respond(data));
     });
 };
@@ -77,6 +82,7 @@ const rows = {
 beforeEach(() => {
     localStorage.clear();
     requests.length = 0;
+    upserts.result = () => Promise.resolve({ error: null });
     profile.id = 'a';
     profile.loading = false;
 });
@@ -100,6 +106,40 @@ describe('profile switch', () => {
         await answer('gear_wishlists', 'a', rows.gear_wishlists);
 
         expect(view.result.current.entries).toEqual([expect.objectContaining({ slot: 'weapon' })]);
+    });
+
+    it('reads the wishlist again after a refused edit, since the read under way was dropped', async () => {
+        const view = renderHook(() => useGearWishlist());
+        upserts.result = () => Promise.resolve({ error: new Error('down') });
+        await act(() =>
+            expect(view.result.current.addEntry({ slot: 'weapon' } as never)).rejects.toThrow()
+        );
+        await answer('gear_wishlists', 'a', { entries: [{ id: 'late' }] }, 0);
+        expect(view.result.current.entries).toEqual([]);
+        await answer('gear_wishlists', 'a', rows.gear_wishlists, 1);
+
+        expect(view.result.current.entries).toEqual([{ id: 'wish-a' }]);
+    });
+
+    it('does not roll a refused edit back into the next profile', async () => {
+        localStorage.setItem(StorageKey.GEAR_WISHLIST, JSON.stringify([{ id: 'wish-a' }]));
+        const view = renderHook(() => useGearWishlist());
+        let refuse!: () => void;
+        upserts.result = () =>
+            new Promise((resolve) => (refuse = () => resolve({ error: new Error('down') })));
+        let edit!: Promise<void>;
+        act(() => {
+            edit = view.result.current.addEntry({ slot: 'weapon' } as never);
+            edit.catch(() => {});
+        });
+        await switchTo('b', view.rerender);
+        await act(async () => {
+            refuse();
+            await edit.catch(() => {});
+        });
+
+        expect(view.result.current.entries).toEqual([]);
+        expect(stored(StorageKey.GEAR_WISHLIST)).toEqual([]);
     });
 
     it('keeps the local wishlist when the profile has no cloud row', async () => {
