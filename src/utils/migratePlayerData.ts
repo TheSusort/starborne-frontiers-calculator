@@ -267,16 +267,30 @@ export const migratePlayerData = async (
  */
 const GEAR_DELETE_BATCH_SIZE = 100;
 
-/** Every gear id stored for the user, or null when they could not all be read. */
+/**
+ * Every gear id stored for the user when the read starts, or null when they could not all be read.
+ * The pages are separate requests, so each one stops at the newest `created_at` found up front:
+ * otherwise gear another session adds between two pages could turn up in a later one.
+ */
 const readStoredGearIds = async (
     userId: string,
     client: SupabaseClient
 ): Promise<string[] | null> => {
     try {
+        const { data: newest, error } = await client
+            .from('inventory_items')
+            .select('created_at')
+            .eq('user_id', userId)
+            .order('created_at', { ascending: false, nullsFirst: false })
+            .limit(1);
+        if (error) throw error;
+        const newestCreatedAt = newest?.[0]?.created_at as string | null | undefined;
+        if (!newestCreatedAt) return [];
+
         const rows = await readAllRows<{ id: string }>(
             'inventory_items',
             'id',
-            (query) => query.eq('user_id', userId),
+            (query) => query.eq('user_id', userId).lte('created_at', newestCreatedAt),
             ['id'],
             client
         );

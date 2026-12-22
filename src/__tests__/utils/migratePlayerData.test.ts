@@ -349,7 +349,11 @@ describe('syncMigratedDataToSupabase sold gear', () => {
         });
 
     const cloudGear = (count: number) =>
-        Array.from({ length: count }, (_, i) => ({ id: `gear-${i}`, user_id: USER_ID }));
+        Array.from({ length: count }, (_, i) => ({
+            id: `gear-${i}`,
+            user_id: USER_ID,
+            created_at: new Date(Date.UTC(2026, 0, 1, 0, 0, i)).toISOString(),
+        }));
 
     beforeEach(() => {
         vi.spyOn(console, 'error').mockImplementation(() => {});
@@ -414,7 +418,7 @@ describe('syncMigratedDataToSupabase sold gear', () => {
 
     it('keeps gear whose imported id differs from the stored one only in case', async () => {
         const ops = fakeSupabase({
-            inventory_items: [{ id: 'aaaa-bbbb', user_id: USER_ID }],
+            inventory_items: [{ ...cloudGear(1)[0], id: 'aaaa-bbbb' }],
             users: [{ id: USER_ID }],
         });
 
@@ -440,6 +444,31 @@ describe('syncMigratedDataToSupabase sold gear', () => {
         const firstWrite = onGear.findIndex((op) => op.kind !== 'select');
         expect(firstWrite).toBeGreaterThan(0);
         expect(onGear.slice(firstWrite).filter((op) => op.kind === 'select')).toHaveLength(0);
+    });
+
+    it('leaves out gear added while the stored gear is still being read', async () => {
+        const stored = cloudGear(2500);
+        const ops = fakeSupabase({ inventory_items: stored, users: [{ id: USER_ID }] });
+
+        await sync([gear('gear-0')]);
+
+        const reads = ops.filter((op) => op.table === 'inventory_items' && op.kind === 'select');
+        const pages = reads.filter((op) => op.range);
+        expect(pages).toHaveLength(3);
+        expect(reads.indexOf(pages[0])).toBeGreaterThan(0);
+        for (const page of pages) {
+            expect(page.upperBounds).toEqual({ created_at: stored[2499].created_at });
+        }
+    });
+
+    it('removes nothing when the newest stored gear cannot be read', async () => {
+        const ops = fakeSupabase(
+            { inventory_items: cloudGear(3), users: [{ id: USER_ID }] },
+            { failOn: (op) => op.kind === 'select' && op.limit === 1 }
+        );
+
+        expect(await sync([gear('gear-0')])).toEqual({ success: true, soldGearLeft: true });
+        expect(deletesOn(ops, 'inventory_items')).toHaveLength(0);
     });
 
     it('removes only gear that still belongs to the user', async () => {

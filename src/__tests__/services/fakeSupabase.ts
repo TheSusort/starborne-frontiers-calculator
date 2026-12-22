@@ -53,6 +53,8 @@ export interface Op {
      */
     orderedBy?: string[];
     range?: [number, number];
+    /** Row cap from `.limit(count)`. */
+    limit?: number;
 }
 
 /** A child column that points at `parent.id`. */
@@ -118,6 +120,7 @@ export const fakeSupabase = (cloud: Cloud, options: FakeSupabaseOptions = {}) =>
     const chainFor = (table: string) => {
         const state: Op = { table, kind: 'select' };
         let comparesNull = false;
+        let newestFirst: string | undefined;
         /** The error a statement resolves with before it touches any row, or null. */
         const refused = (): { message: string } | null => {
             if (comparesNull) return { message: 'eq compared a column with null' };
@@ -220,11 +223,17 @@ export const fakeSupabase = (cloud: Cloud, options: FakeSupabaseOptions = {}) =>
                 state.upperBounds = { ...(state.upperBounds ?? {}), [column]: value };
                 return chain;
             },
-            order: (column?: string) => {
+            // Rows are served as given unless the caller asks for a descending order.
+            order: (column?: string, options?: { ascending?: boolean }) => {
                 state.ordered = true;
+                if (options?.ascending === false) newestFirst = column;
                 if (column !== undefined) {
                     state.orderedBy = [...(state.orderedBy ?? []), column];
                 }
+                return chain;
+            },
+            limit: (count: number) => {
+                state.limit = count;
                 return chain;
             },
             // Serves the slice the caller asked for, so a helper that reads only
@@ -256,10 +265,15 @@ export const fakeSupabase = (cloud: Cloud, options: FakeSupabaseOptions = {}) =>
                     resolve({ data: null, error: null });
                     return;
                 }
-                const rows = live[table] ?? [];
+                const sortKey = newestFirst;
+                const rows = sortKey
+                    ? [...(live[table] ?? [])].sort((a, b) =>
+                          String(b[sortKey]).localeCompare(String(a[sortKey]))
+                      )
+                    : (live[table] ?? []);
                 const page = state.range
                     ? rows.slice(state.range[0], state.range[1] + 1)
-                    : rows.slice(0, PAGE_SIZE);
+                    : rows.slice(0, state.limit ?? PAGE_SIZE);
                 const columns = state.columns;
                 const projected =
                     !columns || columns.includes('*')
