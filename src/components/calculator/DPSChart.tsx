@@ -266,7 +266,7 @@ export const DPSChart: React.FC<DPSChartProps> = ({ ships = [], height = 500 }) 
                     x: critDamage,
                     y: attack,
                     z: dps,
-                    fill: getDPSColor(dps, maxDps * 1.5),
+                    fill: getDPSColor(dps, maxDps),
                 });
             }
         }

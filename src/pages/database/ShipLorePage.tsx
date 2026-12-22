@@ -205,34 +205,37 @@ const ExpandableCard: React.FC<{
                 </div>
             </div>
             {!onClickOverride && (
+                // Grid rows rather than a max-height, so the card is as tall as its text.
                 <div
-                    className="transition-all duration-300 ease-in-out overflow-hidden"
-                    style={{
-                        maxHeight: showExpanded ? '5000px' : '0',
-                        opacity: showExpanded ? 1 : 0,
-                    }}
+                    className={`grid transition-[grid-template-rows,opacity] duration-300 ease-in-out ${showExpanded ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0'}`}
                     onClick={(e) => e.stopPropagation()}
                     onKeyDown={(e) => e.stopPropagation()}
                 >
-                    <div className="mt-3 pt-3 border-t border-dark-border">
-                        {shareUrl && (
-                            <div className="flex justify-end mb-3">
-                                <CopyLinkButton url={shareUrl} />
-                            </div>
-                        )}
-                        {quote && (
-                            <blockquote className="border-l-2 border-primary pl-4 mb-4 italic text-theme-text-secondary font-primary">
-                                <p>
-                                    <HighlightedText text={quote} query={searchQuery} />
-                                </p>
-                                {quoteAuthor && (
-                                    <footer className="mt-1 text-sm not-italic text-theme-text-secondary">
-                                        — <HighlightedText text={quoteAuthor} query={searchQuery} />
-                                    </footer>
-                                )}
-                            </blockquote>
-                        )}
-                        {content}
+                    <div className="min-h-0 overflow-hidden">
+                        <div className="mt-3 pt-3 border-t border-dark-border">
+                            {shareUrl && (
+                                <div className="flex justify-end mb-3">
+                                    <CopyLinkButton url={shareUrl} />
+                                </div>
+                            )}
+                            {quote && (
+                                <blockquote className="border-l-2 border-primary pl-4 mb-4 italic text-theme-text-secondary font-primary">
+                                    <p>
+                                        <HighlightedText text={quote} query={searchQuery} />
+                                    </p>
+                                    {quoteAuthor && (
+                                        <footer className="mt-1 text-sm not-italic text-theme-text-secondary">
+                                            —{' '}
+                                            <HighlightedText
+                                                text={quoteAuthor}
+                                                query={searchQuery}
+                                            />
+                                        </footer>
+                                    )}
+                                </blockquote>
+                            )}
+                            {content}
+                        </div>
                     </div>
                 </div>
             )}
@@ -557,6 +560,17 @@ export const ShipLorePage: React.FC = () => {
         [setSearchParams]
     );
 
+    // Playback follows the entry being read, so it opens one and never toggles it shut.
+    const showInReader = useCallback(
+        (next: NonNullable<Selection>) => {
+            setSelection(next);
+            setSearchParams(next.type === 'ship' ? { bio: next.id } : { article: next.slug }, {
+                replace: true,
+            });
+        },
+        [setSearchParams]
+    );
+
     const handleCloseReader = useCallback(() => {
         setSelection(null);
         setSearchParams({}, { replace: true });
@@ -699,12 +713,16 @@ export const ShipLorePage: React.FC = () => {
                         ? filteredShips.map((s) => ({
                               id: s.id,
                               text: extractShipText(s),
-                              onStart: isDesktop ? () => handleSelectShip(s.id) : undefined,
+                              onStart: isDesktop
+                                  ? () => showInReader({ type: 'ship', id: s.id })
+                                  : undefined,
                           }))
                         : filteredArticles.map((a) => ({
                               id: a.slug,
                               text: extractArticleText(a),
-                              onStart: isDesktop ? () => handleSelectArticle(a.slug) : undefined,
+                              onStart: isDesktop
+                                  ? () => showInReader({ type: 'article', slug: a.slug })
+                                  : undefined,
                           }));
                 playAll(items);
             }}

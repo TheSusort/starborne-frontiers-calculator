@@ -1,7 +1,9 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Button } from '../Button';
 import { CloseIcon } from '../icons/CloseIcon';
+import { useBodyScrollLock } from './useBodyScrollLock';
+import { useDialog } from './useDialog';
 
 // Create a single portal root for all offcanvases
 const getOrCreatePortalRoot = () => {
@@ -40,18 +42,13 @@ export const Offcanvas: React.FC<Props> = ({
 }) => {
     const [isAnimating, setIsAnimating] = useState(false);
     const [shouldRender, setShouldRender] = useState(false);
+    const panelRef = useRef<HTMLDivElement>(null);
+    useBodyScrollLock(isOpen);
+    // The panel mounts one render after `isOpen`, so the dialog behaviour waits for it.
+    useDialog(panelRef, isOpen && shouldRender, onClose);
 
     useEffect(() => {
         if (isOpen) {
-            // Save current scroll position
-            const scrollY = window.scrollY;
-
-            // Apply multiple properties to ensure scroll lock
-            document.body.style.position = 'fixed';
-            document.body.style.top = `-${scrollY}px`;
-            document.body.style.width = '100%';
-            document.body.style.overflow = 'hidden';
-
             setShouldRender(true);
             requestAnimationFrame(() => {
                 requestAnimationFrame(() => {
@@ -59,26 +56,10 @@ export const Offcanvas: React.FC<Props> = ({
                 });
             });
         } else {
-            // Restore scroll position
-            const scrollY = document.body.style.top;
-            document.body.style.position = '';
-            document.body.style.top = '';
-            document.body.style.width = '';
-            document.body.style.overflow = '';
-            window.scrollTo(0, parseInt(scrollY || '0') * -1);
-
             setIsAnimating(false);
             const timer = setTimeout(() => setShouldRender(false), 300);
             return () => clearTimeout(timer);
         }
-
-        return () => {
-            // Cleanup
-            document.body.style.position = '';
-            document.body.style.top = '';
-            document.body.style.width = '';
-            document.body.style.overflow = '';
-        };
     }, [isOpen]);
 
     if (!shouldRender) return null;
@@ -105,14 +86,19 @@ export const Offcanvas: React.FC<Props> = ({
 
             {/* Panel */}
             <div
+                ref={panelRef}
+                role="dialog"
+                aria-modal="true"
+                aria-label={title ?? 'Menu'}
+                tabIndex={-1}
                 data-testid="offcanvas-panel"
                 className={`
                     fixed ${position}-0 top-0 h-full ${width}
-                    bg-dark p-6 shadow-lg
+                    bg-dark p-6 shadow-lg focus:outline-none
                     transform transition-transform duration-300 ease-in-out
                     ${scrollable ? 'overflow-y-auto' : ''}
                     ${translateClass}
-                    ${className}
+                    ${className ?? ''}
                 `}
                 onClick={(e) => e.stopPropagation()}
             >

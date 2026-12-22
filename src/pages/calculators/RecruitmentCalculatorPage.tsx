@@ -199,14 +199,15 @@ const RecruitmentCalculatorPage: React.FC = () => {
     const droppable = useMemo(() => beacons.filter(canDrop), [beacons]);
     const cannotDrop = useMemo(() => beacons.filter((b) => !canDrop(b)), [beacons]);
 
-    /** The earliest pity guarantee among the targets, if an event sets one. */
-    const pityAt = useMemo(() => {
-        if (eventMode !== 'individual') return null;
-        const thresholds = eventShips
+    /** The targets' pity guarantees, if an event sets any, earliest first. */
+    const pityThresholds = useMemo(() => {
+        if (eventMode !== 'individual') return [];
+        return eventShips
             .filter((es) => es.threshold !== undefined && targetNames.includes(es.name))
-            .map((es) => es.threshold as number);
-        return thresholds.length > 0 ? Math.min(...thresholds) : null;
+            .map((es) => es.threshold as number)
+            .sort((a, b) => a - b);
     }, [eventMode, eventShips, targetNames]);
+    const pityAt = pityThresholds[0] ?? null;
 
     // The curves depend on the targets and events only, so typing a beacon count does not resample
     // them; the owned markers are merged in separately.
@@ -219,8 +220,11 @@ const RecruitmentCalculatorPage: React.FC = () => {
         const max = Math.max(10, ...finite99);
         const specialistDrops = droppableResults.some((b) => b.beaconType === 'specialist');
         const extra =
-            pityAt !== null && specialistDrops
-                ? [pityAt - 1, pityAt, ...droppableResults.map((b) => b.pullsFor90Percent)]
+            specialistDrops && pityThresholds.length > 0
+                ? [
+                      ...pityThresholds.flatMap((n) => [n - 1, n]),
+                      ...droppableResults.map((b) => b.pullsFor90Percent),
+                  ]
                 : droppableResults.map((b) => b.pullsFor90Percent);
         const pulls = sampleLogPulls(max, extra);
         const curves: OddsCurve[] = droppableResults.map((b) => ({
@@ -229,7 +233,7 @@ const RecruitmentCalculatorPage: React.FC = () => {
             pullsFor90: b.pullsFor90Percent,
         }));
         return { pulls, curves };
-    }, [results, pityAt, chanceAfter]);
+    }, [results, pityThresholds, chanceAfter]);
 
     const ownedMarkers = useMemo<OwnedMarker[]>(
         () =>
@@ -287,8 +291,15 @@ const RecruitmentCalculatorPage: React.FC = () => {
         });
     };
 
-    const updateEventShipRate = (shipName: string, rate: number) => {
-        setEventShipRates((prev) => ({ ...prev, [shipName]: rate }));
+    /** `raw` is the field's text; an emptied field leaves the rate unset so it can be retyped. */
+    const updateEventShipRate = (shipName: string, raw: string) => {
+        const rate = Math.min(100, Math.max(0, parseFloat(raw) || 0));
+        setEventShipRates((prev) => {
+            const next = { ...prev };
+            if (raw === '') delete next[shipName];
+            else next[shipName] = rate;
+            return next;
+        });
         // Clear threshold when rate is set (mutually exclusive)
         if (rate > 0) {
             setEventShipThresholds((prev) => {
@@ -539,12 +550,10 @@ const RecruitmentCalculatorPage: React.FC = () => {
                                             type="number"
                                             min="0"
                                             max="100"
-                                            value={eventShipRates[ship.name] || 0}
+                                            value={eventShipRates[ship.name] ?? ''}
+                                            placeholder="0"
                                             onChange={(e) =>
-                                                updateEventShipRate(
-                                                    ship.name,
-                                                    parseFloat(e.target.value) || 0
-                                                )
+                                                updateEventShipRate(ship.name, e.target.value)
                                             }
                                             disabled={hasThreshold}
                                             helpLabel={`Percentage chance that a ${ship.rarity} pull is ${ship.name} (usually 25% or 50%). Disabled if guaranteed threshold is set.`}

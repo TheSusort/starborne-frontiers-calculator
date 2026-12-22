@@ -1,8 +1,9 @@
-import React, { useEffect } from 'react';
+import React, { useId, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { Button } from '../Button';
 import { CloseIcon } from '../icons/CloseIcon';
 import { useBodyScrollLock } from './useBodyScrollLock';
+import { useDialog } from './useDialog';
 
 // Create a single portal root for all modals
 const getOrCreatePortalRoot = (highZIndex = false) => {
@@ -41,20 +42,10 @@ export const Modal: React.FC<Props> = ({
     highZIndex = false,
     maxWidth = 'max-w-4xl',
 }) => {
+    const titleId = useId();
+    const panelRef = useRef<HTMLDivElement>(null);
     useBodyScrollLock(isOpen);
-
-    useEffect(() => {
-        if (!isOpen) return;
-
-        const handleEscape = (e: KeyboardEvent) => {
-            if (e.key === 'Escape') onClose();
-        };
-        document.addEventListener('keydown', handleEscape);
-
-        return () => {
-            document.removeEventListener('keydown', handleEscape);
-        };
-    }, [isOpen, onClose]);
+    useDialog(panelRef, isOpen, onClose);
 
     if (!isOpen) return null;
 
@@ -72,15 +63,18 @@ export const Modal: React.FC<Props> = ({
                     onClick={onClose}
                 >
                     <div
-                        className={`relative transform overflow-hidden bg-dark-lighter border border-dark-border shadow-xl transition-all w-full ${maxWidth} flex flex-col`}
+                        className={`relative transform overflow-hidden bg-dark-lighter border border-dark-border shadow-xl transition-all w-full ${maxWidth} flex flex-col focus:outline-none`}
                         onClick={(e) => e.stopPropagation()}
+                        ref={panelRef}
                         role="dialog"
-                        aria-labelledby="modal-title"
+                        aria-modal="true"
+                        aria-labelledby={titleId}
+                        tabIndex={-1}
                     >
                         {/* Header */}
                         <div className="px-6 py-4 border-b border-dark-border flex justify-between items-center gap-3">
                             <div className="min-w-0">
-                                <h3 id="modal-title" className="text-xl font-semibold">
+                                <h3 id={titleId} className="text-xl font-semibold">
                                     {title}
                                 </h3>
                                 {subtitle && (
