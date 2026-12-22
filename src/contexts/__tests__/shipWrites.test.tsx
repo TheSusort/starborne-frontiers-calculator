@@ -3,6 +3,7 @@ import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { ShipsProvider, useShips } from '../ShipsContext';
+import { supabase } from '../../config/supabase';
 import { fakeSupabase, type Op } from '../../__tests__/services/fakeSupabase';
 import type { Ship } from '../../types/ship';
 
@@ -201,5 +202,30 @@ describe('updateShip implants', () => {
         );
 
         expect(on(ops, 'ship_implants')).toEqual([]);
+    });
+});
+
+describe('load errors', () => {
+    it('clears the error once a later load succeeds', async () => {
+        const offline = () => {
+            throw new Error('offline');
+        };
+        vi.mocked(supabase.from).mockImplementation(offline);
+        const view = renderHook(() => useShips(), {
+            wrapper: ({ children }: { children: React.ReactNode }) => (
+                <ShipsProvider>{children}</ShipsProvider>
+            ),
+        });
+        await waitFor(() => expect(view.result.current.error).toBe('offline'));
+
+        // A refused delete reloads the fleet.
+        fakeSupabase({ ships: [row('a')] });
+        vi.mocked(supabase.from).mockImplementationOnce(offline);
+        // Not awaited inside `act`: the storage write resolves only once state updates flush.
+        act(() => {
+            view.result.current.deleteShip('a').catch(() => {});
+        });
+        await waitFor(() => expect(view.result.current.ships).toHaveLength(1));
+        expect(view.result.current.error).toBeNull();
     });
 });

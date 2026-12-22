@@ -45,12 +45,18 @@ export interface SellRules {
     generalSellPct: number;
 }
 
-/** In-game auto-sell is an OR filter: matching star rank OR rarity sells; so does a dumped set. */
+/**
+ * A drop must match every category the in-game filter sets: one of the picked star ranks AND one of
+ * the picked rarities. An empty category matches everything, but with both empty nothing is
+ * filtered for sale. A set the player always sells goes whatever its rank and rarity.
+ */
 export function isAutoSold(drop: BountyDrop, set: string, rules: SellRules): boolean {
+    if (rules.sets.includes(set)) return true;
+    const { stars, rarities } = rules;
+    if (stars.length === 0 && rarities.length === 0) return false;
     return (
-        rules.stars.includes(drop.stars) ||
-        rules.rarities.includes(drop.rarity) ||
-        rules.sets.includes(set)
+        (stars.length === 0 || stars.includes(drop.stars)) &&
+        (rarities.length === 0 || rarities.includes(drop.rarity))
     );
 }
 

@@ -2,7 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { Ship } from '../../types/ship';
 import { GearPiece } from '../../types/gear';
 import { getGearSet, GEAR_SLOTS, GearSlotName, RARITIES } from '../../constants';
-import { isGearSlotName } from '../../constants/gearTypes';
+import { getEquipmentSlotLabel, isGearSlotName } from '../../constants/gearTypes';
 import { ShipDisplay } from '../ship/ShipDisplay';
 import { GearSlot } from '../gear/GearSlot';
 import { GearPieceDisplay } from '../gear/GearPieceDisplay';
@@ -89,12 +89,12 @@ export const LoadoutCard: React.FC<LoadoutCardProps> = ({
         return conflicts;
     };
 
-    const equipLoadout = () => {
+    const equipLoadout = async () => {
         if (!onEquip) return;
 
         const gearAssignments = Object.entries(equipment)
             .filter(([slot, gearId]) => {
-                if (!isGearSlotName(slot)) return false;
+                if (!isGearSlotName(slot) || !gearId) return false;
                 const gear = getGearPiece(gearId);
                 if (!gear) {
                     addNotification('error', `Gear piece ${gearId} not found in inventory`);
@@ -104,7 +104,14 @@ export const LoadoutCard: React.FC<LoadoutCardProps> = ({
             })
             .map(([slot, gearId]) => ({ slot: slot as GearSlotName, gearId }));
 
-        void equipMultipleGear(ship.id, gearAssignments);
+        if (gearAssignments.length === 0) return;
+
+        try {
+            await equipMultipleGear(ship.id, gearAssignments);
+        } catch {
+            // equipMultipleGear reports its own failure.
+            return;
+        }
 
         addNotification('success', 'Loadout equipped successfully');
         onEquip();
@@ -116,7 +123,7 @@ export const LoadoutCard: React.FC<LoadoutCardProps> = ({
         if (conflicts.length > 0) {
             setShowConflictConfirm(true);
         } else {
-            equipLoadout();
+            void equipLoadout();
         }
     };
 
@@ -305,7 +312,7 @@ export const LoadoutCard: React.FC<LoadoutCardProps> = ({
                 isOpen={showConflictConfirm}
                 onClose={() => setShowConflictConfirm(false)}
                 onConfirm={() => {
-                    equipLoadout();
+                    void equipLoadout();
                     setShowConflictConfirm(false);
                 }}
                 title="Gear Conflicts"
@@ -329,7 +336,7 @@ export const LoadoutCard: React.FC<LoadoutCardProps> = ({
             <Modal
                 isOpen={selectedSlot !== null}
                 onClose={() => setSelectedSlot(null)}
-                title={`Select ${selectedSlot} for ${ship.name} loadout`}
+                title={`Select ${getEquipmentSlotLabel(selectedSlot ?? '')} for ${ship.name} loadout`}
             >
                 <GearInventory
                     inventory={availableGear.filter(

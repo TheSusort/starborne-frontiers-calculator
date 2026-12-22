@@ -46,12 +46,14 @@ export const Image = memo(
         fallback,
         width,
     }: ImageProps) => {
-        const [imageError, setImageError] = useState(false);
-        const [isLoading, setIsLoading] = useState(true);
+        // Held per src, so a new src starts out loading whatever the previous one did.
+        const [failedSrc, setFailedSrc] = useState<string | null>(null);
+        const [loadedSrc, setLoadedSrc] = useState<string | null>(null);
+        const isLoading = loadedSrc !== src;
 
         const aspectStyle = { ...(aspectRatio ? { aspectRatio } : {}), ...style };
 
-        if (!src || src === '' || imageError) {
+        if (!src || src === '' || failedSrc === src) {
             if (fallback !== undefined) return <>{fallback}</>;
             return (
                 <div className={`bg-dark-lighter ${className}`} style={aspectStyle}>
@@ -70,10 +72,11 @@ export const Image = memo(
                 style={aspectStyle}
             >
                 <AdvancedImage
+                    key={src}
                     cldImg={myImage}
                     plugins={[lazyload()]}
-                    onError={() => setImageError(true)}
-                    onLoad={() => setIsLoading(false)}
+                    onError={() => setFailedSrc(src)}
+                    onLoad={() => setLoadedSrc(src)}
                     alt={alt}
                     className={`${imageClassName} transition-opacity duration-300 ${isLoading ? 'opacity-0' : 'opacity-100'}`}
                 />

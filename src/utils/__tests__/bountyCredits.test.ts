@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { BOUNTIES, BOUNTY_LEVELS, BountyLevel } from '../../constants/bounties';
+import { BOUNTIES, BOUNTY_LEVELS, BountyDrop, BountyLevel } from '../../constants/bounties';
 import {
     gearSellPrice,
     setsAtLevel,
@@ -54,17 +54,33 @@ describe('sets and levels', () => {
     });
 });
 
-describe('isAutoSold (in-game OR filter)', () => {
-    const rules: SellRules = { stars: [4], rarities: ['rare'], sets: ['Speed'], generalSellPct: 0 };
-    it('sells on star OR rarity OR set', () => {
-        expect(isAutoSold({ stars: 4, rarity: 'legendary', chance: 1 }, 'Attack', rules)).toBe(
+describe('isAutoSold (in-game filter)', () => {
+    const drop = (stars: BountyDrop['stars'], rarity: BountyDrop['rarity']): BountyDrop => ({
+        stars,
+        rarity,
+        chance: 1,
+    });
+
+    it('needs both the star rank and the rarity to match', () => {
+        const rules: SellRules = { ...keepAll, stars: [5], rarities: ['epic'] };
+        expect(isAutoSold(drop(5, 'epic'), 'Attack', rules)).toBe(true);
+        expect(isAutoSold(drop(6, 'epic'), 'Attack', rules)).toBe(false);
+        expect(isAutoSold(drop(5, 'legendary'), 'Attack', rules)).toBe(false);
+    });
+
+    it('matches everything in a category that is left empty', () => {
+        expect(isAutoSold(drop(5, 'epic'), 'Attack', { ...keepAll, stars: [5] })).toBe(true);
+        expect(isAutoSold(drop(6, 'epic'), 'Attack', { ...keepAll, stars: [5] })).toBe(false);
+        expect(isAutoSold(drop(6, 'rare'), 'Attack', { ...keepAll, rarities: ['rare'] })).toBe(
             true
         );
-        expect(isAutoSold({ stars: 6, rarity: 'rare', chance: 1 }, 'Attack', rules)).toBe(true);
-        expect(isAutoSold({ stars: 6, rarity: 'legendary', chance: 1 }, 'Speed', rules)).toBe(true);
-        expect(isAutoSold({ stars: 6, rarity: 'legendary', chance: 1 }, 'Attack', rules)).toBe(
-            false
-        );
+        expect(isAutoSold(drop(5, 'epic'), 'Attack', keepAll)).toBe(false);
+    });
+
+    it('sells an always-sell set whatever its rank', () => {
+        const rules: SellRules = { ...keepAll, stars: [4], rarities: ['rare'], sets: ['Speed'] };
+        expect(isAutoSold(drop(6, 'legendary'), 'Speed', rules)).toBe(true);
+        expect(isAutoSold(drop(6, 'legendary'), 'Attack', rules)).toBe(false);
     });
 });
 

@@ -18,6 +18,7 @@ import { SelectedGameBuff } from '../../types/calculator';
 import { GameBuffPicker } from '../../components/calculator/GameBuffPicker';
 import { SpeedBand } from '../../components/calculator/SpeedBand';
 import { buildSkillBuffAutoFill, mergeAutoFill } from '../../utils/calculators/skillBuffAutoFill';
+import { strongestPerFamily } from '../../utils/combat/buffTotals';
 import {
     BaseSpeedRange,
     buildSpeedLadder,
@@ -61,6 +62,10 @@ const rangeText = ({ min, max }: SpeedBounds): string => {
 
 const sizeFor = (text: string) => (text.length <= 6 ? BIG : text.length <= 11 ? MEDIUM : MESSAGE);
 
+/** The buffs a ship's own skills give it. A buff two skills grant is held once. */
+const kitBuffs = (ship: Ship): SelectedGameBuff[] =>
+    strongestPerFamily(buildSkillBuffAutoFill(ship).selfBuffs);
+
 const SpeedCalculatorPage: React.FC = () => {
     const [searchParams, setSearchParams] = useSearchParams();
     const { getShipById } = useShips();
@@ -89,7 +94,7 @@ const SpeedCalculatorPage: React.FC = () => {
         return {
             ship,
             speed: ship ? speedOf(ship) : 120,
-            buffs: ship ? mergeAutoFill([], buildSkillBuffAutoFill(ship).selfBuffs) : [],
+            buffs: ship ? kitBuffs(ship) : [],
         };
     });
 
@@ -123,8 +128,7 @@ const SpeedCalculatorPage: React.FC = () => {
         setSelectedShip(ship);
         setShipSpeed(speed);
         setBaseSpeed(speed);
-        const { selfBuffs } = buildSkillBuffAutoFill(ship);
-        setBuffs((prev) => mergeAutoFill(prev, selfBuffs));
+        setBuffs((prev) => mergeAutoFill(prev, kitBuffs(ship)));
     };
 
     const totalModifier = totalSpeedModifier(buffs);
