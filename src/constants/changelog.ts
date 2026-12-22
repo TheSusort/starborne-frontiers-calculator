@@ -64,6 +64,7 @@ export const UNRELEASED_CHANGES: string[] = [
     'DPS Calculator: heatmap colours now match the percentages in its legend.',
     'DPS Calculator: defense penetration chart now labels 2,500 defense as 2.5k.',
     'JSON Diff Calculator: choosing the same file again now reloads it.',
+    'Navigation: press Ctrl+K or choose Go to for any page or ship.',
 ];
 
 export const CHANGELOG: ChangelogEntry[] = [
