@@ -4519,7 +4519,8 @@ const DocumentationPage: React.FC = () => {
                                             <strong>Auto-sell filter:</strong> works like the
                                             in-game one: a piece is sold if it matches both the star
                                             ranks and the rarities you pick. 5 stars and Epic sells
-                                            only 5-star epics. A group you leave empty matches all.
+                                            only 5-star epics. A group you leave empty matches all;
+                                            with both empty, only the sets you always sell are sold.
                                         </li>
                                         <li>
                                             <strong>Always sell sets:</strong> sets you dump

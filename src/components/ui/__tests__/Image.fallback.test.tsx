@@ -1,7 +1,10 @@
 // @vitest-environment jsdom
 import { fireEvent, render, screen } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { Image } from '../Image';
+
+// Image reads the cloud name on import, and building a URL throws without one.
+vi.hoisted(() => vi.stubEnv('VITE_CLOUDINARY_CLOUD_NAME', 'test'));
 
 describe('Image fallback', () => {
     it('keeps the default placeholder when no fallback is given', () => {
