@@ -305,6 +305,18 @@ const DocumentationPage: React.FC = () => {
                             </p>
 
                             <div>
+                                <h3 className="text-xl font-semibold mb-2">Finding Your Way</h3>
+                                <p className="text-theme-text">
+                                    Press <kbd className="font-numeric">Ctrl+K</kbd> (
+                                    <kbd className="font-numeric">⌘K</kbd> on a Mac) or choose
+                                    &quot;Go to&quot; in the menu to jump to any page or to one of
+                                    your ships. Type part of a name, move with the arrow keys and
+                                    press Enter. Type &quot;autogear&quot; and a ship name to open
+                                    that ship in Autogear.
+                                </p>
+                            </div>
+
+                            <div>
                                 <h3 className="text-xl font-semibold mb-2">
                                     Importing Your Game Data
                                 </h3>
@@ -708,6 +720,11 @@ const DocumentationPage: React.FC = () => {
                                     <li>
                                         <span className="text-primary">Affinity Filter:</span>{' '}
                                         Filter by elemental affinity
+                                    </li>
+                                    <li>
+                                        <span className="text-primary">Empty Slot Filters:</span>{' '}
+                                        Under Ship Status, show ships with an empty gear or implant
+                                        slot
                                     </li>
                                     <li>
                                         <span className="text-primary">Equipment Lock Filter:</span>{' '}
@@ -2269,7 +2286,9 @@ const DocumentationPage: React.FC = () => {
                                         Use descriptive names to easily identify loadout purposes
                                     </li>
                                     <li>
-                                        Update loadouts after major gear upgrades or acquisitions
+                                        Update loadouts after major gear upgrades: edit one and tick
+                                        &quot;Replace the saved gear&quot; to save what the ship
+                                        wears now
                                     </li>
                                 </ul>
                             </div>
@@ -4017,19 +4036,20 @@ const DocumentationPage: React.FC = () => {
                                     <p className="text-theme-text mb-2">
                                         <span className="text-primary">Theoretical EHP</span> is the
                                         third figure, and the old static one: an estimate computed
-                                        from configured stats, not a live measurement. Incoming
-                                        damage buffs add together, and reduction from anything other
-                                        than defence is capped at 70% in total. No enemy ever fires
-                                        at it round by round, and it cannot see shields, Barrier or
-                                        self-repair. A kit buff whose own grant carries a condition
-                                        is held back UNLESS this figure can tell, from what you have
-                                        configured on this page, that the condition is actually
-                                        satisfied. HP-based gates are checked against a ship at full
-                                        health: Redeemer&apos;s first passive grants Defense Up II
-                                        only once its own HP drops below 60%, so at full health this
-                                        figure leaves that +30% Defense out &mdash; on a 100,000 HP
-                                        ship at 5,000 Defense that is the difference between
-                                        counting it (283,125) and holding it back (240,062).
+                                        from configured stats, not a live measurement. Different
+                                        buffs add together, while the same buff from several sources
+                                        counts once at its highest tier, and reduction from anything
+                                        other than defence is capped at 70% in total. No enemy ever
+                                        fires at it round by round, and it cannot see shields,
+                                        Barrier or self-repair. A kit buff whose own grant carries a
+                                        condition is held back UNLESS this figure can tell, from
+                                        what you have configured on this page, that the condition is
+                                        actually satisfied. HP-based gates are checked against a
+                                        ship at full health: Redeemer&apos;s first passive grants
+                                        Defense Up II only once its own HP drops below 60%, so at
+                                        full health this figure leaves that +30% Defense out &mdash;
+                                        on a 100,000 HP ship at 5,000 Defense that is the difference
+                                        between counting it (283,125) and holding it back (240,062).
                                         Roster-based gates are checked against the ally and enemy
                                         rosters on this page: Chakara&apos;s &ldquo;lowest Speed
                                         among allies&rdquo; counts as soon as no ally in your team
@@ -4493,7 +4513,9 @@ const DocumentationPage: React.FC = () => {
                                     </ul>
                                     <p className="text-theme-text mt-2">
                                         Pick speed buffs and debuffs from the game&apos;s named buff
-                                        list — relevant speed buffs are surfaced at the top.
+                                        list — relevant speed buffs are surfaced at the top. Picking
+                                        a ship fills in the buffs its own skills give; a buff that
+                                        two of its skills grant counts once.
                                     </p>
                                 </div>
 
@@ -4546,8 +4568,10 @@ const DocumentationPage: React.FC = () => {
                                     <ul className="text-theme-text list-disc pl-4 space-y-1">
                                         <li>
                                             <strong>Auto-sell filter:</strong> works like the
-                                            in-game one — a piece is sold if its star rank OR its
-                                            rarity is ticked.
+                                            in-game one: a piece is sold if it matches both the star
+                                            ranks and the rarities you pick. 5 stars and Epic sells
+                                            only 5-star epics. A group you leave empty matches all;
+                                            with both empty, only the sets you always sell are sold.
                                         </li>
                                         <li>
                                             <strong>Always sell sets:</strong> sets you dump

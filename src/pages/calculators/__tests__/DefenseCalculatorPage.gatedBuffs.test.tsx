@@ -6,6 +6,7 @@ import DefenseCalculatorPage from '../DefenseCalculatorPage';
 import { ShipSelector } from '../../../components/ship/ShipSelector';
 import { computeBuffedStats } from '../../../utils/calculators/defenseCalculator';
 import type { Ship } from '../../../types/ship';
+import type { SelectedGameBuff } from '../../../types/calculator';
 import { simulateDefenseSurvivability } from '../../../utils/calculators/defenseSurvivabilitySim';
 
 // Task 8 (#391): Theoretical EHP must NOT count an auto-filled kit buff whose grant is
@@ -66,6 +67,8 @@ const mockState = vi.hoisted(() => ({
             hpSubject: 'self',
         },
     ] as unknown[],
+    /** Further auto-filled grants beside the passive one. */
+    extraBuffs: [] as SelectedGameBuff[],
 }));
 
 // Controls the ABILITY side of the join: a passive `buff` ability granting "Defense Up II", gated
@@ -114,6 +117,7 @@ vi.mock('../../../utils/calculators/skillBuffAutoFill', async (importOriginal) =
                     autoFilled: true,
                     skillSource: 'passive1',
                 },
+                ...mockState.extraBuffs,
             ],
             enemyDebuffs: [],
         }),
@@ -167,6 +171,7 @@ describe('DefenseCalculatorPage gated buffs (#391)', () => {
     beforeEach(() => {
         mockGetShipById.mockReset();
         mockGetShipById.mockReturnValue(undefined);
+        mockState.extraBuffs = [];
         mockState.conditions = [
             {
                 subject: 'hp-threshold',
@@ -220,6 +225,34 @@ describe('DefenseCalculatorPage gated buffs (#391)', () => {
         expect(ungatedEHP).toBeGreaterThan(gatedEHP);
     });
 
+    it('counts a buff granted by two skills once', () => {
+        mockState.conditions = [];
+        mockState.extraBuffs = [
+            {
+                id: 'Defense Up II-charge-self',
+                buffName: 'Defense Up II',
+                stacks: 1,
+                parsedEffects: { defense: 30 },
+                isStackable: false,
+                autoFilled: true,
+                skillSource: 'charge',
+            },
+        ];
+        renderDefenseCalculatorPage();
+        const card = screen.getByText('pick mock ship').closest('.card') as HTMLElement;
+        fireEvent.click(within(card).getByText('pick mock ship'));
+
+        const valueOf = (label: string) =>
+            Number(within(card).getByLabelText<HTMLInputElement>(label).value);
+        const { effectiveHP } = computeBuffedStats(
+            valueOf('HP'),
+            valueOf('Defense'),
+            valueOf('Security'),
+            { defenseBuff: 30, incomingDamageBuff: 0, securityBuff: 0 }
+        );
+        expect(readTheoreticalEHP(card)).toBe(Math.round(effectiveHP));
+    });
+
     // Item 3 (#391 final review): `gatedBuffsByConfig`'s `useMemo` threads real page state
     // (`c.speed`, `allySpeeds`/`enemyDebuffNames` derived from `teamShips`, `hasEnemy` from
     // `enemies.length > 0`) into `gatedAutoFilledBuffs` — but nothing previously observed that
@@ -270,6 +303,7 @@ describe('DefenseCalculatorPage ?shipId= arrival (#414)', () => {
             id === mockShip.id ? mockShip : undefined
         );
         mockState.conditions = [];
+        mockState.extraBuffs = [];
         vi.mocked(ShipSelector).mockReset();
         vi.mocked(ShipSelector).mockImplementation(
             ({ onSelect }: { onSelect: (ship: Ship) => void }) => (

@@ -1,7 +1,20 @@
-import { DefenseBuffTotals } from '../../types/calculator';
+import { DefenseBuffTotals, SelectedGameBuff } from '../../types/calculator';
 import { calculateDamageReduction, calculateEffectiveHP } from '../autogear/scoring';
 import { expectedIncomingFactor } from '../damageComposition';
 import { ENEMY_CRIT_RATE } from '../../constants/simulation';
+import { strongestPerFamily } from '../combat/buffTotals';
+import { toSelfDefenseModifier, toSelfIncomingDamageModifier } from './dpsBuffHelpers';
+
+/** The defensive totals of everything one ship holds, one instance per buff family
+ *  (`strongestPerFamily`). Pass every source in one list: totals of separate lists do not add. */
+export function defenseBuffTotals(buffs: SelectedGameBuff[]): DefenseBuffTotals {
+    const held = strongestPerFamily(buffs);
+    return {
+        defenseBuff: toSelfDefenseModifier(held),
+        incomingDamageBuff: toSelfIncomingDamageModifier(held),
+        securityBuff: held.reduce((sum, b) => sum + (b.parsedEffects.security ?? 0) * b.stacks, 0),
+    };
+}
 
 /**
  * `critDamageReduction` is the ship's `damageReduction` stat (crit hits only); callers that have

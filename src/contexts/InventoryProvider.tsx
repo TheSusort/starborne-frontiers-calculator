@@ -164,12 +164,12 @@ export const InventoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         }
     }, [activeProfileId, profilesLoading, loadInventory]);
 
-    // Global load/sync notifications — fired from the provider so they reach the
+    // Global load notifications — fired from the provider so they reach the
     // user regardless of which page is mounted when a sign-in triggers a load.
+    // A refresh behind gear that is already on screen (`syncing`) stays quiet.
     // Gated on activeProfileId so the initial mount (before auth resolves) doesn't
     // produce a spurious "Loading... 0%" / "Loaded 0" pair.
     const wasLoadingRef = useRef(false);
-    const wasSyncingRef = useRef(false);
     useEffect(() => {
         if (!activeProfileId) {
             wasLoadingRef.current = loading;
@@ -183,17 +183,6 @@ export const InventoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         }
         wasLoadingRef.current = loading;
     }, [loading, loadingProgress, addNotification, localInventory.length, activeProfileId]);
-
-    useEffect(() => {
-        if (!activeProfileId) {
-            wasSyncingRef.current = syncing;
-            return;
-        }
-        if (syncing && !wasSyncingRef.current) {
-            addNotification('info', 'Syncing gear...');
-        }
-        wasSyncingRef.current = syncing;
-    }, [syncing, addNotification, activeProfileId]);
 
     useEffect(() => {
         const handleSignOut = () => {
