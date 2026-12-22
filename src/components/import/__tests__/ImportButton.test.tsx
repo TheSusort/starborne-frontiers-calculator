@@ -51,6 +51,7 @@ vi.mock('../../../utils/importPlayerData', () => ({
             data: {
                 ships: [{ id: 'ship-1', type: 'DEFENDER' }],
                 inventory: [],
+                unreadGearIds: ['unread-1'],
                 engineeringStats: { stats: [] },
             },
         }),
@@ -87,6 +88,10 @@ describe('ImportButton cloud sync', () => {
         // Read only after a successful sync, so the warning has been decided by then.
         await waitFor(() => expect(summary).toHaveBeenCalledWith('show_import_summary'));
         expect(warnings()).toHaveLength(expected);
+        expect(syncMigratedDataToSupabase).toHaveBeenCalledWith(
+            'user-1',
+            expect.objectContaining({ unreadGearIds: ['unread-1'] })
+        );
         summary.mockRestore();
     });
 });

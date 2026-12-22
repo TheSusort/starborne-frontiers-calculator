@@ -29,6 +29,8 @@ interface MigrationResult {
     engineeringStats: EngineeringStats;
     wishlistEntries: WishlistEntry[];
     autogearTeams: AutogearTeam[];
+    /** Gear the player owns that `inventory` leaves out, so the sync must not remove it. */
+    unreadGearIds?: string[];
 }
 
 /**
@@ -265,28 +267,44 @@ export const migratePlayerData = async (
  */
 const GEAR_DELETE_BATCH_SIZE = 100;
 
-/**
- * Deletes the user's cloud gear that `inventory` does not name. The references to it on ships and
- * in loadouts go with it (`ON DELETE CASCADE`), so `inventory` must be the whole inventory.
- */
-const deleteGearNotIn = async (
+/** Every gear id stored for the user, or null when they could not all be read. */
+const readStoredGearIds = async (
     userId: string,
-    inventory: GearPiece[],
+    client: SupabaseClient
+): Promise<string[] | null> => {
+    try {
+        const rows = await readAllRows<{ id: string }>(
+            'inventory_items',
+            'id',
+            (query) => query.eq('user_id', userId),
+            ['id'],
+            client
+        );
+        return rows.map((row) => row.id);
+    } catch (error) {
+        console.error('Error reading stored gear:', error);
+        return null;
+    }
+};
+
+/**
+ * Deletes the stored gear that `ownedIds` does not name. The references to it on ships and in
+ * loadouts go with it (`ON DELETE CASCADE`), so `ownedIds` must name everything the player owns.
+ * Ids are compared in lower case because Postgres returns every uuid that way.
+ */
+const deleteGearNotOwned = async (
+    userId: string,
+    storedIds: string[],
+    ownedIds: string[],
     client: SupabaseClient
 ): Promise<void> => {
-    const kept = new Set(inventory.map((item) => item.id));
-    const stored = await readAllRows<{ id: string }>(
-        'inventory_items',
-        'id',
-        (query) => query.eq('user_id', userId),
-        ['id'],
-        client
-    );
-    const sold = stored.map((row) => row.id).filter((id) => !kept.has(id));
+    const owned = new Set(ownedIds.map((id) => id?.toLowerCase()));
+    const sold = storedIds.filter((id) => !owned.has(id.toLowerCase()));
     for (let i = 0; i < sold.length; i += GEAR_DELETE_BATCH_SIZE) {
         const { error } = await client
             .from('inventory_items')
             .delete()
+            .eq('user_id', userId)
             .in('id', sold.slice(i, i + GEAR_DELETE_BATCH_SIZE));
         if (error) throw error;
     }
@@ -315,6 +333,7 @@ export const syncMigratedDataToSupabase = async (
         engineeringStats,
         wishlistEntries,
         autogearTeams,
+        unreadGearIds = [],
     } = migrationResult;
 
     const BATCH_SIZE = 500;
@@ -327,6 +346,9 @@ export const syncMigratedDataToSupabase = async (
     // and those writers are in different blocks.
     const skippedGearIds = new Set<string>();
     const gearIdIsUsable = (gearId: string): boolean => !skippedGearIds.has(gearId);
+
+    // Null when the read failed; empty when there is no gear to sync. Neither removes any gear.
+    let storedGearIds: string[] | null = [];
 
     try {
         // First, ensure we have a user record
@@ -360,6 +382,9 @@ export const syncMigratedDataToSupabase = async (
             const validInventory = inventory.filter((item) => !!item.id);
 
             if (validInventory.length > 0) {
+                // Read before any write, so gear another session adds meanwhile is never removed.
+                storedGearIds = await readStoredGearIds(userId, supabase);
+
                 // Process inventory in batches to avoid timeouts
 
                 // Clear calibration on all existing inventory items before upserting
@@ -1036,12 +1061,13 @@ export const syncMigratedDataToSupabase = async (
             console.error('Error migrating autogear teams:', error);
         }
 
-        // Step 10: Remove gear the player no longer has, once everything else is written. A
-        // failure leaves extra gear behind, never missing gear, and the next sync retries it.
-        let soldGearLeft = false;
-        if (inventory.some((item) => !!item.id)) {
+        // Step 10: Remove the gear the player no longer has. It runs only once the gear and ships
+        // are written, and a failure leaves extra gear behind that the next sync retries.
+        let soldGearLeft = storedGearIds === null;
+        if (storedGearIds) {
+            const ownedIds = [...inventory.map((item) => item.id), ...unreadGearIds];
             try {
-                await deleteGearNotIn(userId, inventory, supabase);
+                await deleteGearNotOwned(userId, storedGearIds, ownedIds, supabase);
             } catch (error) {
                 console.error('Error removing sold gear:', error);
                 soldGearLeft = true;

@@ -29,12 +29,15 @@ interface ImportResult {
         engineeringStats: EngineeringStats;
         ships: Ship[];
         inventory: GearPiece[];
+        /** Items in the export that this importer cannot read, so `inventory` leaves them out. */
+        unreadGearIds: string[];
     };
 }
 
 interface TransformInventoryResult {
     gear: GearPiece[];
     implants: GearPiece[];
+    unreadIds: string[];
 }
 
 /**
@@ -181,6 +184,7 @@ const transformShips = (data: ExportedPlayData['Units']): { ship: Ship; unitIds:
 function transformInventory(items: ExportedPlayData['Equipment']): TransformInventoryResult {
     const gear: GearPiece[] = [];
     const implants: GearPiece[] = [];
+    const unreadIds: string[] = [];
 
     items.forEach((item) => {
         const slot = getSlotName(item.Slot.toLowerCase());
@@ -271,10 +275,11 @@ function transformInventory(items: ExportedPlayData['Equipment']): TransformInve
             // this importer doesn't know about yet, or the export is malformed. Drop the item
             // rather than writing an unvalidated string into a GearPiece.slot.
             console.warn(`Unrecognised equipment slot "${item.Slot}" — skipping item ${item.Id}`);
+            unreadIds.push(item.Id);
         }
     });
 
-    return { gear, implants };
+    return { gear, implants, unreadIds };
 }
 
 /**
@@ -284,7 +289,7 @@ export const importPlayerData = async (data: ExportedPlayData): Promise<ImportRe
     try {
         // Transform the data
         const engineeringStats = transformEngineeringStats(data.Engineering);
-        const { gear, implants } = transformInventory(data.Equipment);
+        const { gear, implants, unreadIds } = transformInventory(data.Equipment);
         const units = transformShips(data.Units);
         const ships = units.map(({ ship }) => ship);
 
@@ -351,6 +356,7 @@ export const importPlayerData = async (data: ExportedPlayData): Promise<ImportRe
                 engineeringStats,
                 ships,
                 inventory: [...gear, ...implants],
+                unreadGearIds: unreadIds,
             },
         };
     } catch (error) {

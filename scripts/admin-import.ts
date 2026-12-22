@@ -77,7 +77,7 @@ const main = async () => {
         process.exit(1);
     }
 
-    const { ships, inventory, engineeringStats } = result.data;
+    const { ships, inventory, unreadGearIds, engineeringStats } = result.data;
     console.log(
         `Parsed: ${ships.length} ships, ${inventory.length} gear/implants, ${engineeringStats.stats.length} engineering entries`
     );
@@ -89,6 +89,7 @@ const main = async () => {
         {
             ships,
             inventory,
+            unreadGearIds,
             encounters: [],
             loadouts: [],
             teamLoadouts: [],

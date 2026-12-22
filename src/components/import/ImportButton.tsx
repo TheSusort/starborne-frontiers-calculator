@@ -267,6 +267,7 @@ export const ImportButton: React.FC<{
                             {
                                 ships: shipsToStore,
                                 inventory: result.data.inventory,
+                                unreadGearIds: result.data.unreadGearIds,
                                 encounters: [],
                                 loadouts: [],
                                 teamLoadouts: [],

@@ -335,10 +335,11 @@ describe('syncMigratedDataToSupabase encounter order', () => {
 
 /** An import is the player's whole inventory, so cloud gear it does not name was sold or scrapped. */
 describe('syncMigratedDataToSupabase sold gear', () => {
-    const sync = (inventory: GearPiece[]) =>
+    const sync = (inventory: GearPiece[], unreadGearIds?: string[]) =>
         syncMigratedDataToSupabase(USER_ID, {
             ships: [],
             inventory,
+            unreadGearIds,
             encounters: [],
             loadouts: [],
             teamLoadouts: [],
@@ -409,6 +410,47 @@ describe('syncMigratedDataToSupabase sold gear', () => {
 
         expect(await sync([gear('gear-0')])).toEqual({ success: true, soldGearLeft: true });
         expect(deletesOn(ops, 'inventory_items')).toHaveLength(0);
+    });
+
+    it('keeps gear whose imported id differs from the stored one only in case', async () => {
+        const ops = fakeSupabase({
+            inventory_items: [{ id: 'aaaa-bbbb', user_id: USER_ID }],
+            users: [{ id: USER_ID }],
+        });
+
+        await sync([gear('AAAA-BBBB')]);
+
+        expect(deletesOn(ops, 'inventory_items')).toHaveLength(0);
+    });
+
+    it('keeps stored gear the import named but could not read', async () => {
+        const ops = fakeSupabase({ inventory_items: cloudGear(3), users: [{ id: USER_ID }] });
+
+        await sync([gear('gear-0')], ['gear-1']);
+
+        expect(deletedValues(ops, 'inventory_items')).toEqual(['gear-2']);
+    });
+
+    it('picks what to remove before it writes, so gear added meanwhile is kept', async () => {
+        const ops = fakeSupabase({ inventory_items: cloudGear(3), users: [{ id: USER_ID }] });
+
+        await sync([gear('gear-0')]);
+
+        const onGear = ops.filter((op) => op.table === 'inventory_items');
+        const firstWrite = onGear.findIndex((op) => op.kind !== 'select');
+        expect(firstWrite).toBeGreaterThan(0);
+        expect(onGear.slice(firstWrite).filter((op) => op.kind === 'select')).toHaveLength(0);
+    });
+
+    it('removes only gear that still belongs to the user', async () => {
+        const ops = fakeSupabase({ inventory_items: cloudGear(3), users: [{ id: USER_ID }] });
+
+        await sync([gear('gear-0')]);
+
+        for (const op of deletesOn(ops, 'inventory_items')) {
+            expect(op.filters).toContainEqual({ column: 'user_id', values: [USER_ID] });
+        }
+        expect(deletesOn(ops, 'inventory_items').length).toBeGreaterThan(0);
     });
 
     it('leaves the stored gear alone when there is no inventory to sync', async () => {
