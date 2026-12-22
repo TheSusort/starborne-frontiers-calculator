@@ -41,13 +41,13 @@ export const IMPLANTS = {
                 rarity: 'legendary',
                 stats: [],
                 description:
-                    'Grants a sheild equal to 30% of the overrepaired amount on the target when overrepairing an ally',
+                    'Grants a shield equal to 30% of the overrepaired amount on the target when overrepairing an ally',
             },
             {
                 rarity: 'epic',
                 stats: [],
                 description:
-                    'Grants a sheild equal to 20% of the overrepaired amount on the target when overrepairing an ally',
+                    'Grants a shield equal to 20% of the overrepaired amount on the target when overrepairing an ally',
             },
         ],
         imageKey: 'abundantrenewal-Photoroom',
@@ -1539,7 +1539,7 @@ export const IMPLANTS = {
                     { name: 'hacking', value: 22, type: 'flat' },
                 ],
                 description:
-                    'At the end of the round, if this unit was the first to activate, there is a 16% change to apply Concentrate Fire to the enemy with highest attack for 1 turn.',
+                    'At the end of the round, if this unit was the first to activate, there is a 16% chance to apply Concentrate Fire to the enemy with highest attack for 1 turn.',
             },
             {
                 rarity: 'rare',
@@ -2726,7 +2726,7 @@ export const IMPLANTS = {
                     },
                 ],
                 description:
-                    "Upon recieving critical direct damage, there is a 16% chance to repair 10% of this Unit's Max HP",
+                    "Upon receiving critical direct damage, there is a 16% chance to repair 10% of this Unit's Max HP",
             },
         ],
         imageKey: 'secondwind-Photoroom',
@@ -2830,7 +2830,7 @@ export const IMPLANTS = {
                     },
                 ],
                 description:
-                    'When directly damaged, there is a 16% change to gain Stealth for 1 turn. ',
+                    'When directly damaged, there is a 16% chance to gain Stealth for 1 turn. ',
             },
         ],
         imageKey: 'smokescreen-Photoroom',
@@ -2967,7 +2967,7 @@ export const IMPLANTS = {
                     { name: 'defence', value: 20, type: 'percentage' },
                 ],
                 description:
-                    'Upon directly recieving damage exceeding 25% of max HP, there is a 16% chance to grant Buff Protection to all allies for 2 turns.',
+                    'Upon directly receiving damage exceeding 25% of max HP, there is a 16% chance to grant Buff Protection to all allies for 2 turns.',
             },
             {
                 rarity: 'epic',

@@ -1,4 +1,4 @@
-import React, { useState, useRef } from 'react';
+import React, { useId, useState, useRef } from 'react';
 import { CheckIcon } from './icons/CheckIcon';
 import { Tooltip } from './layout/Tooltip';
 import { InfoIcon } from './icons/InfoIcon';
@@ -22,7 +22,10 @@ export const Checkbox: React.FC<CheckboxProps> = ({
     id: providedId,
     helpLabel,
 }) => {
-    const id = providedId || `checkbox-${label.toLowerCase().replace(/\s+/g, '-')}`;
+    // Never derived from the label: the visible control is a `label htmlFor`, so two checkboxes
+    // sharing an id would toggle each other.
+    const generatedId = useId();
+    const id = providedId || generatedId;
     const [showHelpTooltip, setShowHelpTooltip] = useState(false);
     const infoIconRef = useRef<HTMLDivElement>(null);
 
@@ -44,12 +47,13 @@ export const Checkbox: React.FC<CheckboxProps> = ({
                 checked={checked}
                 onChange={(e) => !disabled && onChange(e.target.checked)}
                 disabled={disabled}
-                className="sr-only"
+                className="sr-only peer"
             />
             <label
                 htmlFor={id}
                 className={`
                     flex items-center space-x-2 flex-grow
+                    peer-focus-visible:ring-2 peer-focus-visible:ring-primary
                     ${disabled ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'}
                 `}
             >
@@ -61,8 +65,7 @@ export const Checkbox: React.FC<CheckboxProps> = ({
                         border
                         transition-colors duration-200
                         ${checked ? 'bg-primary border-primary' : 'border-dark-border bg-dark'}
-                        ${!disabled && 'hover:border-primary'}
-                        focus-within:ring-2 focus-within:ring-primary focus-within:ring-offset-0
+                        ${disabled ? '' : 'hover:border-primary'}
                     `}
                 >
                     <CheckIcon

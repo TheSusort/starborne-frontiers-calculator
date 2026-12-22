@@ -1,4 +1,4 @@
-import { useCallback, useState, useEffect } from 'react';
+import { useCallback, useState, useEffect, useRef } from 'react';
 import { v4 as uuidv4 } from 'uuid';
 import { Loadout, TeamLoadout } from '../types/loadout';
 import { GearSlotName } from '../constants';
@@ -14,12 +14,32 @@ import { isSupabaseSyncEnabled } from '../utils/syncUtils';
 import { useStorage } from './useStorage';
 import { useNotification } from './useNotification';
 
+const DUPLICATE_GEAR = 'Invalid team loadout: Duplicate gear pieces detected';
+
+/** A loadout's slots that hold a piece; an empty one can be `undefined` or ''. */
+const filledSlots = (equipment: Partial<Record<string, string>>): [string, string][] =>
+    Object.entries(equipment).filter((entry): entry is [string, string] => !!entry[1]);
+
+interface TeamEquipmentRow {
+    ship_id: string | null;
+    slot: string | null;
+    gear_id: string | null;
+}
+
+const sameEquipmentRow = (a: TeamEquipmentRow, b: TeamEquipmentRow): boolean =>
+    a.ship_id === b.ship_id && a.slot === b.slot && a.gear_id === b.gear_id;
+
 export const useLoadouts = () => {
     const { addNotification } = useNotification();
-    const { activeProfileId } = useActiveProfile();
+    const { activeProfileId, profilesLoading } = useActiveProfile();
     const [loading, setLoading] = useState(true);
     /** The last read failed, so `loadouts` and `teamLoadouts` may be missing entries. */
     const [loadFailed, setLoadFailed] = useState(false);
+    // A read that finishes after the active profile changed is stale and writes nothing.
+    const activeProfileIdRef = useRef(activeProfileId);
+    useEffect(() => {
+        activeProfileIdRef.current = activeProfileId;
+    }, [activeProfileId]);
 
     // Use useStorage for loadouts
     const { data: loadouts, setData: setLoadouts } = useStorage<Loadout[]>({
@@ -34,6 +54,9 @@ export const useLoadouts = () => {
     });
 
     const loadLoadouts = useCallback(async () => {
+        // Signed out, the profiles never load, so only a signed-in read waits for them.
+        if (activeProfileId && profilesLoading) return;
+        if (activeProfileIdRef.current !== activeProfileId) return;
         try {
             setLoading(true);
             setLoadFailed(false);
@@ -63,6 +86,7 @@ export const useLoadouts = () => {
                     .eq('user_id', activeProfileId);
 
                 if (teamLoadoutError) throw teamLoadoutError;
+                if (activeProfileIdRef.current !== activeProfileId) return;
 
                 // Update both Supabase and localStorage through useStorage
                 void setLoadouts(loadoutData.map(transformLoadout));
@@ -70,12 +94,13 @@ export const useLoadouts = () => {
             }
         } catch (error) {
             console.error('Error loading loadouts:', error);
+            if (activeProfileIdRef.current !== activeProfileId) return;
             setLoadFailed(true);
             addNotification('error', 'Failed to load loadouts');
         } finally {
-            setLoading(false);
+            if (activeProfileIdRef.current === activeProfileId) setLoading(false);
         }
-    }, [activeProfileId, addNotification, setLoadouts, setTeamLoadouts]);
+    }, [activeProfileId, profilesLoading, addNotification, setLoadouts, setTeamLoadouts]);
 
     useEffect(() => {
         void loadLoadouts();
@@ -94,18 +119,19 @@ export const useLoadouts = () => {
         };
     }, [setLoadouts, setTeamLoadouts]);
 
-    // Reload loadouts when the active profile switches.
+    // Only clear on profile switch: the new id has not rendered yet, and the load effect reads
+    // it once it has.
     useEffect(() => {
         const handleProfileSwitch = () => {
+            activeProfileIdRef.current = null;
             void setLoadouts([]);
             void setTeamLoadouts([]);
-            void loadLoadouts();
         };
         window.addEventListener(PROFILE_SWITCH_EVENT, handleProfileSwitch);
         return () => {
             window.removeEventListener(PROFILE_SWITCH_EVENT, handleProfileSwitch);
         };
-    }, [loadLoadouts, setLoadouts, setTeamLoadouts]);
+    }, [setLoadouts, setTeamLoadouts]);
 
     const addLoadout = useCallback(
         async (loadout: Omit<Loadout, 'id' | 'createdAt'>) => {
@@ -149,13 +175,11 @@ export const useLoadouts = () => {
                 if (loadoutError) throw loadoutError;
 
                 // Create equipment records
-                const equipmentRecords = Object.entries(loadout.equipment).map(
-                    ([slot, gearId]) => ({
-                        loadout_id: loadoutData.id,
-                        slot,
-                        gear_id: gearId,
-                    })
-                );
+                const equipmentRecords = filledSlots(loadout.equipment).map(([slot, gearId]) => ({
+                    loadout_id: loadoutData.id,
+                    slot,
+                    gear_id: gearId,
+                }));
 
                 const { error: equipmentError } = await supabase
                     .from('loadout_equipment')
@@ -238,28 +262,26 @@ export const useLoadouts = () => {
                     if (updateError) throw updateError;
                 }
 
-                // Delete existing equipment
-                const { error: deleteError } = await supabase
-                    .from('loadout_equipment')
-                    .delete()
-                    .eq('loadout_id', id);
+                // What stays is written before anything is deleted, so a failure in between
+                // never leaves the stored loadout missing gear.
+                const filled = filledSlots(equipment);
+                if (filled.length > 0) {
+                    const { error: upsertError } = await supabase.from('loadout_equipment').upsert(
+                        filled.map(([slot, gearId]) => ({
+                            loadout_id: id,
+                            slot,
+                            gear_id: gearId,
+                        })),
+                        { onConflict: 'loadout_id,slot' }
+                    );
+                    if (upsertError) throw upsertError;
+                }
 
+                const emptied = supabase.from('loadout_equipment').delete().eq('loadout_id', id);
+                const { error: deleteError } = await (filled.length > 0
+                    ? emptied.not('slot', 'in', `(${filled.map(([slot]) => slot).join(',')})`)
+                    : emptied);
                 if (deleteError) throw deleteError;
-
-                // Insert new equipment
-                const equipmentRecords = Object.entries(equipment)
-                    .filter((entry): entry is [string, string] => entry[1] !== undefined)
-                    .map(([slot, gearId]) => ({
-                        loadout_id: id,
-                        slot,
-                        gear_id: gearId,
-                    }));
-
-                const { error: insertError } = await supabase
-                    .from('loadout_equipment')
-                    .insert(equipmentRecords);
-
-                if (insertError) throw insertError;
 
                 addNotification('success', 'Loadout updated');
             } catch (error) {
@@ -317,7 +339,7 @@ export const useLoadouts = () => {
         const usedGear = new Set<string>();
 
         for (const loadout of shipLoadouts) {
-            for (const gearId of Object.values(loadout.equipment)) {
+            for (const [, gearId] of filledSlots(loadout.equipment)) {
                 if (usedGear.has(gearId)) {
                     return false;
                 }
@@ -331,7 +353,8 @@ export const useLoadouts = () => {
     const addTeamLoadout = useCallback(
         async (teamLoadout: Omit<TeamLoadout, 'id' | 'createdAt'>) => {
             if (!validateTeamLoadout(teamLoadout.shipLoadouts)) {
-                throw new Error('Invalid team loadout: Duplicate gear pieces detected');
+                addNotification('error', DUPLICATE_GEAR);
+                throw new Error(DUPLICATE_GEAR);
             }
 
             const timestamp = Date.now();
@@ -386,7 +409,7 @@ export const useLoadouts = () => {
 
                 // Create equipment records
                 const equipmentRecords = teamLoadout.shipLoadouts.flatMap((loadout) =>
-                    Object.entries(loadout.equipment).map(([slot, gearId]) => ({
+                    filledSlots(loadout.equipment).map(([slot, gearId]) => ({
                         team_loadout_id: teamLoadoutData.id,
                         ship_id: loadout.shipId,
                         slot,
@@ -446,7 +469,8 @@ export const useLoadouts = () => {
             updates?: { name?: string }
         ) => {
             if (!validateTeamLoadout(shipLoadouts)) {
-                throw new Error('Invalid team loadout: Duplicate gear pieces detected');
+                addNotification('error', DUPLICATE_GEAR);
+                throw new Error(DUPLICATE_GEAR);
             }
 
             // Create backup of current state for potential rollback
@@ -487,49 +511,79 @@ export const useLoadouts = () => {
                     if (updateError) throw updateError;
                 }
 
-                // Delete existing records
-                const { error: deleteShipsError } = await supabase
-                    .from('team_loadout_ships')
-                    .delete()
-                    .eq('team_loadout_id', id);
-
-                if (deleteShipsError) throw deleteShipsError;
-
-                const { error: deleteEquipmentError } = await supabase
+                const { data: storedEquipment, error: storedError } = await supabase
                     .from('team_loadout_equipment')
-                    .delete()
+                    .select('ship_id, slot, gear_id')
                     .eq('team_loadout_id', id);
 
-                if (deleteEquipmentError) throw deleteEquipmentError;
+                if (storedError) throw storedError;
 
-                // Create new ship records
+                // As in `updateLoadout`: write what stays, then delete.
                 const shipRecords = shipLoadouts.map((loadout, index) => ({
                     team_loadout_id: id,
                     position: index,
                     ship_id: loadout.shipId,
                 }));
 
-                const { error: shipError } = await supabase
-                    .from('team_loadout_ships')
-                    .insert(shipRecords);
+                if (shipRecords.length > 0) {
+                    const { error: shipError } = await supabase
+                        .from('team_loadout_ships')
+                        .upsert(shipRecords, { onConflict: 'team_loadout_id,position' });
+                    if (shipError) throw shipError;
+                }
 
-                if (shipError) throw shipError;
-
-                // Create new equipment records
+                // The equipment table has no unique key to upsert on, so rows are compared.
                 const equipmentRecords = shipLoadouts.flatMap((loadout) =>
-                    Object.entries(loadout.equipment).map(([slot, gearId]) => ({
+                    filledSlots(loadout.equipment).map(([slot, gearId]) => ({
                         team_loadout_id: id,
                         ship_id: loadout.shipId,
                         slot,
                         gear_id: gearId,
                     }))
                 );
+                const stored = (storedEquipment ?? []) as TeamEquipmentRow[];
+                const added = equipmentRecords.filter(
+                    (row) => !stored.some((other) => sameEquipmentRow(row, other))
+                );
+                const removed = stored.filter(
+                    (row) => !equipmentRecords.some((other) => sameEquipmentRow(row, other))
+                );
 
-                const { error: equipmentError } = await supabase
-                    .from('team_loadout_equipment')
-                    .insert(equipmentRecords);
+                if (added.length > 0) {
+                    const { error: equipmentError } = await supabase
+                        .from('team_loadout_equipment')
+                        .insert(added);
+                    if (equipmentError) throw equipmentError;
+                }
 
-                if (equipmentError) throw equipmentError;
+                for (const row of removed) {
+                    let statement = supabase
+                        .from('team_loadout_equipment')
+                        .delete()
+                        .eq('team_loadout_id', id);
+                    for (const column of ['ship_id', 'slot', 'gear_id'] as const) {
+                        const value = row[column];
+                        statement =
+                            value === null
+                                ? statement.is(column, null)
+                                : statement.eq(column, value);
+                    }
+                    const { error: removeError } = await statement;
+                    if (removeError) throw removeError;
+                }
+
+                const ships = supabase
+                    .from('team_loadout_ships')
+                    .delete()
+                    .eq('team_loadout_id', id);
+                const { error: deleteShipsError } = await (shipRecords.length > 0
+                    ? ships.not(
+                          'position',
+                          'in',
+                          `(${shipRecords.map((ship) => ship.position).join(',')})`
+                      )
+                    : ships);
+                if (deleteShipsError) throw deleteShipsError;
 
                 // Fetch the complete team loadout with all relations
                 const { data: completeTeamLoadout, error: fetchError } = await supabase

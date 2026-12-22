@@ -123,7 +123,7 @@ export const ShipsPage: React.FC = () => {
                     variant: isFormVisible ? 'secondary' : 'primary',
                     dataTutorial: 'ships-create-button',
                 }}
-                helpLink="/documentation#ships"
+                helpLink="/documentation#ship-management"
                 tutorialGroupId={ships.length > 0 ? SHIPS_INITIAL_TUTORIAL.id : undefined}
             >
                 <CollapsibleForm isVisible={isFormVisible || !!editingShip}>

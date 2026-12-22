@@ -1,5 +1,5 @@
 import React, { memo, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import { AffinityName, Ship } from '../../types/ship';
 import {
     SHIP_TYPES,
@@ -175,11 +175,16 @@ export const ShipActionsDropdown: React.FC<ShipActionsDropdownProps> = ({
                 </Button>
             }
         >
-            <Dropdown.Item onClick={() => {}}>
-                <Link to={`/ships/${ship.id}`} className="flex items-center gap-2">
+            <Dropdown.Item
+                onClick={(e) => {
+                    e.stopPropagation();
+                    void navigate(`/ships/${ship.id}`);
+                }}
+            >
+                <div className="flex items-center gap-2">
                     <InfoIcon />
                     <span>Ship info</span>
-                </Link>
+                </div>
             </Dropdown.Item>
 
             <Dropdown.Item

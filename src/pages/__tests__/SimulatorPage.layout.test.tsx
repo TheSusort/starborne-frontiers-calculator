@@ -56,6 +56,7 @@ vi.mock('../../components/simulator/PlacementBoard', () => ({
         footerSlot,
         hideHint,
         hideEncounterControls,
+        onCopyToOtherSide,
     }: {
         title: string;
         formation: unknown[];
@@ -66,6 +67,7 @@ vi.mock('../../components/simulator/PlacementBoard', () => ({
         footerSlot?: React.ReactNode;
         hideHint?: boolean;
         hideEncounterControls?: boolean;
+        onCopyToOtherSide?: () => void;
     }) => {
         const side = title.startsWith('Your') ? 'player' : 'enemy';
         return (
@@ -87,6 +89,7 @@ vi.mock('../../components/simulator/PlacementBoard', () => ({
                 >
                     load boss {side}
                 </button>
+                <button onClick={onCopyToOtherSide}>copy {side}</button>
                 <span data-testid={`count-${side}`}>{formation.length}</span>
                 <div data-testid={`header-${side}`}>{headerSlot}</div>
                 <div data-testid={`footer-${side}`}>{footerSlot}</div>
@@ -301,6 +304,20 @@ describe('SimulatorPage board mode and footers', () => {
         fireEvent.click(screen.getByText('load boss enemy'));
         expect(screen.getByRole('button', { name: /Run Simulation/i })).toBeEnabled();
         expect(screen.queryByText('Pick a bounty boss to run.')).not.toBeInTheDocument();
+    });
+
+    it('leaves boss mode when your team is copied to the enemy side', () => {
+        renderPage();
+        placeShips();
+        const header = screen.getByTestId('header-enemy');
+        fireEvent.click(within(header).getByRole('button', { name: 'Bounty boss' }));
+        fireEvent.click(screen.getByText('copy player'));
+
+        expect(screen.getByRole('button', { name: /Run Simulation/i })).toBeEnabled();
+        expect(within(header).getByRole('button', { name: 'Team' })).toHaveAttribute(
+            'aria-pressed',
+            'true'
+        );
     });
 });
 

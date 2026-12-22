@@ -84,22 +84,21 @@ const generateShipKey = (unit: ExportedPlayData['Units'][0]): string => {
 /**
  * Transforms exported ships into our app's format
  */
-const transformShips = (data: ExportedPlayData['Units']): Ship[] => {
-    const shipMap = new Map<string, { ship: ExportedPlayData['Units'][0]; copies: number }>();
+const transformShips = (data: ExportedPlayData['Units']): { ship: Ship; unitIds: string[] }[] => {
+    const shipMap = new Map<string, { ship: ExportedPlayData['Units'][0]; unitIds: string[] }>();
 
     // First pass: collect ships and count copies
     data.forEach((unit) => {
         const key = generateShipKey(unit);
         if (!shipMap.has(key)) {
-            shipMap.set(key, { ship: unit, copies: 1 });
+            shipMap.set(key, { ship: unit, unitIds: [unit.Id] });
         } else {
-            const entry = shipMap.get(key)!;
-            entry.copies += 1;
+            shipMap.get(key)!.unitIds.push(unit.Id);
         }
     });
 
     // Transform ships with their copy counts
-    return Array.from(shipMap.values()).map(({ ship: unit, copies }) => {
+    return Array.from(shipMap.values()).map(({ ship: unit, unitIds }) => {
         // Create array of empty refits based on unit.Refit
         const refits: Refit[] = Array.from({ length: unit.Refit }, () => ({
             id: uuidv4(),
@@ -155,7 +154,7 @@ const transformShips = (data: ExportedPlayData['Units']): Ship[] => {
         applyGuaranteedCrit(unit.Name, unit.Refit, refits, baseStats);
         padEmptyRefits(refits);
 
-        return {
+        const ship: Ship = {
             id: unit.Id,
             name: unit.Name,
             rarity: toRarityName(unit.Rarity),
@@ -168,9 +167,11 @@ const transformShips = (data: ExportedPlayData['Units']): Ship[] => {
             equipment: {}, // Will be populated from equipment data
             refits,
             implants: {}, // Will be populated from equipment data
-            copies,
+            copies: unitIds.length,
             equipmentLocked: false,
         };
+
+        return { ship, unitIds };
     });
 };
 
@@ -284,7 +285,8 @@ export const importPlayerData = async (data: ExportedPlayData): Promise<ImportRe
         // Transform the data
         const engineeringStats = transformEngineeringStats(data.Engineering);
         const { gear, implants } = transformInventory(data.Equipment);
-        const ships = transformShips(data.Units);
+        const units = transformShips(data.Units);
+        const ships = units.map(({ ship }) => ship);
 
         // Build set of valid ship IDs for calibration validation
         const validShipIds = new Set(ships.map((s) => s.id));
@@ -326,18 +328,20 @@ export const importPlayerData = async (data: ExportedPlayData): Promise<ImportRe
         // are built solely from `gear`/`implants` above, so every `g.slot`/`imp.slot` here is
         // already the right kind — the guards just prove it to the type checker rather than
         // casting a `GearPiece.slot` (which spans both spaces) blindly into either one.
-        for (const ship of ships) {
-            const shipGear = gearByShip.get(ship.id);
-            if (shipGear) {
-                for (const g of shipGear) {
-                    if (isGearSlotName(g.slot)) ship.equipment[g.slot] = g.id;
-                }
+        for (const { ship, unitIds } of units) {
+            // Identical copies merge into one ship, which takes the pieces of one of them: the
+            // kept copy's (first in `unitIds`), else those of the first copy wearing any.
+            const piecesOfOneCopy = (byShip: Map<string, GearPiece[]>): GearPiece[] => {
+                const wearer = unitIds.find((unitId) => byShip.has(unitId));
+                const pieces = (wearer && byShip.get(wearer)) || [];
+                for (const piece of pieces) piece.shipId = ship.id;
+                return pieces;
+            };
+            for (const g of piecesOfOneCopy(gearByShip)) {
+                if (isGearSlotName(g.slot)) ship.equipment[g.slot] = g.id;
             }
-            const shipImplants = implantsByShip.get(ship.id);
-            if (shipImplants) {
-                for (const imp of shipImplants) {
-                    if (isImplantSlotName(imp.slot)) ship.implants[imp.slot] = imp.id;
-                }
+            for (const imp of piecesOfOneCopy(implantsByShip)) {
+                if (isImplantSlotName(imp.slot)) ship.implants[imp.slot] = imp.id;
             }
         }
 

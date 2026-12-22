@@ -169,6 +169,25 @@ describe('equipMultipleGear with implants (#558)', () => {
     });
 });
 
+describe('equipImplant taking an implant another ship wears', () => {
+    beforeEach(() => {
+        vi.clearAllMocks();
+        localStorage.clear();
+    });
+
+    it('leaves the implant on one ship only', async () => {
+        const { result } = await mountSignedOut();
+        await act(() => result.current.equipImplant('hayyan', 'implant_major', 'new-major'));
+        for (const ships of [result.current.ships, stored()]) {
+            expect(byId(ships, 'hayyan').implants).toEqual({
+                implant_major: 'new-major',
+                implant_ultimate: 'kept-ultimate',
+            });
+            expect(byId(ships, 'paracelsus').implants).toEqual({});
+        }
+    });
+});
+
 describe('writers issued back-to-back in one tick (#560)', () => {
     beforeEach(() => {
         vi.clearAllMocks();

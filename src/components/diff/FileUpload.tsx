@@ -19,6 +19,8 @@ export const FileUpload: React.FC<FileUploadProps> = ({
         if (file) {
             onFileSelect(file);
         }
+        // A file input fires no change for the file it already holds.
+        event.target.value = '';
     };
 
     return (
