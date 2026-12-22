@@ -251,7 +251,7 @@ export const SellFiltersTab: React.FC<Props> = ({ inventory }) => {
                         value={keep}
                         options={KEEP_OPTIONS}
                         onChange={setKeep}
-                        helpText="How many of the best pieces to keep for each slot and role. The best piece of each set is always kept too."
+                        helpText="How many of the best pieces to keep for each slot and role, counting gear you already use. The best piece of each set is always kept too."
                     />
                     <Checkbox
                         id="sell-filter-mistakes"

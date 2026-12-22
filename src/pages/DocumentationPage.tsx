@@ -1212,9 +1212,10 @@ const DocumentationPage: React.FC = () => {
                                     <li>
                                         <strong>Best pieces to keep:</strong> A piece is useless
                                         when it is not among this many best for its slot in any
-                                        role, scored as if upgraded to level 16. The best piece of
-                                        each set for each slot and role is always kept, and so is
-                                        gear that is calibrated or part of a loadout.
+                                        role, scored as if upgraded to level 16. Gear you already
+                                        use counts among the best. The best piece of each set for
+                                        each slot and role is always kept, and so is gear that is
+                                        calibrated or part of a loadout.
                                     </li>
                                     <li>
                                         <strong>Allow up to 2% good pieces:</strong> Sells more, but

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { GearPiece } from '../../../types/gear';
 import { expectedUpgrade } from '../expectedUpgrade';
 import { simulateUpgrade } from '../potentialCalculator';
@@ -29,12 +29,23 @@ const totals = (p: GearPiece) => {
     return sums;
 };
 
+/** mulberry32: the same rolls on every run. */
+const seeded = (seed: number) => () => {
+    seed = (seed + 0x6d2b79f5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+};
+
+afterEach(() => vi.restoreAllMocks());
+
 describe('expectedUpgrade', () => {
     it.each<[string, Partial<GearPiece>]>([
         ['legendary', {}],
         ['epic', { rarity: 'epic', subStats: piece({}).subStats.slice(0, 3) }],
         ['half-levelled epic', { rarity: 'epic', level: 8, subStats: piece({}).subStats.slice(1) }],
     ])('matches the average of many simulated upgrades (%s)', (_, overrides) => {
+        vi.spyOn(Math, 'random').mockImplementation(seeded(1));
         const start = piece(overrides);
         const runs = 20000;
         const average: Record<string, number> = {};
