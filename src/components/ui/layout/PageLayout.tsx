@@ -70,17 +70,13 @@ export const PageLayout: React.FC<PageLayoutProps> = ({
                                     onMouseLeave={() => setIsTooltipVisible(false)}
                                     className="relative w-fit"
                                 >
-                                    <Button variant="secondary" size="sm">
-                                        <Link
-                                            to={{
-                                                pathname,
-                                                hash,
-                                            }}
-                                            className="flex items-center gap-2"
-                                        >
-                                            <InfoIcon /> Docs
-                                        </Link>
-                                    </Button>
+                                    <Link to={{ pathname, hash }}>
+                                        <Button variant="secondary" size="sm" tabIndex={-1}>
+                                            <span className="flex items-center gap-2">
+                                                <InfoIcon /> Docs
+                                            </span>
+                                        </Button>
+                                    </Link>
                                     <Tooltip
                                         isVisible={isTooltipVisible}
                                         className="bg-dark border border-dark-lighter p-2 w-48"
@@ -92,20 +88,7 @@ export const PageLayout: React.FC<PageLayoutProps> = ({
                                     </Tooltip>
                                 </div>
                             )}
-                            {tutorialGroupId && (
-                                <>
-                                    <TutorialReplayButton groupId={tutorialGroupId} />
-                                    <Tooltip
-                                        isVisible={isTooltipVisible}
-                                        className="bg-dark border border-dark-lighter p-2 w-48"
-                                        targetElement={tooltipRef.current}
-                                    >
-                                        <p className="text-sm text-theme-text">
-                                            Click to replay the tutorial for this page
-                                        </p>
-                                    </Tooltip>
-                                </>
-                            )}
+                            {tutorialGroupId && <TutorialReplayButton groupId={tutorialGroupId} />}
                         </div>
                     )}
                 </div>

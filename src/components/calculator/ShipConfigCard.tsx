@@ -1,7 +1,11 @@
 import React, { useState } from 'react';
 import { Ship, AffinityName } from '../../types/ship';
 import { Select } from '../ui/Select';
-import { getAffinityMatchup } from '../../utils/calculators/affinityUtils';
+import {
+    affinityScaledHacking,
+    computeAffinityModifiers,
+    getAffinityMatchup,
+} from '../../utils/calculators/affinityUtils';
 import { AFFINITY_OPTIONS } from '../../constants/affinities';
 import {
     ATTACKER_SLOT_OPTIONS,
@@ -99,6 +103,14 @@ export const ShipConfigCard: React.FC<ShipConfigCardProps> = ({
         (selectedShip ? !!getSkillRowForSlot(selectedShip, 'passive') : false);
 
     const affinityMatchup = getAffinityMatchup(config.affinity, enemyAffinity);
+    const scaledHacking = affinityScaledHacking(
+        config.hacking ?? 200,
+        computeAffinityModifiers(config.affinity, enemyAffinity).damageModifier
+    );
+    // Rounded down, so a chance short of certain never reads as 100%.
+    const landingChance = config.shipSkills.alwaysLandsDebuffs
+        ? 100
+        : Math.floor(Math.min(100, Math.max(0, scaledHacking - enemySecurity)));
     const affinityBadge =
         affinityMatchup === 'advantage' ? (
             <span className="text-xs font-medium text-green-400">Advantage</span>
@@ -260,12 +272,7 @@ export const ShipConfigCard: React.FC<ShipConfigCardProps> = ({
                                     }
                                 />
                                 <p className="text-xs text-theme-text-secondary mt-1">
-                                    Landing:{' '}
-                                    {Math.min(
-                                        100,
-                                        Math.max(0, (config.hacking ?? 200) - enemySecurity)
-                                    )}
-                                    % vs enemy
+                                    Landing: {landingChance}% vs enemy
                                 </p>
                             </div>
                         </Section>

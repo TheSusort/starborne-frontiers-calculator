@@ -333,7 +333,8 @@ export const calculateShipProbability = (
             }
 
             // Non-event ships split the remaining probability by ticket weight.
-            return (rarityRate * (1 - totalEventRate) * getShipTickets(ship)) / nonEventTickets;
+            const remainingRate = Math.max(0, 1 - totalEventRate);
+            return (rarityRate * remainingRate * getShipTickets(ship)) / nonEventTickets;
         }
     }
 
@@ -365,21 +366,39 @@ export const calculateMultipleShipsProbability = (
         return 0;
     }
 
-    let probabilityOfNotGettingAny = 1;
+    // One pull yields one ship, so the targets are mutually exclusive outcomes and their
+    // chances add. Event rates can sum past 100%, hence the cap.
+    const total = targetShips.reduce(
+        (sum, ship) =>
+            sum + calculateShipProbability(ship, beaconType, ships, eventShips, factionEvent),
+        0
+    );
 
-    for (const ship of targetShips) {
-        const shipProbability = calculateShipProbability(
-            ship,
-            beaconType,
-            ships,
-            eventShips,
-            factionEvent
-        );
-        probabilityOfNotGettingAny *= 1 - shipProbability;
-    }
-
-    return 1 - probabilityOfNotGettingAny;
+    return Math.min(1, total);
 };
+
+/**
+ * Chance of holding every target after `pulls` pulls. A target with a pity threshold is certain
+ * from that pull on (specialist beacons only). The targets are multiplied as if independent,
+ * which slightly overstates the chance: they compete for the same pulls.
+ */
+const probabilityOfAllAfter = (
+    probabilities: number[],
+    targetShipNames: string[],
+    pulls: number,
+    beaconType: BeaconType,
+    eventShips: EventShip[]
+): number =>
+    probabilities.reduce((all, p, i) => {
+        const threshold =
+            beaconType === 'specialist'
+                ? eventShips.find((es) => es.name === targetShipNames[i])?.threshold
+                : undefined;
+        if (threshold !== undefined && pulls >= threshold) {
+            return all;
+        }
+        return all * (1 - Math.pow(1 - p, pulls));
+    }, 1);
 
 /**
  * Calculate probability of having all target ships after N pulls
@@ -396,24 +415,17 @@ export const calculateProbabilityOfAllShipsAfterPulls = (
         return 0;
     }
 
-    let probabilityOfHavingAll = 1;
+    const probabilities = targetShips.map((ship) =>
+        calculateShipProbability(ship, beaconType, ships, eventShips, factionEvent)
+    );
 
-    for (const ship of targetShips) {
-        const shipProbability = calculateShipProbability(
-            ship,
-            beaconType,
-            ships,
-            eventShips,
-            factionEvent
-        );
-        if (shipProbability === 0) {
-            return 0;
-        }
-        const probabilityOfHavingThisShip = 1 - Math.pow(1 - shipProbability, numberOfPulls);
-        probabilityOfHavingAll *= probabilityOfHavingThisShip;
-    }
-
-    return probabilityOfHavingAll;
+    return probabilityOfAllAfter(
+        probabilities,
+        targetShips.map((ship) => ship.name),
+        numberOfPulls,
+        beaconType,
+        eventShips
+    );
 };
 
 /**
@@ -524,29 +536,17 @@ export const calculatePullsForConfidence = (
 ): number => {
     if (mode === 'and' && Array.isArray(probability)) {
         // AND mode: Find n where P(all ships in n pulls) >= confidence
-        // P(all in n) = ∏(1 - (1 - p_i)^n)
-        // We need to solve for n iteratively
+        const probabilityAfter = (pulls: number) =>
+            probabilityOfAllAfter(probability, targetShipNames, pulls, beaconType, eventShips);
         let n = 1;
         const maxIterations = 1000000; // Safety limit
         const step = 100; // Start with larger steps, then refine
 
         while (n < maxIterations) {
-            let probAll = 1;
-            for (const p of probability) {
-                if (p === 0) {
-                    return Infinity; // If any ship is impossible, can never get all
-                }
-                probAll *= 1 - Math.pow(1 - p, n);
-            }
-
-            if (probAll >= confidence) {
+            if (probabilityAfter(n) >= confidence) {
                 // Found it, now refine
                 for (let refined = Math.max(1, n - step); refined < n; refined++) {
-                    let probAllRefined = 1;
-                    for (const p of probability) {
-                        probAllRefined *= 1 - Math.pow(1 - p, refined);
-                    }
-                    if (probAllRefined >= confidence) {
+                    if (probabilityAfter(refined) >= confidence) {
                         return refined;
                     }
                 }
@@ -563,6 +563,9 @@ export const calculatePullsForConfidence = (
     const prob = typeof probability === 'number' ? probability : probability[0];
     if (prob === 0) {
         return Infinity;
+    }
+    if (prob >= 1) {
+        return 1;
     }
 
     // Event ships (guaranteed or rate changes) only apply to specialist beacons

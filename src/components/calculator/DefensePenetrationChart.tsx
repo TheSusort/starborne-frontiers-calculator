@@ -17,6 +17,8 @@ interface DefensePenetrationChartProps {
     penetrationValues?: number[];
 }
 
+const formatDefense = (defense: number): string => `${Number((defense / 1000).toFixed(1))}k`;
+
 export const DefensePenetrationChart: React.FC<DefensePenetrationChartProps> = ({
     height = 400,
     defenseValues = [2500, 5000, 10000, 12000, 15000, 20000],
@@ -114,7 +116,7 @@ export const DefensePenetrationChart: React.FC<DefensePenetrationChartProps> = (
                                 />
                                 <div className="text-sm">
                                     <div>
-                                        {(parseInt(defenseValue) / 1000).toFixed(0)}k Def: +
+                                        {formatDefense(originalDefense)} Def: +
                                         {damageIncrease.toFixed(1)}% damage
                                     </div>
                                     <div className="text-xs text-theme-text-secondary">
@@ -180,7 +182,7 @@ export const DefensePenetrationChart: React.FC<DefensePenetrationChartProps> = (
                                 dataKey={`defense_${defense}`}
                                 stroke={color}
                                 {...chartLineDefaults(color)}
-                                name={`${(defense / 1000).toFixed(0)}k Defense`}
+                                name={`${formatDefense(defense)} Defense`}
                             />
                         );
                     })}
@@ -188,7 +190,7 @@ export const DefensePenetrationChart: React.FC<DefensePenetrationChartProps> = (
             </BaseChart>
             <ChartLegend
                 items={defenseValues.map((defense, index) => ({
-                    label: `${(defense / 1000).toFixed(0)}k Defense`,
+                    label: `${formatDefense(defense)} Defense`,
                     color: CHART_LINE_COLORS[index % CHART_LINE_COLORS.length],
                 }))}
             />

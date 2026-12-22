@@ -16,6 +16,10 @@ import { Select } from '../../components/ui/Select';
 import { getGearSet } from '../../constants/gearSets';
 import { tryDecodeGearStats } from '../../utils/gear/statsCodec';
 
+/** Keeps a string's wildcards from matching other names in a LIKE pattern. PostgREST turns `*` into
+ *  `%` even when escaped, so a name with a `*` matches nothing; no unit has one. */
+const literalLikePattern = (value: string): string => value.replace(/[\\%_*]/g, '\\$&');
+
 interface LeaderboardEntry {
     ship: Ship & { _gearMap?: Map<string, any>; _implantMap?: Map<string, any> };
     score: number;
@@ -70,7 +74,7 @@ export const LeaderboardPage: React.FC = () => {
                         ship_implants (*, inventory_items (*) )
                     `
                     )
-                    .ilike('name', `%${decodeURIComponent(shipName)}%`);
+                    .ilike('name', literalLikePattern(shipName));
 
                 if (fetchError) throw fetchError;
 
@@ -312,7 +316,8 @@ export const LeaderboardPage: React.FC = () => {
         );
     }
 
-    const decodedShipName = shipName ? decodeURIComponent(shipName) : '';
+    // The router has already decoded the param; decoding it again throws on a literal `%`.
+    const decodedShipName = shipName ?? '';
 
     // Get the top score for relative comparison
     const topScore = leaderboardData.length > 0 ? leaderboardData[0].score : 0;

@@ -38,6 +38,8 @@ const CollapsibleSection: React.FC<{
             style={{
                 maxHeight: isOpen ? '1000px' : '0',
                 opacity: isOpen ? 1 : 0,
+                // Also takes the links of a closed section out of the tab order.
+                visibility: isOpen ? 'visible' : 'hidden',
                 padding: isOpen ? '8px' : '0',
                 margin: isOpen ? '0 -8px' : '0',
             }}
