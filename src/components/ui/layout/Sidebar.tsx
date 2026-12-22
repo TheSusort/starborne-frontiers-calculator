@@ -6,6 +6,13 @@ import { LoginButton } from '../../auth/LoginButton';
 import { MenuIcon } from '../icons/MenuIcon';
 import { ChevronDownIcon } from '../icons';
 import { APP_NAME, CURRENT_VERSION } from '../../../constants';
+import {
+    ADMIN_NAVIGATION_LINK,
+    NAVIGATION_LINKS,
+    type NavigationItem as NavigationLink,
+} from '../../../constants/navigation';
+import { QuickJump } from '../../navigation/QuickJump';
+import { SearchIcon } from '../icons/SearchIcon';
 import { useAuth } from '../../../contexts/AuthProvider';
 import { ImportButton } from '../../import/ImportButton';
 import { isAdmin } from '../../../services/adminService';
@@ -19,13 +26,8 @@ import { ConfirmModal } from './ConfirmModal';
 import { Offcanvas } from './Offcanvas';
 import { Tooltip } from './Tooltip';
 
-// Define the type for navigation items
-type NavigationItem = {
-    path: string;
-    label: string;
-    children?: NavigationItem[];
-    requiresAuth?: boolean;
-};
+/** `QuickJump` answers both; the label names the one the platform uses. */
+const QUICK_JUMP_SHORTCUT = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘K' : 'Ctrl K';
 
 // Simple collapsible component wrapped in memo to prevent unnecessary re-renders
 const CollapsibleSection: React.FC<{
@@ -52,7 +54,7 @@ CollapsibleSection.displayName = 'CollapsibleSection';
 
 // Self-contained navigation item that manages its own expanded state
 const NavigationItem: React.FC<{
-    item: NavigationItem;
+    item: NavigationLink;
     depth?: number;
     isActive: (path: string) => boolean;
     initialExpanded?: boolean;
@@ -227,6 +229,7 @@ export const Sidebar: React.FC = () => {
     const mobileThemeButtonRef = useRef<HTMLButtonElement | null>(null);
     const [isUserAdmin, setIsUserAdmin] = useState(false);
     const [showClearDemoConfirm, setShowClearDemoConfirm] = useState(false);
+    const [isQuickJumpOpen, setIsQuickJumpOpen] = useState(false);
     const demoDataActive = !user && isDemoDataLoaded();
 
     usePauseMusicOffTheme(isSynthwave);
@@ -249,7 +252,7 @@ export const Sidebar: React.FC = () => {
 
     // Check if an item or any of its children is active
     const isActiveOrHasActiveChild = useCallback(
-        (item: NavigationItem): boolean => {
+        (item: NavigationLink): boolean => {
             if (isActive(item.path)) return true;
             if (item.children) {
                 return item.children.some((child) => location.pathname === child.path);
@@ -259,70 +262,10 @@ export const Sidebar: React.FC = () => {
         [isActive, location.pathname]
     );
 
-    // Public navigation items
-    const publicNavigationLinks = useMemo<NavigationItem[]>(() => {
-        const links = [
-            { path: '/', label: 'Home' },
-            { path: '/basics', label: 'Game Basics' },
-            {
-                path: '/manager',
-                label: 'Manager',
-                children: [
-                    { path: '/ships', label: 'Ships' },
-                    { path: '/gear', label: 'Gear' },
-                    { path: '/loadouts', label: 'Loadouts' },
-                    { path: '/engineering', label: 'Engineering' },
-                    { path: '/simulation', label: 'Simulation' },
-                    { path: '/autogear', label: 'Autogear' },
-                    { path: '/encounters', label: 'Encounters' },
-                    { path: '/statistics', label: 'Statistics' },
-                ],
-            },
-            {
-                path: '/calculators',
-                label: 'Calculators',
-                children: [
-                    { path: '/defense', label: 'Defense Calculator' },
-                    { path: '/damage', label: 'Damage Calculator' },
-                    { path: '/healing', label: 'Healing Calculator' },
-                    { path: '/damage-deconstruction', label: 'Hit Deconstruction' },
-                    { path: '/json-diff', label: 'JSON Diff Calculator' },
-                    { path: '/recruitment', label: 'Beacon Calculator' },
-                    { path: '/speed', label: 'Speed Calculator' },
-                    { path: '/chrono-reaver', label: 'Chrono Reaver' },
-                    { path: '/bounty-credits', label: 'Bounty Credits' },
-                    { path: '/rank-up', label: 'Rank-Up Calculator' },
-                    { path: '/simulator', label: 'Combat Simulator' },
-                ],
-            },
-            {
-                path: '/database',
-                label: 'Database',
-                children: [
-                    { path: '/ships/index', label: 'Ships' },
-                    { path: '/ships/lore', label: 'Lore' },
-                    { path: '/implants', label: 'Implants' },
-                    { path: '/buffs', label: 'Effects' },
-                    { path: '/squad-leaders', label: 'Squad Leaders' },
-                ],
-            },
-            { path: '/shared-encounters', label: 'Shared Encounters' },
-            { path: '/arcade', label: 'Arcade' },
-            { path: '/documentation', label: 'Help' },
-        ];
-
-        // Add admin link only if user is admin
-        if (isUserAdmin) {
-            links.push({ path: '/admin', label: 'Admin Panel' });
-        }
-
-        return links;
-    }, [isUserAdmin]);
-
-    // Combine navigation links
-    const navigationLinks = useMemo(() => {
-        return [...publicNavigationLinks];
-    }, [publicNavigationLinks]);
+    const navigationLinks = useMemo(
+        () => (isUserAdmin ? [...NAVIGATION_LINKS, ADMIN_NAVIGATION_LINK] : NAVIGATION_LINKS),
+        [isUserAdmin]
+    );
 
     // NOTE: renderSidebarContent is a plain JSX helper, not a React component.
     // Making it a component (`const X = memo(...)` inside this function) would
@@ -371,6 +314,23 @@ export const Sidebar: React.FC = () => {
                     {APP_NAME}
                 </h1>
             </Link>
+
+            <Button
+                variant="secondary"
+                size="sm"
+                data-track="nav.quick-jump"
+                onClick={() => {
+                    setIsMobileMenuOpen(false);
+                    setIsQuickJumpOpen(true);
+                }}
+                className="flex items-center gap-2 shrink-0"
+            >
+                <SearchIcon />
+                <span>Go to</span>
+                <kbd className="hidden lg:inline ml-auto text-xs text-theme-text-secondary font-numeric">
+                    {QUICK_JUMP_SHORTCUT}
+                </kbd>
+            </Button>
 
             <nav
                 className="space-y-2 h-[calc(100vh-100px)] overflow-y-auto w-[calc(100%+24px)] px-[12px] translate-x-[-12px] pt-[4px] translate-y-[-4px]"
@@ -435,7 +395,15 @@ export const Sidebar: React.FC = () => {
                             {APP_NAME}
                         </h1>
                     </Link>
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-3">
+                        <button
+                            aria-label="Go to a page or ship"
+                            data-track="nav.quick-jump"
+                            onClick={() => setIsQuickJumpOpen(true)}
+                            className="text-theme-text-secondary hover:text-theme-text transition-colors"
+                        >
+                            <SearchIcon className="h-5 w-5" />
+                        </button>
                         {isSynthwave && (
                             <button
                                 onClick={toggleMusic}
@@ -485,6 +453,12 @@ export const Sidebar: React.FC = () => {
             >
                 {renderSidebarContent()}
             </Offcanvas>
+
+            <QuickJump
+                isOpen={isQuickJumpOpen}
+                onOpenChange={setIsQuickJumpOpen}
+                navigationLinks={navigationLinks}
+            />
 
             <ConfirmModal
                 isOpen={showClearDemoConfirm}

@@ -3,7 +3,7 @@ import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { HelmetProvider } from 'react-helmet-async';
-import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { Link, MemoryRouter, Route, Routes } from 'react-router-dom';
 import { ShipDetailsPage } from '../ShipDetailsPage';
 import { GearPage } from '../GearPage';
 import type { GearPiece } from '../../../types/gear';
@@ -59,7 +59,7 @@ const { calls, ctx, inv } = vi.hoisted(() => {
 vi.mock('../../../contexts/ShipsContext', () => ({
     useShips: () => ({
         ...ctx,
-        ships: [ship],
+        ships: [ship, { ...ship, id: 'ship-2', name: 'Bastion' }],
         loading: false,
         fleetLoaded: true,
         getShipFromGearId: (id: string) => (id === 'worn' ? ship : undefined),
@@ -86,7 +86,9 @@ vi.mock('../../../contexts/TutorialContext', () => ({
     useTutorial: () => ({ startGroup: vi.fn(), hasCompletedGroup: () => true }),
 }));
 vi.mock('../../../components/ui/layout/Sidebar', () => ({ Sidebar: () => null }));
-vi.mock('../../../components/ship/ShipForm', () => ({ ShipForm: () => null }));
+vi.mock('../../../components/ship/ShipForm', () => ({
+    ShipForm: ({ editingShip }: { editingShip?: Ship }) => <p>editing {editingShip?.name}</p>,
+}));
 vi.mock('../../../components/ship/ShipShowcase', () => ({ ShipShowcase: () => null }));
 vi.mock('../../../components/ship/ShipSkills', () => ({ ShipSkills: () => null }));
 vi.mock('../../../components/stats/StatDistributionChart', () => ({
@@ -97,8 +99,10 @@ vi.mock('../../../components/ship/ShipCard', () => ({
         onEquipGear: (shipId: string, slot: string, gearId: string) => void;
         onRemoveGear: (shipId: string, slot: string) => void;
         onRemove: (id: string) => void;
+        onEdit: () => void;
     }) => (
         <>
+            <button onClick={props.onEdit}>edit</button>
             <button onClick={() => props.onEquipGear('ship-1', 'weapon', 'free')}>equip</button>
             <button onClick={() => props.onRemoveGear('ship-1', 'weapon')}>unequip</button>
             <button onClick={() => props.onRemove('ship-1')}>remove ship</button>
@@ -120,6 +124,7 @@ const mount = (page: React.ReactNode) =>
     render(
         <HelmetProvider>
             <MemoryRouter initialEntries={['/ships/ship-1']}>
+                <Link to="/ships/ship-2">next ship</Link>
                 <Routes>
                     <Route path="/ships/:shipId" element={page} />
                     <Route path="/ships" element={<p>ship list</p>} />
@@ -140,6 +145,16 @@ describe('ShipDetailsPage', () => {
         fireEvent.click(screen.getByText('unequip'));
         expect(calls).toEqual(['equipGear ship-1 weapon free', 'removeGear ship-1 weapon']);
         expect(ship.equipment).toEqual({ weapon: 'worn' });
+    });
+
+    it('drops the open edit form when the page moves to another ship', () => {
+        window.scrollTo = vi.fn();
+        mount(<ShipDetailsPage />);
+        fireEvent.click(screen.getByText('edit'));
+        expect(screen.getByText('editing Aegis')).toBeTruthy();
+        fireEvent.click(screen.getByText('next ship'));
+        expect(screen.getByText('Bastion Details')).toBeTruthy();
+        expect(screen.queryByText('editing Aegis')).toBeNull();
     });
 
     it('asks before deleting the ship', async () => {

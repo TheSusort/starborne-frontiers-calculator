@@ -11,7 +11,6 @@ import { useShips } from '../../contexts/ShipsContext';
 import { Loader } from '../../components/ui/Loader';
 import { Button } from '../../components/ui/Button';
 import { UserIcon } from '../../components/ui/icons';
-import { Loadout, TeamLoadout } from '../../types/loadout';
 import Seo from '../../components/seo/Seo';
 import { SEO_CONFIG } from '../../constants/seo';
 
@@ -20,8 +19,8 @@ const ignoreReported = (saving: Promise<unknown>) => void saving.catch(() => und
 
 export const LoadoutsPage: React.FC = () => {
     const [showForm, setShowForm] = useState(false);
-    const [editingLoadout, setEditingLoadout] = useState<Loadout | null>(null);
-    const [editingTeamLoadout, setEditingTeamLoadout] = useState<TeamLoadout | null>(null);
+    const [editingLoadoutId, setEditingLoadoutId] = useState<string | null>(null);
+    const [editingTeamLoadoutId, setEditingTeamLoadoutId] = useState<string | null>(null);
     const [deleting, setDeleting] = useState<{ kind: 'loadout' | 'team'; id: string } | null>(null);
     const [activeTab, setActiveTab] = useState<'individual' | 'team'>('individual');
     const {
@@ -35,6 +34,9 @@ export const LoadoutsPage: React.FC = () => {
         updateTeamLoadout,
         deleteTeamLoadout,
     } = useLoadouts();
+    // Read from the list, so the form keeps gear saved from the card while it is open.
+    const editingLoadout = loadouts.find(({ id }) => id === editingLoadoutId) ?? null;
+    const editingTeamLoadout = teamLoadouts.find(({ id }) => id === editingTeamLoadoutId) ?? null;
     const { getGearPiece, inventory } = useInventory();
     const { ships } = useShips();
     const { addNotification } = useNotification();
@@ -66,8 +68,8 @@ export const LoadoutsPage: React.FC = () => {
                         : `New ${activeTab === 'individual' ? 'Loadout' : 'Team'}`,
                     onClick: () => {
                         setShowForm(!showForm);
-                        setEditingLoadout(null);
-                        setEditingTeamLoadout(null);
+                        setEditingLoadoutId(null);
+                        setEditingTeamLoadoutId(null);
                     },
                     variant: showForm ? 'secondary' : 'primary',
                 }}
@@ -81,8 +83,8 @@ export const LoadoutsPage: React.FC = () => {
                     onChange={(tab) => {
                         setActiveTab(tab as 'individual' | 'team');
                         setShowForm(false);
-                        setEditingLoadout(null);
-                        setEditingTeamLoadout(null);
+                        setEditingLoadoutId(null);
+                        setEditingTeamLoadoutId(null);
                     }}
                 />
 
@@ -100,7 +102,7 @@ export const LoadoutsPage: React.FC = () => {
                                             }),
                                             'Loadout updated successfully'
                                         );
-                                        setEditingLoadout(null);
+                                        setEditingLoadoutId(null);
                                     } else {
                                         announceSaved(
                                             addLoadout(loadout),
@@ -117,16 +119,18 @@ export const LoadoutsPage: React.FC = () => {
                                     editingLoadout
                                         ? {
                                               name: editingLoadout.name,
-                                              ship: ships.find(
-                                                  (s) => s.id === editingLoadout.shipId
-                                              )!,
+                                              ship:
+                                                  ships.find(
+                                                      (s) => s.id === editingLoadout.shipId
+                                                  ) ?? null,
+                                              equipment: editingLoadout.equipment,
                                           }
                                         : undefined
                                 }
                                 onCancel={
                                     editingLoadout
                                         ? () => {
-                                              setEditingLoadout(null);
+                                              setEditingLoadoutId(null);
                                               setShowForm(false);
                                           }
                                         : undefined
@@ -137,7 +141,7 @@ export const LoadoutsPage: React.FC = () => {
                         <LoadoutList
                             loadouts={loadouts}
                             onEdit={(loadout) => {
-                                setEditingLoadout(loadout);
+                                setEditingLoadoutId(loadout.id);
                                 setShowForm(false);
                                 window.scrollTo({ top: 0, behavior: 'smooth' });
                             }}
@@ -163,7 +167,7 @@ export const LoadoutsPage: React.FC = () => {
                                             ),
                                             'Team loadout updated successfully'
                                         );
-                                        setEditingTeamLoadout(null);
+                                        setEditingTeamLoadoutId(null);
                                     } else {
                                         announceSaved(
                                             addTeamLoadout(teamLoadout),
@@ -184,13 +188,14 @@ export const LoadoutsPage: React.FC = () => {
                                                   (sl) =>
                                                       ships.find((s) => s.id === sl.shipId) || null
                                               ),
+                                              shipLoadouts: editingTeamLoadout.shipLoadouts,
                                           }
                                         : undefined
                                 }
                                 onCancel={
                                     editingTeamLoadout
                                         ? () => {
-                                              setEditingTeamLoadout(null);
+                                              setEditingTeamLoadoutId(null);
                                               setShowForm(false);
                                           }
                                         : undefined
@@ -210,7 +215,7 @@ export const LoadoutsPage: React.FC = () => {
                                         ignoreReported(updateTeamLoadout(...args))
                                     }
                                     onEdit={(tl) => {
-                                        setEditingTeamLoadout(tl);
+                                        setEditingTeamLoadoutId(tl.id);
                                         setShowForm(false);
                                         window.scrollTo({ top: 0, behavior: 'smooth' });
                                     }}

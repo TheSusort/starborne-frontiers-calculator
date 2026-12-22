@@ -30,6 +30,7 @@ export const UNRELEASED_CHANGES: string[] = [
     'Loadouts: picking gear on a loadout now changes only that slot.',
     'Loadouts: an interrupted save no longer empties the stored loadout.',
     'Simulation: unsaved gear and implant choices now survive a failed save.',
+    'Loadouts: renaming a loadout now keeps the gear saved in it.',
     'Loadouts: equipping a team now skips ships you no longer have.',
     'Loadouts: deleting a loadout now asks for confirmation first.',
     'Ships: gear and implant pickers now show readable slot names.',
@@ -66,6 +67,7 @@ export const UNRELEASED_CHANGES: string[] = [
     'Ships: filter on ships with an empty gear or implant slot.',
     'Ships and Gear: item counts are now shorter and fit small screens.',
     'Gear: background syncing no longer shows a message on every visit.',
+    'Navigation: press Ctrl+K or choose Go to for any page or ship.',
 ];
 
 export const CHANGELOG: ChangelogEntry[] = [

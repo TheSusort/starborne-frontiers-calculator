@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Ship } from '../../types/ship';
-import { Button, Input } from '../ui';
+import { Button, Checkbox, Input } from '../ui';
 import { ShipSelector } from '../ship/ShipSelector';
 import { GearSlotName } from '../../constants';
 
@@ -13,7 +13,8 @@ interface LoadoutFormProps {
     existingNames: string[];
     initialValues?: {
         name: string;
-        ship: Ship;
+        ship: Ship | null;
+        equipment: Partial<Record<GearSlotName, string>>;
     };
     onCancel?: () => void;
 }
@@ -26,9 +27,12 @@ export const LoadoutForm: React.FC<LoadoutFormProps> = ({
 }) => {
     const [name, setName] = useState(initialValues?.name || '');
     const [selectedShip, setSelectedShip] = useState<Ship | null>(initialValues?.ship || null);
+    const [useCurrentGear, setUseCurrentGear] = useState(false);
     const [error, setError] = useState<string | null>(null);
 
     const isEditing = !!initialValues;
+    // The saved gear belongs to the saved ship; another ship starts from what it wears.
+    const hasSavedGear = !!selectedShip && selectedShip.id === initialValues?.ship?.id;
 
     const handleSubmit = (e: React.FormEvent) => {
         e.preventDefault();
@@ -47,7 +51,10 @@ export const LoadoutForm: React.FC<LoadoutFormProps> = ({
         onSubmit({
             name: trimmedName,
             shipId: selectedShip.id,
-            equipment: selectedShip.equipment,
+            equipment:
+                initialValues && hasSavedGear && !useCurrentGear
+                    ? initialValues.equipment
+                    : selectedShip.equipment,
         });
 
         setName('');
@@ -77,6 +84,15 @@ export const LoadoutForm: React.FC<LoadoutFormProps> = ({
                 <label className="block text-sm font-medium ">Select Ship</label>
                 <ShipSelector onSelect={setSelectedShip} selected={selectedShip} />
             </div>
+
+            {hasSavedGear && (
+                <Checkbox
+                    id="loadout-use-current-gear"
+                    label="Replace the saved gear with what the ship wears now"
+                    checked={useCurrentGear}
+                    onChange={setUseCurrentGear}
+                />
+            )}
 
             <div className="flex justify-end gap-2">
                 {onCancel && (
