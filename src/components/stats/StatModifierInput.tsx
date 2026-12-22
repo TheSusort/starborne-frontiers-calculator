@@ -128,6 +128,7 @@ export const StatModifierInput: React.FC<Props> = ({
                         variant="secondary"
                         size="sm"
                         onClick={() => setIsExpanded(true)}
+                        type="button"
                         className="flex items-center gap-1"
                     >
                         <EditIcon />
@@ -216,6 +217,7 @@ export const StatModifierInput: React.FC<Props> = ({
                             )}
                             <Button
                                 aria-label="Remove stat"
+                                type="button"
                                 variant="secondary"
                                 size="sm"
                                 className="!h-10 shrink-0"
@@ -302,6 +304,7 @@ export const StatModifierInput: React.FC<Props> = ({
                         {!isExisting && (
                             <Button
                                 aria-label="Remove stat"
+                                type="button"
                                 variant="secondary"
                                 size="sm"
                                 className="!h-10"

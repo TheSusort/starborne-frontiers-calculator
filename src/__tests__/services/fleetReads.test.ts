@@ -464,3 +464,23 @@ describe('engineeringStatForShipType', () => {
         expect(engineeringStatForShipType(stats, 'ATTACKER')).toBeUndefined();
     });
 });
+
+describe('engineeringStatForShipType with sub-roles', () => {
+    const entry = (shipType: 'DEFENDER' | 'DEBUFFER' | 'DEBUFFER_BOMBER') => ({
+        shipType,
+        stats: [{ name: 'hp' as const, value: 5, type: 'percentage' as const }],
+    });
+
+    it("gives a sub-role its base role's tree", () => {
+        const stats = { stats: [entry('DEFENDER'), entry('DEBUFFER')] };
+
+        expect(engineeringStatForShipType(stats, 'DEFENDER_SECURITY')).toBe(stats.stats[0]);
+        expect(engineeringStatForShipType(stats, 'DEBUFFER_CORROSION')).toBe(stats.stats[1]);
+    });
+
+    it('prefers an entry stored under the sub-role itself', () => {
+        const stats = { stats: [entry('DEBUFFER'), entry('DEBUFFER_BOMBER')] };
+
+        expect(engineeringStatForShipType(stats, 'DEBUFFER_BOMBER')).toBe(stats.stats[1]);
+    });
+});

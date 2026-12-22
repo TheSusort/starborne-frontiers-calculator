@@ -4,6 +4,7 @@ import type { EngineeringStat } from '../types/stats';
 import type { WishlistEntry } from '../types/wishlist';
 import type { ShipTypeName } from '../constants/shipTypes';
 import { isGearSlotName } from '../constants/gearTypes';
+import { engineeringStatForShipType } from '../services/fleetReads';
 import { useShips } from '../contexts/ShipsContext';
 import { useInventory } from '../contexts/InventoryProvider';
 import {
@@ -60,7 +61,7 @@ export function useWishlistScores(requests: WishlistScoreRequest[]): {
     const getEngineeringStatsForShipType = useMemo(
         () =>
             (shipType: ShipTypeName): EngineeringStat | undefined =>
-                engineeringStats.stats.find((stat) => stat.shipType === shipType),
+                engineeringStatForShipType(engineeringStats, shipType),
         [engineeringStats]
     );
 

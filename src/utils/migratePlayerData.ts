@@ -698,6 +698,7 @@ export const syncMigratedDataToSupabase = async (
                                 note_id: note.id,
                                 position: pos.position,
                                 ship_id: pos.shipId,
+                                sort_order: pos.sortOrder ?? null,
                             }))
                     );
 

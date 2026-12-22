@@ -919,3 +919,39 @@ describe('importPlayerData field mappings', () => {
         });
     });
 });
+
+describe('importPlayerData merged copies', () => {
+    const copies = [makeUnit({ Id: 'copy-1' }), makeUnit({ Id: 'copy-2' })];
+
+    it("gives the kept ship a later copy's gear and implants", async () => {
+        const result = await importPlayerData(
+            makeExportData({
+                Units: copies,
+                Equipment: [
+                    makeGearItem({ Id: 'g', EquippedOnUnit: 'copy-2' }),
+                    makeImplantItem({ Id: 'i', EquippedOnUnit: 'copy-2' }),
+                ],
+            })
+        );
+
+        const [ship] = result.data!.ships;
+        expect(ship.id).toBe('copy-1');
+        expect(ship.equipment).toEqual({ weapon: 'g' });
+        expect(Object.values(ship.implants)).toEqual(['i']);
+        expect(result.data!.inventory.map((piece) => piece.shipId)).toEqual(['copy-1', 'copy-1']);
+    });
+
+    it("prefers the kept copy's own gear", async () => {
+        const result = await importPlayerData(
+            makeExportData({
+                Units: copies,
+                Equipment: [
+                    makeGearItem({ Id: 'spare', EquippedOnUnit: 'copy-2' }),
+                    makeGearItem({ Id: 'own', EquippedOnUnit: 'copy-1' }),
+                ],
+            })
+        );
+
+        expect(result.data!.ships[0].equipment).toEqual({ weapon: 'own' });
+    });
+});

@@ -1,4 +1,4 @@
-import { useCallback, useState, useEffect } from 'react';
+import { useCallback, useState, useEffect, useRef } from 'react';
 import { v4 as uuidv4 } from 'uuid';
 import {
     LocalEncounterNote,
@@ -49,9 +49,14 @@ const transformEncounterNote = (data: RawEncounterNote): LocalEncounterNote => {
 
 export const useEncounterNotes = () => {
     const { addNotification } = useNotification();
-    const { activeProfileId } = useActiveProfile();
+    const { activeProfileId, profilesLoading } = useActiveProfile();
     const { ships } = useShips();
     const [loading, setLoading] = useState(true);
+    // A read that finishes after the active profile changed is stale and writes nothing.
+    const activeProfileIdRef = useRef(activeProfileId);
+    useEffect(() => {
+        activeProfileIdRef.current = activeProfileId;
+    }, [activeProfileId]);
 
     // Use useStorage for encounters
     const { data: encounters, setData: setEncounters } = useStorage<LocalEncounterNote[]>({
@@ -60,6 +65,9 @@ export const useEncounterNotes = () => {
     });
 
     const loadEncounters = useCallback(async () => {
+        // Signed out, the profiles never load, so only a signed-in read waits for them.
+        if (activeProfileId && profilesLoading) return;
+        if (activeProfileIdRef.current !== activeProfileId) return;
         try {
             setLoading(true);
             if (activeProfileId && isSupabaseSyncEnabled()) {
@@ -74,6 +82,7 @@ export const useEncounterNotes = () => {
                     .eq('user_id', activeProfileId);
 
                 if (error) throw error;
+                if (activeProfileIdRef.current !== activeProfileId) return;
 
                 const transformedEncounters = data.map(transformEncounterNote);
                 void setEncounters(transformedEncounters);
@@ -82,9 +91,9 @@ export const useEncounterNotes = () => {
             console.error('Error loading encounters:', error);
             addNotification('error', 'Failed to load encounters');
         } finally {
-            setLoading(false);
+            if (activeProfileIdRef.current === activeProfileId) setLoading(false);
         }
-    }, [activeProfileId, addNotification, setEncounters]);
+    }, [activeProfileId, profilesLoading, addNotification, setEncounters]);
 
     // Initial load and reload on auth changes
     useEffect(() => {
@@ -103,17 +112,18 @@ export const useEncounterNotes = () => {
         };
     }, [setEncounters]);
 
-    // Reload encounter notes when the active profile switches.
+    // Only clear on profile switch: the new id has not rendered yet, and the load effect reads
+    // it once it has.
     useEffect(() => {
         const handleProfileSwitch = () => {
+            activeProfileIdRef.current = null;
             void setEncounters([]);
-            void loadEncounters();
         };
         window.addEventListener(PROFILE_SWITCH_EVENT, handleProfileSwitch);
         return () => {
             window.removeEventListener(PROFILE_SWITCH_EVENT, handleProfileSwitch);
         };
-    }, [loadEncounters, setEncounters]);
+    }, [setEncounters]);
 
     // Ensure encounter formations are properly initialized
     useEffect(() => {

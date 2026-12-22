@@ -35,6 +35,7 @@ export const LoadoutCard: React.FC<LoadoutCardProps> = ({
     availableGear,
     getGearPiece,
     onEquip,
+    onUpdate,
     onDelete,
     onEdit,
     showControls = true,
@@ -335,9 +336,9 @@ export const LoadoutCard: React.FC<LoadoutCardProps> = ({
                         (gear) => selectedSlot && gear.slot === selectedSlot
                     )}
                     mode="select"
-                    onEquip={() => {
+                    onEquip={(gear) => {
                         if (selectedSlot) {
-                            handleEquipLoadout();
+                            onUpdate({ ...equipment, [selectedSlot]: gear.id });
                             setSelectedSlot(null);
                         }
                     }}
