@@ -14,6 +14,7 @@ import {
     engineeringRecords,
     upsertEngineeringStats,
     pruneEngineeringStatsNotNamed,
+    readAllRows,
 } from '../services/userDataService';
 import { tryEncodeGearStats } from './gear/statsCodec';
 import { normaliseShipFields } from './ship/normaliseShipFields';
@@ -28,6 +29,8 @@ interface MigrationResult {
     engineeringStats: EngineeringStats;
     wishlistEntries: WishlistEntry[];
     autogearTeams: AutogearTeam[];
+    /** Gear the player owns that `inventory` leaves out, so the sync must not remove it. */
+    unreadGearIds?: string[];
 }
 
 /**
@@ -259,6 +262,69 @@ export const migratePlayerData = async (
 };
 
 /**
+ * Gear rows one delete removes. Every row removed also makes Postgres look for it in the ship and
+ * loadout tables that reference it, so a larger batch risks the statement timeout.
+ */
+const GEAR_DELETE_BATCH_SIZE = 100;
+
+/**
+ * Every gear id stored for the user when the read starts, or null when they could not all be read.
+ * The pages are separate requests, so each one stops at the newest `created_at` found up front:
+ * otherwise gear another session adds between two pages could turn up in a later one.
+ */
+const readStoredGearIds = async (
+    userId: string,
+    client: SupabaseClient
+): Promise<string[] | null> => {
+    try {
+        const { data: newest, error } = await client
+            .from('inventory_items')
+            .select('created_at')
+            .eq('user_id', userId)
+            .order('created_at', { ascending: false, nullsFirst: false })
+            .limit(1);
+        if (error) throw error;
+        const newestCreatedAt = newest?.[0]?.created_at as string | null | undefined;
+        if (!newestCreatedAt) return [];
+
+        const rows = await readAllRows<{ id: string }>(
+            'inventory_items',
+            'id',
+            (query) => query.eq('user_id', userId).lte('created_at', newestCreatedAt),
+            ['id'],
+            client
+        );
+        return rows.map((row) => row.id);
+    } catch (error) {
+        console.error('Error reading stored gear:', error);
+        return null;
+    }
+};
+
+/**
+ * Deletes the stored gear that `ownedIds` does not name. The references to it on ships and in
+ * loadouts go with it (`ON DELETE CASCADE`), so `ownedIds` must name everything the player owns.
+ * Ids are compared in lower case because Postgres returns every uuid that way.
+ */
+const deleteGearNotOwned = async (
+    userId: string,
+    storedIds: string[],
+    ownedIds: string[],
+    client: SupabaseClient
+): Promise<void> => {
+    const owned = new Set(ownedIds.map((id) => id?.toLowerCase()));
+    const sold = storedIds.filter((id) => !owned.has(id.toLowerCase()));
+    for (let i = 0; i < sold.length; i += GEAR_DELETE_BATCH_SIZE) {
+        const { error } = await client
+            .from('inventory_items')
+            .delete()
+            .eq('user_id', userId)
+            .in('id', sold.slice(i, i + GEAR_DELETE_BATCH_SIZE));
+        if (error) throw error;
+    }
+};
+
+/**
  * Creates Supabase records from migrated local data when a user signs up
  * Should be called after successful authentication for a new user
  * @param userId - The Supabase user ID
@@ -281,6 +347,7 @@ export const syncMigratedDataToSupabase = async (
         engineeringStats,
         wishlistEntries,
         autogearTeams,
+        unreadGearIds = [],
     } = migrationResult;
 
     const BATCH_SIZE = 500;
@@ -293,6 +360,9 @@ export const syncMigratedDataToSupabase = async (
     // and those writers are in different blocks.
     const skippedGearIds = new Set<string>();
     const gearIdIsUsable = (gearId: string): boolean => !skippedGearIds.has(gearId);
+
+    // Null when the read failed; empty when there is no gear to sync. Neither removes any gear.
+    let storedGearIds: string[] | null = [];
 
     try {
         // First, ensure we have a user record
@@ -326,31 +396,10 @@ export const syncMigratedDataToSupabase = async (
             const validInventory = inventory.filter((item) => !!item.id);
 
             if (validInventory.length > 0) {
+                // Read before any write, so gear another session adds meanwhile is never removed.
+                storedGearIds = await readStoredGearIds(userId, supabase);
+
                 // Process inventory in batches to avoid timeouts
-
-                // get existing inventory items
-                const { data: existingInventory } = await supabase
-                    .from('inventory_items')
-                    .select('id')
-                    .eq('user_id', userId);
-
-                // find any deleted inventory items
-                const deletedInventory = existingInventory?.filter(
-                    (item) => !validInventory.some((s) => s.id === item.id)
-                );
-
-                // delete any deleted inventory items in batches
-                if (deletedInventory && deletedInventory.length > 0) {
-                    const deletedIds = deletedInventory.map((item) => item.id);
-                    for (let i = 0; i < deletedIds.length; i += BATCH_SIZE) {
-                        const batchIds = deletedIds.slice(i, i + BATCH_SIZE);
-                        const { error: deleteInventoryError } = await supabase
-                            .from('inventory_items')
-                            .delete()
-                            .in('id', batchIds);
-                        if (deleteInventoryError) throw deleteInventoryError;
-                    }
-                }
 
                 // Clear calibration on all existing inventory items before upserting
                 // (avoids FK issues when ships are deleted/re-inserted in Step 2)
@@ -1026,7 +1075,20 @@ export const syncMigratedDataToSupabase = async (
             console.error('Error migrating autogear teams:', error);
         }
 
-        return { success: true };
+        // Step 10: Remove the gear the player no longer has. It runs only once the gear and ships
+        // are written, and a failure leaves extra gear behind that the next sync retries.
+        let soldGearLeft = storedGearIds === null;
+        if (storedGearIds) {
+            const ownedIds = [...inventory.map((item) => item.id), ...unreadGearIds];
+            try {
+                await deleteGearNotOwned(userId, storedGearIds, ownedIds, supabase);
+            } catch (error) {
+                console.error('Error removing sold gear:', error);
+                soldGearLeft = true;
+            }
+        }
+
+        return { success: true, soldGearLeft };
     } catch (error) {
         console.error('Error syncing migrated data to Supabase:', error);
         return { success: false, error };

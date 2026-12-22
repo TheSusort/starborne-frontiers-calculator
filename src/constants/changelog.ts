@@ -38,6 +38,7 @@ export const UNRELEASED_CHANGES: string[] = [
     'Account: a failed account deletion now keeps your local data.',
     'Import: merged identical ships now keep the gear a copy wore.',
     'Import: re-importing now keeps the role you gave a ship.',
+    'Import: sold gear now disappears from large inventories after an import.',
     'Backup: restoring while signed in now restores your gear wishlist.',
     'Encounters: ship order now survives backup restore and sign-in sync.',
     'Encounters: shared formations now show their ships to other players.',

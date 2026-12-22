@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { migratePlayerData, syncMigratedDataToSupabase } from '../../utils/migratePlayerData';
-import { fakeSupabase } from '../services/fakeSupabase';
+import { deletedValues, deletesOn, fakeSupabase } from '../services/fakeSupabase';
 import { EngineeringStats } from '../../types/stats';
 import { StorageKey, inventoryCacheKey } from '../../constants/storage';
 import { getFromIndexedDB, setInIndexedDB } from '../../hooks/useStorage';
@@ -330,5 +330,163 @@ describe('syncMigratedDataToSupabase encounter order', () => {
 
         const insert = ops.find((op) => op.table === 'encounter_formations');
         expect(insert?.payload).toMatchObject({ sort_order: 2 });
+    });
+});
+
+/** An import is the player's whole inventory, so cloud gear it does not name was sold or scrapped. */
+describe('syncMigratedDataToSupabase sold gear', () => {
+    const sync = (inventory: GearPiece[], unreadGearIds?: string[]) =>
+        syncMigratedDataToSupabase(USER_ID, {
+            ships: [],
+            inventory,
+            unreadGearIds,
+            encounters: [],
+            loadouts: [],
+            teamLoadouts: [],
+            engineeringStats: { stats: [] },
+            wishlistEntries: [],
+            autogearTeams: [],
+        });
+
+    const cloudGear = (count: number) =>
+        Array.from({ length: count }, (_, i) => ({
+            id: `gear-${i}`,
+            user_id: USER_ID,
+            created_at: new Date(Date.UTC(2026, 0, 1, 0, 0, i)).toISOString(),
+        }));
+
+    beforeEach(() => {
+        vi.spyOn(console, 'error').mockImplementation(() => {});
+    });
+
+    it('removes sold gear beyond the first page of stored gear', async () => {
+        const ops = fakeSupabase({ inventory_items: cloudGear(2500), users: [{ id: USER_ID }] });
+
+        const result = await sync([gear('gear-0'), gear('gear-2400')]);
+
+        const removed = deletedValues(ops, 'inventory_items');
+        expect(removed).toHaveLength(2498);
+        expect(removed).toContain('gear-2499');
+        expect(removed).not.toContain('gear-0');
+        expect(removed).not.toContain('gear-2400');
+        expect(result).toEqual({ success: true, soldGearLeft: false });
+    });
+
+    it('writes the imported gear before it removes any', async () => {
+        const ops = fakeSupabase({ inventory_items: cloudGear(3), users: [{ id: USER_ID }] });
+
+        await sync([gear('gear-0')]);
+
+        const firstDelete = ops.indexOf(deletesOn(ops, 'inventory_items')[0]);
+        const upsert = ops.findIndex(
+            (op) => op.table === 'inventory_items' && op.kind === 'upsert'
+        );
+        expect(upsert).toBeGreaterThanOrEqual(0);
+        expect(upsert).toBeLessThan(firstDelete);
+    });
+
+    it('removes nothing when the imported gear could not be written', async () => {
+        const ops = fakeSupabase(
+            { inventory_items: cloudGear(3), users: [{ id: USER_ID }] },
+            { failOn: (op) => op.table === 'inventory_items' && op.kind === 'upsert' }
+        );
+
+        const result = await sync([gear('gear-0')]);
+
+        expect(result.success).toBe(false);
+        expect(deletesOn(ops, 'inventory_items')).toHaveLength(0);
+    });
+
+    it('keeps the import and reports it when removing sold gear fails', async () => {
+        fakeSupabase(
+            { inventory_items: cloudGear(3), users: [{ id: USER_ID }] },
+            { failOn: (op) => op.table === 'inventory_items' && op.kind === 'delete' }
+        );
+
+        expect(await sync([gear('gear-0')])).toEqual({ success: true, soldGearLeft: true });
+    });
+
+    it('removes nothing when the stored gear cannot be read in full', async () => {
+        const ops = fakeSupabase(
+            { inventory_items: cloudGear(2500), users: [{ id: USER_ID }] },
+            { failOn: (op) => op.kind === 'select' && op.range?.[0] === 1000 }
+        );
+
+        expect(await sync([gear('gear-0')])).toEqual({ success: true, soldGearLeft: true });
+        expect(deletesOn(ops, 'inventory_items')).toHaveLength(0);
+    });
+
+    it('keeps gear whose imported id differs from the stored one only in case', async () => {
+        const ops = fakeSupabase({
+            inventory_items: [{ ...cloudGear(1)[0], id: 'aaaa-bbbb' }],
+            users: [{ id: USER_ID }],
+        });
+
+        await sync([gear('AAAA-BBBB')]);
+
+        expect(deletesOn(ops, 'inventory_items')).toHaveLength(0);
+    });
+
+    it('keeps stored gear the import named but could not read', async () => {
+        const ops = fakeSupabase({ inventory_items: cloudGear(3), users: [{ id: USER_ID }] });
+
+        await sync([gear('gear-0')], ['gear-1']);
+
+        expect(deletedValues(ops, 'inventory_items')).toEqual(['gear-2']);
+    });
+
+    it('picks what to remove before it writes, so gear added meanwhile is kept', async () => {
+        const ops = fakeSupabase({ inventory_items: cloudGear(3), users: [{ id: USER_ID }] });
+
+        await sync([gear('gear-0')]);
+
+        const onGear = ops.filter((op) => op.table === 'inventory_items');
+        const firstWrite = onGear.findIndex((op) => op.kind !== 'select');
+        expect(firstWrite).toBeGreaterThan(0);
+        expect(onGear.slice(firstWrite).filter((op) => op.kind === 'select')).toHaveLength(0);
+    });
+
+    it('leaves out gear added while the stored gear is still being read', async () => {
+        const stored = cloudGear(2500);
+        const ops = fakeSupabase({ inventory_items: stored, users: [{ id: USER_ID }] });
+
+        await sync([gear('gear-0')]);
+
+        const reads = ops.filter((op) => op.table === 'inventory_items' && op.kind === 'select');
+        const pages = reads.filter((op) => op.range);
+        expect(pages).toHaveLength(3);
+        expect(reads.indexOf(pages[0])).toBeGreaterThan(0);
+        for (const page of pages) {
+            expect(page.upperBounds).toEqual({ created_at: stored[2499].created_at });
+        }
+    });
+
+    it('removes nothing when the newest stored gear cannot be read', async () => {
+        const ops = fakeSupabase(
+            { inventory_items: cloudGear(3), users: [{ id: USER_ID }] },
+            { failOn: (op) => op.kind === 'select' && op.limit === 1 }
+        );
+
+        expect(await sync([gear('gear-0')])).toEqual({ success: true, soldGearLeft: true });
+        expect(deletesOn(ops, 'inventory_items')).toHaveLength(0);
+    });
+
+    it('removes only gear that still belongs to the user', async () => {
+        const ops = fakeSupabase({ inventory_items: cloudGear(3), users: [{ id: USER_ID }] });
+
+        await sync([gear('gear-0')]);
+
+        for (const op of deletesOn(ops, 'inventory_items')) {
+            expect(op.filters).toContainEqual({ column: 'user_id', values: [USER_ID] });
+        }
+        expect(deletesOn(ops, 'inventory_items').length).toBeGreaterThan(0);
+    });
+
+    it('leaves the stored gear alone when there is no inventory to sync', async () => {
+        const ops = fakeSupabase({ inventory_items: cloudGear(3), users: [{ id: USER_ID }] });
+
+        await sync([]);
+
+        expect(deletesOn(ops, 'inventory_items')).toHaveLength(0);
     });
 });

@@ -267,6 +267,7 @@ export const ImportButton: React.FC<{
                             {
                                 ships: shipsToStore,
                                 inventory: result.data.inventory,
+                                unreadGearIds: result.data.unreadGearIds,
                                 encounters: [],
                                 loadouts: [],
                                 teamLoadouts: [],
@@ -277,6 +278,12 @@ export const ImportButton: React.FC<{
                         );
 
                         if (syncResult.success) {
+                            if (syncResult.soldGearLeft) {
+                                addNotification(
+                                    'warning',
+                                    'Import saved, but some sold gear is still stored in the cloud. Import again to remove it.'
+                                );
+                            }
                             if (localStorage.getItem(StorageKey.SHOW_IMPORT_SUMMARY) !== 'false') {
                                 setImportFileTimestamp(fileTimestamp);
                                 setDiffResult(diff);

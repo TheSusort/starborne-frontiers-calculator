@@ -850,13 +850,14 @@ describe('importPlayerData field mappings', () => {
         it('skips an item in a slot that is neither gear nor implant', async () => {
             const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
             try {
-                const { inventory } = await importOne({
+                const { inventory, unreadGearIds } = await importOne({
                     Equipment: [
                         makeGearItem({ Id: 'mystery-1', Slot: 'Thruster' }),
                         makeGearItem(),
                     ],
                 });
                 expect(inventory.map((g) => g.id)).toEqual(['gear-aaa-111']);
+                expect(unreadGearIds).toEqual(['mystery-1']);
                 expect(warn).toHaveBeenCalledWith(expect.stringContaining('Thruster'));
             } finally {
                 warn.mockRestore();
