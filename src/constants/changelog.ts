@@ -30,6 +30,7 @@ export const UNRELEASED_CHANGES: string[] = [
     'Loadouts: picking gear on a loadout now changes only that slot.',
     'Loadouts: an interrupted save no longer empties the stored loadout.',
     'Simulation: unsaved gear and implant choices now survive a failed save.',
+    'Loadouts: renaming a loadout now keeps the gear saved in it.',
     'Loadouts: equipping a team now skips ships you no longer have.',
     'Loadouts: deleting a loadout now asks for confirmation first.',
     'Ships: gear and implant pickers now show readable slot names.',

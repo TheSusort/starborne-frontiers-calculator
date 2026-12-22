@@ -11,14 +11,11 @@ import { supabase } from '../config/supabase';
 import { useActiveProfile, PROFILE_SWITCH_EVENT } from '../contexts/ActiveProfileProvider';
 import { StorageKey } from '../constants/storage';
 import { isSupabaseSyncEnabled } from '../utils/syncUtils';
+import { filledSlots, hasDuplicateGear } from '../utils/loadoutGear';
 import { useStorage } from './useStorage';
 import { useNotification } from './useNotification';
 
 const DUPLICATE_GEAR = 'Invalid team loadout: Duplicate gear pieces detected';
-
-/** A loadout's slots that hold a piece; an empty one can be `undefined` or ''. */
-const filledSlots = (equipment: Partial<Record<string, string>>): [string, string][] =>
-    Object.entries(equipment).filter((entry): entry is [string, string] => !!entry[1]);
 
 interface TeamEquipmentRow {
     ship_id: string | null;
@@ -330,24 +327,9 @@ export const useLoadouts = () => {
         [activeProfileId, loadouts, addNotification, setLoadouts]
     );
 
-    const validateTeamLoadout = useCallback((shipLoadouts: TeamLoadout['shipLoadouts']) => {
-        const usedGear = new Set<string>();
-
-        for (const loadout of shipLoadouts) {
-            for (const [, gearId] of filledSlots(loadout.equipment)) {
-                if (usedGear.has(gearId)) {
-                    return false;
-                }
-                usedGear.add(gearId);
-            }
-        }
-
-        return true;
-    }, []);
-
     const addTeamLoadout = useCallback(
         async (teamLoadout: Omit<TeamLoadout, 'id' | 'createdAt'>) => {
-            if (!validateTeamLoadout(teamLoadout.shipLoadouts)) {
+            if (hasDuplicateGear(teamLoadout.shipLoadouts)) {
                 addNotification('error', DUPLICATE_GEAR);
                 throw new Error(DUPLICATE_GEAR);
             }
@@ -454,7 +436,7 @@ export const useLoadouts = () => {
                 throw error;
             }
         },
-        [activeProfileId, addNotification, setTeamLoadouts, validateTeamLoadout]
+        [activeProfileId, addNotification, setTeamLoadouts]
     );
 
     const updateTeamLoadout = useCallback(
@@ -463,7 +445,7 @@ export const useLoadouts = () => {
             shipLoadouts: TeamLoadout['shipLoadouts'],
             updates?: { name?: string }
         ) => {
-            if (!validateTeamLoadout(shipLoadouts)) {
+            if (hasDuplicateGear(shipLoadouts)) {
                 addNotification('error', DUPLICATE_GEAR);
                 throw new Error(DUPLICATE_GEAR);
             }
@@ -613,7 +595,7 @@ export const useLoadouts = () => {
                 throw error;
             }
         },
-        [activeProfileId, teamLoadouts, addNotification, setTeamLoadouts, validateTeamLoadout]
+        [activeProfileId, teamLoadouts, addNotification, setTeamLoadouts]
     );
 
     const deleteTeamLoadout = useCallback(

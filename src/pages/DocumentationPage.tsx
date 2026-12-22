@@ -2235,7 +2235,9 @@ const DocumentationPage: React.FC = () => {
                                         Use descriptive names to easily identify loadout purposes
                                     </li>
                                     <li>
-                                        Update loadouts after major gear upgrades or acquisitions
+                                        Update loadouts after major gear upgrades: edit one and tick
+                                        &quot;Replace the saved gear&quot; to save what the ship
+                                        wears now
                                     </li>
                                 </ul>
                             </div>
