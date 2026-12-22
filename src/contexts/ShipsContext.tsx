@@ -256,6 +256,7 @@ export const ShipsProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
         try {
             setLoading(true);
+            setError(null);
             if (activeProfileId) {
                 const transformedShips = await fetchShips(supabase, activeProfileId);
                 if (activeProfileIdRef.current !== activeProfileId) return;

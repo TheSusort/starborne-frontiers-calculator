@@ -22,9 +22,26 @@ vi.mock('../../../utils/ship/statsCalculator', () => ({
 }));
 vi.mock('../../../components/ship/ShipSelector', () => ({
     ShipSelector: ({ onSelect }: { onSelect: (ship: unknown) => void }) => (
-        <button onClick={() => onSelect({ id: 'valk', name: 'Valk', baseStats: {} })}>
-            pick Valk
-        </button>
+        <>
+            <button onClick={() => onSelect({ id: 'valk', name: 'Valk', baseStats: {} })}>
+                pick Valk
+            </button>
+            <button
+                onClick={() =>
+                    onSelect({
+                        id: 'stalwart',
+                        name: 'Stalwart',
+                        baseStats: {},
+                        chargeSkillText:
+                            'This Unit grants <unit-skill>Legion Discipline II</unit-skill> to all allies for 1 turn.',
+                        firstPassiveSkillText:
+                            'When this Unit is directly damaged, it gains <unit-skill>Legion Discipline II</unit-skill> for 3 turns.',
+                    })
+                }
+            >
+                pick Stalwart
+            </button>
+        </>
     ),
 }));
 // Sidebar imports /favicon.ico?url, which Vitest cannot resolve.
@@ -42,8 +59,15 @@ const speedBuff = (id: string, speed: number): SelectedGameBuff => ({
 // The real picker is a large searchable list; a stub that adds fixed buffs is enough to drive
 // the page's total modifier.
 vi.mock('../../../components/calculator/GameBuffPicker', () => ({
-    GameBuffPicker: ({ onChange }: { onChange: (b: SelectedGameBuff[]) => void }) => (
+    GameBuffPicker: ({
+        value,
+        onChange,
+    }: {
+        value: SelectedGameBuff[];
+        onChange: (b: SelectedGameBuff[]) => void;
+    }) => (
         <>
+            <output data-testid="picked-buffs">{value.map((b) => b.buffName).join(', ')}</output>
             <button onClick={() => onChange([speedBuff('Haste', 35)])}>add +35</button>
             <button onClick={() => onChange([speedBuff('Stasis', -100)])}>add -100</button>
         </>
@@ -70,6 +94,14 @@ describe('SpeedCalculatorPage crown', () => {
         expect(crown()).toBe('120');
         fireEvent.click(screen.getByText('add +35'));
         await waitFor(() => expect(crown()).toBe('162'));
+    });
+
+    it('counts a buff the ship gains from two skills once', () => {
+        renderPage();
+        fireEvent.click(screen.getByText('pick Stalwart'));
+        expect(screen.getByTestId('picked-buffs').textContent).toBe('Legion Discipline II');
+        // Speed 120 with one +10%, not two.
+        expect(crown()).toBe('132');
     });
 
     it('says the modifiers cancel all speed instead of showing a number', () => {

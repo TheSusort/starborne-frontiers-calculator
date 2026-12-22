@@ -98,7 +98,7 @@ describe('ShipCard equipping a piece another ship wears', () => {
     it('asks before taking the piece, naming the ship that wears it', () => {
         const onEquipGear = pick('worn');
         expect(onEquipGear).not.toHaveBeenCalled();
-        expect(screen.getByText(/currently equipped on Wearer/)).toBeTruthy();
+        expect(screen.getByText(/This Weapon is currently equipped on Wearer/)).toBeTruthy();
         fireEvent.click(screen.getByRole('button', { name: 'Move' }));
         expect(onEquipGear).toHaveBeenCalledWith('Target', 'weapon', 'worn');
     });
