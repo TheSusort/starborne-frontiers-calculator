@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { act, render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { HelmetProvider } from 'react-helmet-async';
 import { MemoryRouter, useNavigate } from 'react-router-dom';
 import { SimulationPage } from '../SimulationPage';
@@ -72,21 +72,25 @@ vi.mock('../../../components/simulation/GearTesting', () => ({
         hasChanges: boolean;
         onRemoveGear: (s: string) => void;
         onSaveChanges: () => void;
+        onResetChanges: () => void;
     }) => (
         <>
             <p data-testid="gear">{JSON.stringify(props.temporaryGear)}</p>
             <p data-testid="changed">{String(props.hasChanges)}</p>
             <button onClick={() => props.onRemoveGear('weapon')}>remove weapon</button>
             <button onClick={props.onSaveChanges}>save gear</button>
+            <button onClick={props.onResetChanges}>reset gear</button>
         </>
     ),
 }));
 vi.mock('../../../components/simulation/ImplantTesting', () => ({
     ImplantTesting: (props: {
+        temporaryImplants: Record<string, string>;
         onRemoveImplant: (s: string) => void;
         onSaveChanges: () => void;
     }) => (
         <>
+            <p data-testid="implants">{JSON.stringify(props.temporaryImplants)}</p>
             <button onClick={() => props.onRemoveImplant('implant_major')}>remove major</button>
             <button onClick={props.onSaveChanges}>save implants</button>
         </>
@@ -161,6 +165,65 @@ describe('SimulationPage saving', () => {
 
         expect(screen.getByTestId('gear')).toHaveTextContent('{"hull":"h1"}');
         expect(screen.getByTestId('changed')).toHaveTextContent('true');
+    });
+
+    // As the writers do: the ship shows the change, then the write is refused and it is put back.
+    it.each([
+        {
+            kind: 'gear' as const,
+            writer: 'removeGear' as const,
+            remove: 'remove weapon',
+            save: 'save gear',
+            shown: { equipment: { hull: 'h1' } },
+            draft: '{"hull":"h1"}',
+        },
+        {
+            kind: 'implants' as const,
+            writer: 'removeImplant' as const,
+            remove: 'remove major',
+            save: 'save implants',
+            shown: { implants: { implant_alpha: 'i2' } },
+            draft: '{"implant_alpha":"i2"}',
+        },
+    ])(
+        'keeps the $kind draft when the ship shows the change before the write is refused',
+        async ({ kind, writer, remove, save, shown, draft }) => {
+            let refuse!: () => void;
+            ctx[writer].mockImplementationOnce(
+                () => new Promise((_, reject) => (refuse = () => reject(new Error('down'))))
+            );
+            const view = render(tree());
+            fireEvent.click(screen.getByText(remove));
+            fireEvent.click(screen.getByText(save));
+            fleet.ships = [{ ...ship('a'), ...shown }, ship('b')];
+            view.rerender(tree());
+            fleet.ships = [ship('a'), ship('b')];
+            view.rerender(tree());
+            await act(async () => refuse());
+
+            expect(screen.getByTestId(kind)).toHaveTextContent(draft);
+        }
+    );
+
+    it('follows the ship again after a save or a reset', async () => {
+        const view = render(tree());
+        const shipWears = (equipment: Record<string, string>) => {
+            fleet.ships = [{ ...ship('a'), equipment }, ship('b')];
+            view.rerender(tree());
+        };
+        fireEvent.click(screen.getByText('remove weapon'));
+        fireEvent.click(screen.getByText('save gear'));
+        shipWears({ hull: 'h1' });
+        await waitFor(() => expect(notify).toHaveBeenCalledWith('success', expect.anything()));
+        shipWears({ weapon: 'w2', hull: 'h2' });
+        expect(screen.getByTestId('gear')).toHaveTextContent('{"weapon":"w2","hull":"h2"}');
+
+        fireEvent.click(screen.getByText('remove weapon'));
+        shipWears({ weapon: 'w3', hull: 'h3' });
+        expect(screen.getByTestId('gear')).toHaveTextContent('{"hull":"h2"}');
+        fireEvent.click(screen.getByText('reset gear'));
+        shipWears({ hull: 'h4' });
+        expect(screen.getByTestId('gear')).toHaveTextContent('{"hull":"h4"}');
     });
 
     it('follows the ship while the draft is untouched', () => {

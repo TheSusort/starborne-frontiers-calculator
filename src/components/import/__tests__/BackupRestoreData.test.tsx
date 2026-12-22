@@ -336,7 +336,7 @@ describe('BackupRestoreData', () => {
     });
 
     it('hands the wishlist in the file to the upload, and says how to retry it', async () => {
-        const wishlist = [{ id: 'wish-1' }];
+        const wishlist = [{ id: 'wish-1', name: 'Fast hull', filters: { slot: ['hull'] } }];
         vi.mocked(reuploadLocalDataToSupabase).mockResolvedValue([StorageKey.GEAR_WISHLIST]);
         render(<BackupRestoreData />);
         await restoreFile({ [StorageKey.GEAR_WISHLIST]: JSON.stringify(wishlist) });
@@ -350,6 +350,29 @@ describe('BackupRestoreData', () => {
         expect(reuploadLocalDataToSupabase).toHaveBeenCalledWith(PROFILE_ID, {
             restoredWishlist: wishlist,
         });
+    });
+
+    it.each([
+        ['a group that is not text', [{ id: 'x', name: 'x', filters: {}, group: 1 }]],
+        ['no filters', [{ id: 'x', name: 'x' }]],
+        ['a filter that is not a list', [{ id: 'x', name: 'x', filters: { slot: 'hull' } }]],
+        ['no list at all', { id: 'x' }],
+    ])('skips a wishlist with %s, locally and in the cloud', async (_, wishlist) => {
+        localStorage.setItem(StorageKey.GEAR_WISHLIST, 'kept');
+        render(<BackupRestoreData />);
+        await restoreFile({
+            [StorageKey.GEAR_WISHLIST]: JSON.stringify(wishlist),
+            [StorageKey.SHIPS]: JSON.stringify(SHIPS),
+        });
+
+        await waitFor(() =>
+            expect(reuploadLocalDataToSupabase).toHaveBeenCalledWith(PROFILE_ID, {
+                restoredWishlist: [],
+            })
+        );
+        expect(localStorage.getItem(StorageKey.GEAR_WISHLIST)).toBe('kept');
+        expect(localStorage.getItem(StorageKey.SHIPS)).not.toBeNull();
+        expect(addNotification).toHaveBeenCalledWith('error', expect.stringContaining('wishlist'));
     });
 
     describe('deleting the account', () => {

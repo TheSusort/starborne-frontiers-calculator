@@ -118,6 +118,11 @@ export const fakeSupabase = (cloud: Cloud, options: FakeSupabaseOptions = {}) =>
     const chainFor = (table: string) => {
         const state: Op = { table, kind: 'select' };
         let comparesNull = false;
+        /** The error a statement resolves with before it touches any row, or null. */
+        const refused = (): { message: string } | null => {
+            if (comparesNull) return { message: 'eq compared a column with null' };
+            return options.failOn?.(state) ? { message: 'failed by the test' } : null;
+        };
         const equals = (column: string, value: unknown) => {
             state.column = column;
             state.values = [value];
@@ -195,6 +200,11 @@ export const fakeSupabase = (cloud: Cloud, options: FakeSupabaseOptions = {}) =>
                     resolve: (r: { data: Row | null; error: { message: string } | null }) => void
                 ) => {
                     ops.push({ ...state });
+                    const error = refused();
+                    if (error) {
+                        resolve({ data: null, error });
+                        return;
+                    }
                     const rows = live[table] ?? [];
                     // After an insert, `single` answers with the row that was written.
                     const written = state.payload as Row | undefined;
@@ -227,12 +237,9 @@ export const fakeSupabase = (cloud: Cloud, options: FakeSupabaseOptions = {}) =>
                 resolve: (r: { data: Row[] | null; error: { message: string } | null }) => void
             ) => {
                 ops.push({ ...state });
-                if (comparesNull) {
-                    resolve({ data: null, error: { message: 'eq compared a column with null' } });
-                    return;
-                }
-                if (options.failOn?.(state)) {
-                    resolve({ data: null, error: { message: 'failed by the test' } });
+                const refusal = refused();
+                if (refusal) {
+                    resolve({ data: null, error: refusal });
                     return;
                 }
                 if (state.kind === 'delete' && foreignKeys.length > 0) {
