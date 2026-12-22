@@ -64,6 +64,9 @@ export const UNRELEASED_CHANGES: string[] = [
     'DPS Calculator: heatmap colours now match the percentages in its legend.',
     'DPS Calculator: defense penetration chart now labels 2,500 defense as 2.5k.',
     'JSON Diff Calculator: choosing the same file again now reloads it.',
+    'Ships: filter on ships with an empty gear or implant slot.',
+    'Ships and Gear: item counts are now shorter and fit small screens.',
+    'Gear: background syncing no longer shows a message on every visit.',
     'Navigation: press Ctrl+K or choose Go to for any page or ship.',
 ];
 

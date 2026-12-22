@@ -19,6 +19,7 @@ import {
     sortRarities,
     ALL_STAT_NAMES,
 } from '../../constants';
+import { GEAR_SLOT_ORDER, IMPLANT_SLOT_ORDER } from '../../constants/gearTypes';
 import { FilterPanel, FilterConfig } from '../filters/FilterPanel';
 import { SortConfig } from '../filters/SortPanel';
 import { FilterState, usePersistedFilters } from '../../hooks/usePersistedFilters';
@@ -129,7 +130,15 @@ export const ShipInventory: React.FC<Props> = ({
     const { state, setState, clearFilters } = usePersistedFilters('ship-inventory-filters', {
         sort: { field: 'power', direction: 'desc' },
     });
-    const { getGearPiece } = useInventory();
+    const { getGearPiece, inventory, loading: inventoryLoading } = useInventory();
+    // Null while no gear has loaded: an id cannot be told from a deleted piece's yet.
+    const knownGearIds = useMemo(
+        () =>
+            inventoryLoading || inventory.length === 0
+                ? null
+                : new Set(inventory.map((piece) => piece.id)),
+        [inventory, inventoryLoading]
+    );
 
     const hasActiveFilters =
         (state.filters.factions?.length ?? 0) > 0 ||
@@ -140,6 +149,8 @@ export const ShipInventory: React.FC<Props> = ({
         (state.filters.patternShapes?.length ?? 0) > 0 ||
         state.filters.equipmentLocked ||
         state.filters.starred ||
+        state.filters.emptyGearSlots ||
+        state.filters.emptyImplantSlots ||
         searchQuery.length > 0;
 
     const setSelectedFactions = (factions: string[]) => {
@@ -191,6 +202,8 @@ export const ShipInventory: React.FC<Props> = ({
                 ...prev.filters,
                 equipmentLocked: values.includes('locked'),
                 starred: values.includes('starred'),
+                emptyGearSlots: values.includes('emptyGear'),
+                emptyImplantSlots: values.includes('emptyImplants'),
             },
         }));
     };
@@ -200,6 +213,8 @@ export const ShipInventory: React.FC<Props> = ({
     };
 
     const filteredInventory = useMemo(() => {
+        const isEmptySlot = (id: string | undefined) =>
+            !id || (knownGearIds !== null && !knownGearIds.has(id));
         return ships.filter((ship) => {
             const matchesFaction =
                 (state.filters.factions?.length ?? 0) === 0 ||
@@ -215,6 +230,12 @@ export const ShipInventory: React.FC<Props> = ({
                 ((ship.affinity && state.filters.affinities?.includes(ship.affinity)) ?? false);
             const matchesEquipmentLocked = !state.filters.equipmentLocked || ship.equipmentLocked;
             const matchesStarred = !state.filters.starred || ship.starred;
+            const matchesEmptyGear =
+                !state.filters.emptyGearSlots ||
+                GEAR_SLOT_ORDER.some((slot) => isEmptySlot(ship.equipment?.[slot]));
+            const matchesEmptyImplants =
+                !state.filters.emptyImplantSlots ||
+                IMPLANT_SLOT_ORDER.some((slot) => isEmptySlot(ship.implants?.[slot]));
             const matchesSearch =
                 searchQuery === '' ||
                 ship.name?.toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -234,11 +255,13 @@ export const ShipInventory: React.FC<Props> = ({
                 matchesAffinity &&
                 matchesEquipmentLocked &&
                 matchesStarred &&
+                matchesEmptyGear &&
+                matchesEmptyImplants &&
                 matchesTargeting &&
                 matchesSearch
             );
         });
-    }, [ships, state.filters, searchQuery]);
+    }, [ships, state.filters, searchQuery, knownGearIds]);
 
     const sortedInventory = useMemo(() => {
         const filtered = filteredInventory.filter((ship) => ship !== undefined && ship !== null);
@@ -310,11 +333,13 @@ export const ShipInventory: React.FC<Props> = ({
 
     // Calculate pagination
     const totalPages = Math.ceil(sortedInventory.length / ITEMS_PER_PAGE);
+    // The list can shrink below the open page, for example when its last item stops matching.
+    const page = Math.min(currentPage, Math.max(1, totalPages));
     const visibleItems = useMemo(() => {
-        const start = (currentPage - 1) * ITEMS_PER_PAGE;
+        const start = (page - 1) * ITEMS_PER_PAGE;
         const end = start + ITEMS_PER_PAGE;
         return sortedInventory.slice(start, end);
-    }, [sortedInventory, currentPage]);
+    }, [sortedInventory, page]);
 
     // Reset to first page when filters change
     React.useEffect(() => {
@@ -404,11 +429,15 @@ export const ShipInventory: React.FC<Props> = ({
             values: [
                 ...(state.filters.equipmentLocked ? ['locked'] : []),
                 ...(state.filters.starred ? ['starred'] : []),
+                ...(state.filters.emptyGearSlots ? ['emptyGear'] : []),
+                ...(state.filters.emptyImplantSlots ? ['emptyImplants'] : []),
             ],
             onChange: setShipStatus,
             options: [
                 { value: 'locked', label: 'Locked' },
                 { value: 'starred', label: 'Starred' },
+                { value: 'emptyGear', label: 'Empty gear slot' },
+                { value: 'emptyImplants', label: 'Empty implant slot' },
             ],
         },
         {
@@ -464,9 +493,8 @@ export const ShipInventory: React.FC<Props> = ({
             <div className="flex flex-col" data-tutorial="ships-filter-panel">
                 {sortedInventory.length > 0 && (
                     <span className="text-sm text-theme-text-secondary">
-                        Showing {visibleItems.length} of{' '}
-                        <span data-testid="ship-count">{sortedInventory.length}</span> ships
-                        {ships.length !== sortedInventory.length && ` (${ships.length} total)`}
+                        <span data-testid="ship-count">{sortedInventory.length}</span>
+                        {ships.length !== sortedInventory.length && ` of ${ships.length}`} ships
                     </span>
                 )}
                 <FilterPanel
@@ -548,7 +576,7 @@ export const ShipInventory: React.FC<Props> = ({
                     </div>
 
                     <Pagination
-                        currentPage={currentPage}
+                        currentPage={page}
                         totalPages={totalPages}
                         onPageChange={handlePageChange}
                     />

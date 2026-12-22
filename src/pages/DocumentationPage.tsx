@@ -722,6 +722,11 @@ const DocumentationPage: React.FC = () => {
                                         Filter by elemental affinity
                                     </li>
                                     <li>
+                                        <span className="text-primary">Empty Slot Filters:</span>{' '}
+                                        Under Ship Status, show ships with an empty gear or implant
+                                        slot
+                                    </li>
+                                    <li>
                                         <span className="text-primary">Equipment Lock Filter:</span>{' '}
                                         Show only ships with locked equipment
                                     </li>
