@@ -4517,8 +4517,9 @@ const DocumentationPage: React.FC = () => {
                                     <ul className="text-theme-text list-disc pl-4 space-y-1">
                                         <li>
                                             <strong>Auto-sell filter:</strong> works like the
-                                            in-game one — a piece is sold if its star rank OR its
-                                            rarity is ticked.
+                                            in-game one: a piece is sold if it matches both the star
+                                            ranks and the rarities you pick. 5 stars and Epic sells
+                                            only 5-star epics. A group you leave empty matches all.
                                         </li>
                                         <li>
                                             <strong>Always sell sets:</strong> sets you dump

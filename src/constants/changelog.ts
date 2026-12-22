@@ -44,6 +44,7 @@ export const UNRELEASED_CHANGES: string[] = [
     'Images: one image that fails to load no longer hides the next.',
     'Speed Calculator: a buff two skills grant now counts only once.',
     'Defense Calculator: duplicate buffs now count once in Theoretical EHP.',
+    'Bounty Credits: auto-sell now needs both star rank and rarity to match.',
 ];
 
 export const CHANGELOG: ChangelogEntry[] = [
