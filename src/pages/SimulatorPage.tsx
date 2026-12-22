@@ -59,6 +59,7 @@ import {
     deserializeSetup,
     serializeSetup,
     type DeserializedSetup,
+    type DroppedCell,
     type SimulatorSetup,
 } from '../utils/simulator/simulatorSetup';
 import {
@@ -93,6 +94,13 @@ const CLICK_HINT =
 
 /** From this width up the whole run bar stays pinned; below it only the summary and Run do. */
 const WIDE_QUERY = '(min-width: 640px)';
+
+const shipCount = (count: number) => `${count} ship${count === 1 ? '' : 's'}`;
+
+const droppedNotice = (count: number) =>
+    count > 0
+        ? `${shipCount(count)} in this setup could no longer be found and ${count === 1 ? 'was' : 'were'} left out.`
+        : null;
 
 const SimulatorPage: React.FC = () => {
     const { getGearPiece } = useInventory();
@@ -151,6 +159,12 @@ const SimulatorPage: React.FC = () => {
     // Whether the setup last applied to these boards lost cells to ids that did not resolve. Also
     // gates the autosave write — see it for what an unresolved id costs.
     const appliedSetupLostCellsRef = useRef(false);
+    // The setup last applied, while cells of it are missing because a ship source failed to load.
+    // Nothing is autosaved until the source is back and those cells have had another try.
+    const [incompleteSetup, setIncompleteSetup] = useState<{
+        setup: SimulatorSetup;
+        missing: DroppedCell[];
+    } | null>(null);
 
     // The cell whose stat editor is open, or null when none is. One modal for the whole
     // page, not one per cell — a placement's own overrides are looked up by side + position.
@@ -355,7 +369,7 @@ const SimulatorPage: React.FC = () => {
     };
 
     /** The one place a stored setup becomes live state. */
-    const applySetup = (result: DeserializedSetup) => {
+    const applySetup = (setup: SimulatorSetup, result: DeserializedSetup) => {
         setPlayerBoard(withoutStrayBossCells(result.playerBoard));
         setEnemyBoard(withoutStrayBossCells(result.enemyBoard));
         setPlayerSelected(undefined);
@@ -376,10 +390,12 @@ const SimulatorPage: React.FC = () => {
         setEditingSetup(true);
         setBossModePicked(false);
         appliedSetupLostCellsRef.current = result.dropped.length > 0;
+        const isIncomplete = shipSourceFailed && result.dropped.length > 0;
+        setIncompleteSetup(isIncomplete ? { setup, missing: result.dropped } : null);
         setLoadNotice(
-            result.dropped.length > 0
-                ? `${result.dropped.length} ship${result.dropped.length === 1 ? '' : 's'} in this setup could no longer be found and ${result.dropped.length === 1 ? 'was' : 'were'} left out.`
-                : null
+            isIncomplete
+                ? `${shipCount(result.dropped.length)} in this setup could not be loaded. Changes are not autosaved until your ships load.`
+                : droppedNotice(result.dropped.length)
         );
     };
 
@@ -397,22 +413,45 @@ const SimulatorPage: React.FC = () => {
         const result = deserializeSetup(stored, resolveStoredShip);
         const placed =
             Object.keys(result.playerBoard).length + Object.keys(result.enemyBoard).length;
-        if (placed > 0 || result.dropped.length === 0) pendingRestoreRef.current = null;
-        applySetup(result);
+        if (placed > 0 || result.dropped.length === 0 || shipSourceFailed)
+            pendingRestoreRef.current = null;
+        applySetup(stored, result);
         // Keyed on how many ships each source holds, not on the resolver: the resolver is rebuilt
         // every render, so depending on it would re-apply the setup on every render forever.
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [ownedShips.length, units.length, shipsLoading, unitsLoading]);
 
+    // Once a failed ship source is back, put the ships it cost the setup in their cells. Only those
+    // cells, and only while empty, so what the user changed in the meantime stays.
+    useEffect(() => {
+        if (!incompleteSetup || shipSourceFailed || shipsLoading || unitsLoading) return;
+        const result = deserializeSetup(incompleteSetup.setup, resolveStoredShip);
+        const fill = (side: Side, restored: BoardState) => (board: BoardState) => {
+            if (loadedBossShipId(board)) return board;
+            const next = { ...board };
+            for (const { side: missingSide, position } of incompleteSetup.missing) {
+                const placement = restored[position];
+                if (missingSide === side && placement && !next[position])
+                    next[position] = placement;
+            }
+            return next;
+        };
+        setPlayerBoard(fill('player', result.playerBoard));
+        setEnemyBoard(fill('enemy', result.enemyBoard));
+        appliedSetupLostCellsRef.current = result.dropped.length > 0;
+        setLoadNotice(droppedNotice(result.dropped.length));
+        setIncompleteSetup(null);
+    }, [incompleteSetup, shipSourceFailed, shipsLoading, unitsLoading, resolveStoredShip]);
+
     useEffect(() => {
         const timer = setTimeout(() => {
             // Nothing is autosaved before the first restore attempt, and a setup that lost every
             // cell is not written back while the boards are still empty: those ships may simply
-            // not have loaded, and persisting the emptiness would destroy them. A source that
-            // failed to load makes the same true of a setup that lost only some cells.
-            if (!restoreAttemptedRef.current) return;
+            // not have loaded, and persisting the emptiness would destroy them. An incomplete
+            // setup is not written back either, however many of its ships were placed.
+            if (!restoreAttemptedRef.current || incompleteSetup) return;
             const boardsEmpty = playerCount === 0 && enemyCount === 0;
-            if (appliedSetupLostCellsRef.current && (boardsEmpty || shipSourceFailed)) return;
+            if (appliedSetupLostCellsRef.current && boardsEmpty) return;
             writeAutosavedSetup(
                 serializeSetup({
                     name: AUTOSAVE_SETUP_NAME,
@@ -438,7 +477,7 @@ const SimulatorPage: React.FC = () => {
         gridMode,
         playerCount,
         enemyCount,
-        shipSourceFailed,
+        incompleteSetup,
     ]);
 
     // The one place the small grid is enforced: whatever wrote the boards (a toggle, a loaded
@@ -498,7 +537,7 @@ const SimulatorPage: React.FC = () => {
         if (!stored) return;
         // A named load is the user's choice and supersedes an autosave still waiting to restore.
         pendingRestoreRef.current = null;
-        applySetup(deserializeSetup(stored, resolveStoredShip));
+        applySetup(stored, deserializeSetup(stored, resolveStoredShip));
     };
 
     const handleDeleteSetup = (name: string) => {
