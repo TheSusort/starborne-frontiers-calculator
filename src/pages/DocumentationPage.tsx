@@ -1213,6 +1213,42 @@ const DocumentationPage: React.FC = () => {
                                 </ul>
                             </div>
 
+                            <div className="mt-4 p-4 bg-dark-lighter">
+                                <h4 className="font-semibold text-primary mb-2">
+                                    Sell Filters Tab
+                                </h4>
+                                <p className="text-theme-text mb-2">
+                                    The Sell filters tab tells you which filters to set in the game
+                                    to sell off useless gear. Each filter lists the slots, ranks,
+                                    rarities, sets, primary stats and sub stats to pick, and how
+                                    many pieces and credits it is worth. Before you sell, import
+                                    your latest game data and set both Equipped and Levelled to Hide
+                                    in the game.
+                                </p>
+                                <ul className="text-theme-text list-disc pl-4 space-y-1">
+                                    <li>
+                                        <strong>Best pieces to keep:</strong> A piece is useless
+                                        when it is not among this many best for its slot in any
+                                        role, scored as if upgraded to level 16. Each role counts
+                                        twice: once by its own stats, and once by the best mix of
+                                        those stats and speed. Gear you already use counts among the
+                                        best. The best pieces of each set for each slot and role are
+                                        always kept, and so is gear that is calibrated or part of a
+                                        loadout.
+                                    </li>
+                                    <li>
+                                        <strong>Allow up to 2% good pieces:</strong> Sells more, but
+                                        up to 2% of what a filter sells can be gear worth keeping.
+                                        Those pieces are listed so you can lock them first.
+                                    </li>
+                                    <li>
+                                        <strong>Done:</strong> Tick off filters as you go. Locked
+                                        gear is not part of the import, so the game may sell a
+                                        little less than shown.
+                                    </li>
+                                </ul>
+                            </div>
+
                             <div className="mt-4 p-4 bg-yellow-900/50 border border-yellow-700">
                                 <h4 className="font-semibold text-yellow-200 mb-2">Pro Tips</h4>
                                 <ul className="text-yellow-100 space-y-2">

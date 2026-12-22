@@ -115,4 +115,18 @@ describe('InventoryProvider cloud reads', () => {
         expect((insert?.payload as { id?: string } | undefined)?.id).toBe(added?.id);
         expect(fetchMock).not.toHaveBeenCalled();
     });
+
+    it('tells whether the last read failed, also when cached gear is shown', async () => {
+        const { view } = await mount([piece('a')], [piece('a')]);
+        expect(view.result.current.loadFailed).toBe(false);
+
+        vi.spyOn(console, 'error').mockImplementation(() => {});
+        fetchMock.mockRejectedValueOnce(new Error('offline'));
+        await act(() => view.result.current.loadInventory());
+        expect(view.result.current.inventory).toHaveLength(1);
+        expect(view.result.current.loadFailed).toBe(true);
+
+        await act(() => view.result.current.loadInventory());
+        expect(view.result.current.loadFailed).toBe(false);
+    });
 });

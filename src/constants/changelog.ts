@@ -8,6 +8,7 @@ export const UNRELEASED_CHANGES: string[] = [
     "Combat simulator: Ironclad's block now adds to Voidshade and Nebula Nullifier reductions.",
     "Combat simulator: Iridium's crit damage reduction now stacks with the Hardened set.",
     "Ship stats and autogear: Iridium's crit damage reduction now stacks with Hardened.",
+    'Gear: a new Sell filters tab lists in-game filters that sell useless gear.',
     'Ship details: gear equipped or removed there now stays after a reload.',
     'Ship details: deleting a ship now asks for confirmation first.',
     'Ships: moving gear from another ship now asks before taking it.',

@@ -108,6 +108,18 @@ function addSetBonusShare(
     }
 }
 
+/** The role's scoring baseline with this piece's stats and its share of the set bonus added. */
+export function getRoleStatsWithPiece(piece: GearPiece, role: ShipTypeName): BaseStats {
+    const percentRef = getBaseRoleStats(role);
+    const withPiece: BaseStats = { ...getScoringBaselineStats(role) };
+
+    if (piece.mainStat) addStat(piece.mainStat, withPiece, percentRef);
+    for (const sub of piece.subStats ?? []) addStat(sub, withPiece, percentRef);
+    addSetBonusShare(piece.setBonus, piece.slot, withPiece, percentRef);
+
+    return withPiece;
+}
+
 /**
  * How much this piece raises the role's scoring-baseline score
  * (`getScoringBaselineStats` — a fixed geared reference, the same for every
@@ -121,15 +133,7 @@ function addSetBonusShare(
  * `addSetBonusShare`.
  */
 export function scorePieceForRole(piece: GearPiece, role: ShipTypeName): number {
-    const percentRef = getBaseRoleStats(role);
-    const scoringBaseline = getScoringBaselineStats(role);
-    const withPiece: BaseStats = { ...scoringBaseline };
-
-    if (piece.mainStat) addStat(piece.mainStat, withPiece, percentRef);
-    for (const sub of piece.subStats ?? []) addStat(sub, withPiece, percentRef);
-    addSetBonusShare(piece.setBonus, piece.slot, withPiece, percentRef);
-
-    return calculateRoleScore(role, withPiece) - getBaselineScore(role);
+    return calculateRoleScore(role, getRoleStatsWithPiece(piece, role)) - getBaselineScore(role);
 }
 
 function makeStat(name: StatName, type: StatType, value: number): Stat {

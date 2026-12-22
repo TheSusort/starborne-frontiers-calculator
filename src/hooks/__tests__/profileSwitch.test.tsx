@@ -8,7 +8,11 @@ import { StorageKey } from '../../constants/storage';
 
 const { profile, notify, requests, upserts } = vi.hoisted(() => {
     const profile: { id: string | null; loading: boolean } = { id: null, loading: false };
-    const requests: { table: string; userId: unknown; respond: (data: unknown) => void }[] = [];
+    const requests: {
+        table: string;
+        userId: unknown;
+        respond: (data: unknown, error?: Error) => void;
+    }[] = [];
     const upserts: { result: () => Promise<{ error: Error | null }> } = {
         result: () => Promise.resolve({ error: null }),
     };
@@ -20,7 +24,7 @@ vi.mock('../../config/supabase', () => ({
     supabase: {
         from: (table: string) => {
             let userId: unknown;
-            let respond!: (value: { data: unknown; error: null }) => void;
+            let respond!: (value: { data: unknown; error: Error | null }) => void;
             const response = new Promise((resolve) => (respond = resolve));
             const chain = {
                 select: () => chain,
@@ -29,7 +33,7 @@ vi.mock('../../config/supabase', () => ({
                     requests.push({
                         table,
                         userId,
-                        respond: (data) => respond({ data, error: null }),
+                        respond: (data, error) => respond({ data, error: error ?? null }),
                     });
                     return chain;
                 },
@@ -61,12 +65,18 @@ const switchTo = async (id: string, rerender: () => void) => {
 };
 
 /** Answers every matching read, or only the `nth` one. */
-const answer = async (table: string, userId: string, data: unknown, nth?: number) => {
+const answer = async (
+    table: string,
+    userId: string,
+    data: unknown,
+    error?: Error,
+    nth?: number
+) => {
     await act(async () => {
         requests
             .filter((r) => r.table === table && r.userId === userId)
             .filter((_, i) => nth === undefined || i === nth)
-            .forEach((r) => r.respond(data));
+            .forEach((r) => r.respond(data, error));
     });
 };
 
@@ -114,9 +124,9 @@ describe('profile switch', () => {
         await act(() =>
             expect(view.result.current.addEntry({ slot: 'weapon' } as never)).rejects.toThrow()
         );
-        await answer('gear_wishlists', 'a', { entries: [{ id: 'late' }] }, 0);
+        await answer('gear_wishlists', 'a', { entries: [{ id: 'late' }] }, undefined, 0);
         expect(view.result.current.entries).toEqual([]);
-        await answer('gear_wishlists', 'a', rows.gear_wishlists, 1);
+        await answer('gear_wishlists', 'a', rows.gear_wishlists, undefined, 1);
 
         expect(view.result.current.entries).toEqual([{ id: 'wish-a' }]);
     });
@@ -179,6 +189,23 @@ describe('profile switch', () => {
         expect(view.result.current.loadouts).toEqual([]);
         expect(stored(StorageKey.LOADOUTS)).toEqual([]);
         expect(view.result.current.loading).toBe(false);
+    });
+
+    it('ignores a loadout read that fails for the previous profile', async () => {
+        const view = renderHook(() => useLoadouts());
+        await switchTo('b', view.rerender);
+        await answer('loadouts', 'b', []);
+        await answer('team_loadouts', 'b', []);
+        await answer('loadouts', 'a', null, new Error('offline'));
+
+        expect(view.result.current.loadFailed).toBe(false);
+    });
+
+    it('reports a loadout read that fails for the current profile', async () => {
+        const view = renderHook(() => useLoadouts());
+        await answer('loadouts', 'a', null, new Error('offline'));
+
+        expect(view.result.current.loadFailed).toBe(true);
     });
 
     it('drops encounter notes that arrive for the previous profile', async () => {

@@ -30,6 +30,8 @@ export const useLoadouts = () => {
     const { addNotification } = useNotification();
     const { activeProfileId, profilesLoading } = useActiveProfile();
     const [loading, setLoading] = useState(true);
+    /** The last read failed, so `loadouts` and `teamLoadouts` may be missing entries. */
+    const [loadFailed, setLoadFailed] = useState(false);
     // A read that finishes after the active profile changed is stale and writes nothing.
     const activeProfileIdRef = useRef(activeProfileId);
     useEffect(() => {
@@ -54,6 +56,7 @@ export const useLoadouts = () => {
         if (activeProfileIdRef.current !== activeProfileId) return;
         try {
             setLoading(true);
+            setLoadFailed(false);
 
             if (activeProfileId && isSupabaseSyncEnabled()) {
                 const { data: loadoutData, error: loadoutError } = await supabase
@@ -88,6 +91,8 @@ export const useLoadouts = () => {
             }
         } catch (error) {
             console.error('Error loading loadouts:', error);
+            if (activeProfileIdRef.current !== activeProfileId) return;
+            setLoadFailed(true);
             addNotification('error', 'Failed to load loadouts');
         } finally {
             if (activeProfileIdRef.current === activeProfileId) setLoading(false);
@@ -641,6 +646,7 @@ export const useLoadouts = () => {
     return {
         loadouts,
         loading,
+        loadFailed,
         addLoadout,
         updateLoadout,
         deleteLoadout,

@@ -16,6 +16,8 @@ interface InventoryContextType {
     loading: boolean;
     loadingProgress: number;
     syncing: boolean;
+    /** The last read failed, so `inventory` may be missing pieces. */
+    loadFailed: boolean;
     getGearPiece: (id: string) => GearPiece | undefined;
     addGear: (newGear: Omit<GearPiece, 'id'>) => Promise<GearPiece>;
     updateGearPiece: (id: string, updates: Partial<GearPiece>) => Promise<void>;
@@ -37,6 +39,7 @@ export const InventoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     const [loading, setLoading] = useState(false);
     const [loadingProgress, setLoadingProgress] = useState(0);
     const [syncing, setSyncing] = useState(false);
+    const [loadFailed, setLoadFailed] = useState(false);
     const [isMigrating, setIsMigrating] = useState(false);
     const [tempInventory, setTempInventory] = useState<GearPiece[]>([]);
     const [localInventory, setLocalInventory] = useState<GearPiece[]>([]);
@@ -107,6 +110,7 @@ export const InventoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
                 setLoading(true);
             }
             setLoadingProgress(0);
+            setLoadFailed(false);
 
             // First, get the total count
             const { count, error: countError } = await supabase
@@ -144,6 +148,7 @@ export const InventoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
             setLoadingProgress(100);
         } catch (error) {
             console.error('Error loading inventory:', error);
+            if (activeProfileIdRef.current === activeProfileId) setLoadFailed(true);
             addNotification('error', 'Failed to load inventory');
             // Keep existing inventory on error
         } finally {
@@ -415,6 +420,7 @@ export const InventoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
                 loading,
                 loadingProgress,
                 syncing,
+                loadFailed,
                 getGearPiece,
                 addGear,
                 updateGearPiece,
