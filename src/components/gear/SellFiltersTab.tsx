@@ -255,10 +255,10 @@ export const SellFiltersTab: React.FC<Props> = ({ inventory }) => {
                     />
                     <Checkbox
                         id="sell-filter-mistakes"
-                        label="Allow a few good pieces"
+                        label="Allow up to 2% good pieces"
                         checked={allowMistakes}
                         onChange={setAllowMistakes}
-                        helpLabel="Sells more with fewer filters, but up to 2% of what each filter sells can be gear worth keeping. Those pieces are listed so you can lock them."
+                        helpLabel="Sells more, but up to 2% of what each filter sells can be gear worth keeping. Those pieces are listed so you can lock them first."
                     />
                 </div>
                 <p role="status" className="text-sm">

@@ -1217,10 +1217,9 @@ const DocumentationPage: React.FC = () => {
                                         gear that is calibrated or part of a loadout.
                                     </li>
                                     <li>
-                                        <strong>Allow a few good pieces:</strong> Sells more with
-                                        fewer filters, but up to 2% of what a filter sells can be
-                                        gear worth keeping. Those pieces are listed so you can lock
-                                        them first.
+                                        <strong>Allow up to 2% good pieces:</strong> Sells more, but
+                                        up to 2% of what a filter sells can be gear worth keeping.
+                                        Those pieces are listed so you can lock them first.
                                     </li>
                                     <li>
                                         <strong>Done:</strong> Tick off filters as you go. Locked

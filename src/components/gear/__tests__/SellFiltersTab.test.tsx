@@ -129,7 +129,7 @@ describe('SellFiltersTab', () => {
     it('lists the good pieces a filter catches when a few are allowed', () => {
         state.loadouts = [{ equipment: { weapon: 'weak-0' } }];
         render(<SellFiltersTab inventory={[...weak(100), ...strong]} />);
-        fireEvent.click(screen.getByLabelText('Allow a few good pieces'));
+        fireEvent.click(screen.getByLabelText('Allow up to 2% good pieces'));
         expect(status()).toMatch(/^100 of 110 pieces/);
         expect(screen.getByText(/includes 1 piece worth keeping/i)).toBeTruthy();
         fireEvent.click(screen.getByRole('button', { name: 'Show pieces' }));
