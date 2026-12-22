@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { PageLayout, CollapsibleForm, Tabs } from '../../components/ui';
+import { PageLayout, CollapsibleForm, ConfirmModal, Tabs } from '../../components/ui';
 import { useLoadouts } from '../../hooks/useLoadouts';
 import { LoadoutForm } from '../../components/loadout/LoadoutForm';
 import { LoadoutList } from '../../components/loadout/LoadoutList';
@@ -22,6 +22,7 @@ export const LoadoutsPage: React.FC = () => {
     const [showForm, setShowForm] = useState(false);
     const [editingLoadout, setEditingLoadout] = useState<Loadout | null>(null);
     const [editingTeamLoadout, setEditingTeamLoadout] = useState<TeamLoadout | null>(null);
+    const [deleting, setDeleting] = useState<{ kind: 'loadout' | 'team'; id: string } | null>(null);
     const [activeTab, setActiveTab] = useState<'individual' | 'team'>('individual');
     const {
         loadouts,
@@ -141,7 +142,7 @@ export const LoadoutsPage: React.FC = () => {
                                 window.scrollTo({ top: 0, behavior: 'smooth' });
                             }}
                             onUpdate={(...args) => ignoreReported(updateLoadout(...args))}
-                            onDelete={(...args) => void deleteLoadout(...args)}
+                            onDelete={(id) => setDeleting({ kind: 'loadout', id })}
                             getGearPiece={getGearPiece}
                             availableGear={inventory}
                             onCreateClick={() => setShowForm(true)}
@@ -213,7 +214,7 @@ export const LoadoutsPage: React.FC = () => {
                                         setShowForm(false);
                                         window.scrollTo({ top: 0, behavior: 'smooth' });
                                     }}
-                                    onDelete={(...args) => void deleteTeamLoadout(...args)}
+                                    onDelete={(id) => setDeleting({ kind: 'team', id })}
                                 />
                             ))}
 
@@ -237,6 +238,20 @@ export const LoadoutsPage: React.FC = () => {
                         </div>
                     </>
                 )}
+                <ConfirmModal
+                    isOpen={deleting !== null}
+                    onClose={() => setDeleting(null)}
+                    onConfirm={() => {
+                        if (deleting?.kind === 'loadout')
+                            ignoreReported(deleteLoadout(deleting.id));
+                        if (deleting?.kind === 'team')
+                            ignoreReported(deleteTeamLoadout(deleting.id));
+                        setDeleting(null);
+                    }}
+                    title={deleting?.kind === 'team' ? 'Delete Team Loadout' : 'Delete Loadout'}
+                    message="Are you sure you want to delete this loadout? Your ships keep the gear they wear."
+                    confirmLabel="Delete"
+                />
             </PageLayout>
         </>
     );

@@ -259,12 +259,16 @@ export const useEncounterNotes = () => {
 
                 if (deleteError) throw deleteError;
 
-                // Create new formation records
+                // Other players cannot read this player's ships, so a public formation carries
+                // the ship names itself.
                 const formationRecords = encounter.formation.map((pos: ShipPosition) => {
                     return {
                         note_id: encounter.id,
                         position: pos.position,
                         ship_id: pos.shipId,
+                        ship_name: encounter.isPublic
+                            ? (ships.find((s) => s.id === pos.shipId)?.name ?? null)
+                            : null,
                         sort_order: pos.sortOrder ?? null,
                     };
                 });
@@ -285,7 +289,7 @@ export const useEncounterNotes = () => {
                 throw error;
             }
         },
-        [activeProfileId, loadEncounters, addNotification, setEncounters]
+        [activeProfileId, loadEncounters, addNotification, ships, setEncounters]
     );
 
     const deleteEncounter = useCallback(

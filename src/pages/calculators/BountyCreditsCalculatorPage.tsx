@@ -378,8 +378,8 @@ const BountyCreditsCalculatorPage: React.FC = () => {
                         <div className="lg:col-span-3 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
                             <h2 className="text-lg text-theme-text">Auto-sell</h2>
                             <p className="text-sm text-theme-text-secondary">
-                                A piece is sold if its star rank OR its rarity is picked, like the
-                                in-game filter.
+                                A piece is sold if it matches both the star ranks and the rarities
+                                you pick, like the in-game filter. Leave one empty to match all.
                             </p>
                         </div>
                         <ToggleChipGroup

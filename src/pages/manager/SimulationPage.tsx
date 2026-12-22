@@ -26,6 +26,7 @@ import { useGearLookup, useGearSets } from '../../hooks/useGear';
 import Seo from '../../components/seo/Seo';
 import { SEO_CONFIG } from '../../constants/seo';
 import { ENEMY_COUNT, ENEMY_ATTACK } from '../../constants/simulation';
+import { getEquipmentSlotLabel } from '../../constants/gearTypes';
 import { StatList } from '../../components/stats/StatList';
 
 type Slots = Partial<Record<string, string>>;
@@ -331,7 +332,7 @@ export const SimulationPage: React.FC = () => {
                 <Modal
                     isOpen={selectedSlot !== null}
                     onClose={() => setSelectedSlot(null)}
-                    title={`Select ${selectedSlot} for ${selectedShip?.name}`}
+                    title={`Select ${getEquipmentSlotLabel(selectedSlot ?? '')} for ${selectedShip?.name}`}
                 >
                     <GearInventory
                         inventory={inventory.filter(
@@ -355,7 +356,7 @@ export const SimulationPage: React.FC = () => {
                 <Modal
                     isOpen={selectedImplantSlot !== null}
                     onClose={() => setSelectedImplantSlot(null)}
-                    title={`Select ${selectedImplantSlot} for ${selectedShip?.name}`}
+                    title={`Select ${getEquipmentSlotLabel(selectedImplantSlot ?? '')} for ${selectedShip?.name}`}
                 >
                     <GearInventory
                         inventory={inventory.filter(

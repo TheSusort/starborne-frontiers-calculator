@@ -8,8 +8,7 @@ import { DamageReductionTable } from '../../components/calculator/DamageReductio
 import { DefenseSettingsPanel } from '../../components/calculator/DefenseSettingsPanel';
 import { DefenseShipCard } from '../../components/calculator/DefenseShipCard';
 import { SecurityEHPChart } from '../../components/calculator/SecurityEHPChart';
-import { computeBuffedStats } from '../../utils/calculators/defenseCalculator';
-import { holderDefencePct } from '../../utils/calculators/buffParser';
+import { computeBuffedStats, defenseBuffTotals } from '../../utils/calculators/defenseCalculator';
 import {
     simulateDefenseSurvivability,
     DefenseSurvivabilityResult,
@@ -295,24 +294,6 @@ const DefenseCalculatorPage: React.FC = () => {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [simInputKey, globalBuffs, teamActors, enemyInputs, rounds, getShipById]);
 
-    const globalBuffTotals = useMemo(
-        () => ({
-            defenseBuff: globalBuffs.reduce(
-                (sum, b) => sum + (holderDefencePct(b.parsedEffects) ?? 0) * b.stacks,
-                0
-            ),
-            incomingDamageBuff: globalBuffs.reduce(
-                (sum, b) => sum + (b.parsedEffects.incomingDamage ?? 0) * b.stacks,
-                0
-            ),
-            securityBuff: globalBuffs.reduce(
-                (sum, b) => sum + (b.parsedEffects.security ?? 0) * b.stacks,
-                0
-            ),
-        }),
-        [globalBuffs]
-    );
-
     // Theoretical EHP is a hangar-stats figure with no enemy firing, so it has no way to know a
     // gate is unmet — it counted Redeemer's below-60%-HP Defense Up II as standing from turn one and
     // read 18% high against the engine-measured figure beside it. Gated AUTO-FILLED buffs are dropped
@@ -358,34 +339,10 @@ const DefenseCalculatorPage: React.FC = () => {
                         (gatedBuffsByConfig.get(c.id) ?? []).map((g) => g.buffId)
                     );
                     const countedBuffs = c.buffs.filter((b) => !gatedIds.has(b.id));
-                    return [
-                        c.id,
-                        {
-                            defenseBuff:
-                                globalBuffTotals.defenseBuff +
-                                countedBuffs.reduce(
-                                    (sum, b) =>
-                                        sum + (holderDefencePct(b.parsedEffects) ?? 0) * b.stacks,
-                                    0
-                                ),
-                            incomingDamageBuff:
-                                globalBuffTotals.incomingDamageBuff +
-                                countedBuffs.reduce(
-                                    (sum, b) =>
-                                        sum + (b.parsedEffects.incomingDamage ?? 0) * b.stacks,
-                                    0
-                                ),
-                            securityBuff:
-                                globalBuffTotals.securityBuff +
-                                countedBuffs.reduce(
-                                    (sum, b) => sum + (b.parsedEffects.security ?? 0) * b.stacks,
-                                    0
-                                ),
-                        },
-                    ];
+                    return [c.id, defenseBuffTotals([...globalBuffs, ...countedBuffs])];
                 })
             ),
-        [configs, globalBuffTotals, gatedBuffsByConfig]
+        [configs, globalBuffs, gatedBuffsByConfig]
     );
 
     // Ranking now reads the MEASURED figure from the survivability sim, not the static formula —
