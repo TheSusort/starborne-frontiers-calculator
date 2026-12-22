@@ -194,11 +194,13 @@ export const GearInventory: React.FC<Props> = ({
     }, [filteredInventory, state.sort]);
 
     const totalPages = Math.ceil(sortedInventory.length / ITEMS_PER_PAGE);
+    // The list can shrink below the open page, for example when its last item stops matching.
+    const page = Math.min(currentPage, Math.max(1, totalPages));
     const visibleItems = useMemo(() => {
-        const start = (currentPage - 1) * ITEMS_PER_PAGE;
+        const start = (page - 1) * ITEMS_PER_PAGE;
         const end = start + ITEMS_PER_PAGE;
         return sortedInventory.slice(start, end);
-    }, [sortedInventory, currentPage]);
+    }, [sortedInventory, page]);
 
     React.useEffect(() => {
         setCurrentPage(1);
@@ -431,7 +433,7 @@ export const GearInventory: React.FC<Props> = ({
                     </div>
 
                     <Pagination
-                        currentPage={currentPage}
+                        currentPage={page}
                         totalPages={totalPages}
                         onPageChange={handlePageChange}
                     />
