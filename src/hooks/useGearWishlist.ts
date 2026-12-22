@@ -92,20 +92,28 @@ export const useGearWishlist = () => {
         [activeProfileId]
     );
 
-    /** Writes `updatedEntries` optimistically, rolling back if the upsert fails. */
+    /** Writes `updatedEntries` optimistically. A refused write is rolled back and the list read
+     *  again, since a read under way during the edit was discarded. After a newer edit or a profile
+     *  switch there is nothing of this edit left to undo. */
     const commit = useCallback(
         async (updatedEntries: WishlistEntry[]) => {
             const previous = entries;
-            editCountRef.current += 1;
+            const editNumber = (editCountRef.current += 1);
             void setEntries(updatedEntries);
             try {
                 await upsertToSupabase(updatedEntries);
             } catch (error) {
-                void setEntries(previous); // rollback
+                if (
+                    editCountRef.current === editNumber &&
+                    activeProfileIdRef.current === activeProfileId
+                ) {
+                    void setEntries(previous);
+                    void loadEntries();
+                }
                 throw error;
             }
         },
-        [entries, setEntries, upsertToSupabase]
+        [activeProfileId, entries, loadEntries, setEntries, upsertToSupabase]
     );
 
     /** Adds `added` and removes `replaceIds` in one write; placement is `insertWishlistEntries`'. */

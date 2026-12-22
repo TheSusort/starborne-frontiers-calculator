@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { WishlistEntry } from '../types/wishlist';
 
 /**
  * A restore file is user-supplied and crosses a trust boundary, so the sections
@@ -25,4 +26,37 @@ export const backupInventorySchema = z.array(backupGearSchema);
 export const parseBackupInventory = (raw: unknown): unknown[] | null => {
     const result = backupInventorySchema.safeParse(raw);
     return result.success ? (raw as unknown[]) : null;
+};
+
+const statFilterSchema = z.array(z.looseObject({ name: z.string() })).optional();
+
+/** The parts of a wishlist entry the app reads without checking. Stat, set and role names are not
+ *  looked up here, so a file from another version still restores. */
+const backupWishlistSchema = z.array(
+    z.looseObject({
+        id: z.string().min(1),
+        name: z.string(),
+        filters: z.looseObject({
+            slot: z.array(z.string()).optional(),
+            stars: z.array(z.number()).optional(),
+            rarity: z.array(z.string()).optional(),
+            setBonus: z.array(z.string()).optional(),
+            mainStat: statFilterSchema,
+            subStats: statFilterSchema,
+            subStatsMin: z.number().optional(),
+        }),
+        target: z.looseObject({ kind: z.string() }).optional(),
+        group: z.string().optional(),
+    })
+);
+
+/** The wishlist section of a backup, or null when the app cannot consume it. Callers must skip a
+ *  null section rather than store it. */
+export const parseBackupWishlist = (section: string): WishlistEntry[] | null => {
+    try {
+        const raw: unknown = JSON.parse(section);
+        return backupWishlistSchema.safeParse(raw).success ? (raw as WishlistEntry[]) : null;
+    } catch {
+        return null;
+    }
 };

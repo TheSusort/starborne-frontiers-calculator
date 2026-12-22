@@ -13,19 +13,9 @@ import {
     pruneSupabaseDataNotInLocal,
 } from '../../services/userDataService';
 import type { WishlistEntry } from '../../types/wishlist';
-import { parseBackupInventory } from '../../schemas/backupData';
+import { parseBackupInventory, parseBackupWishlist } from '../../schemas/backupData';
 
 const BACKUP_KEYS = Object.values(StorageKey);
-
-/** The wishlist section of a backup; empty when the file has none or it is unreadable. */
-const parseWishlist = (section: string | undefined): WishlistEntry[] => {
-    try {
-        const entries: unknown = JSON.parse(section ?? '[]');
-        return Array.isArray(entries) ? (entries as WishlistEntry[]) : [];
-    } catch {
-        return [];
-    }
-};
 
 /**
  * Inventory is cached in IndexedDB; every other backup key is a localStorage
@@ -208,9 +198,23 @@ export const BackupRestoreData: React.FC = () => {
                 // below compares the cloud against LOCAL state, so naming a section
                 // that failed to write would delete the very rows the backup carried.
                 const restoredSections: string[] = [];
+                let restoredWishlist: WishlistEntry[] = [];
 
                 for (const [key, value] of Object.entries(normalizedBackup)) {
                     if (!value) continue;
+
+                    if (key === StorageKey.GEAR_WISHLIST) {
+                        const wishlist = parseBackupWishlist(value);
+                        if (!wishlist) {
+                            console.error(`Backup section ${key} is not a valid wishlist`);
+                            addNotification(
+                                'error',
+                                'The backup file’s gear wishlist is unreadable and was skipped'
+                            );
+                            continue;
+                        }
+                        restoredWishlist = wishlist;
+                    }
 
                     const cacheKey = indexedDbCacheKey(key, activeProfileId);
                     if (!cacheKey) {
@@ -250,9 +254,7 @@ export const BackupRestoreData: React.FC = () => {
                         // rejected insert after an already-committed delete, which
                         // emptied cloud gear and ships outright (#504).
                         const incomplete = await reuploadLocalDataToSupabase(activeProfileId, {
-                            restoredWishlist: parseWishlist(
-                                normalizedBackup[StorageKey.GEAR_WISHLIST]
-                            ),
+                            restoredWishlist,
                         });
 
                         // Only now that every row in the backup exists remotely is
