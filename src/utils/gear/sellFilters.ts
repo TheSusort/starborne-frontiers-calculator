@@ -12,8 +12,9 @@ import {
     SELL_FILTER_STATS,
 } from '../../constants/sellFilter';
 import { gearSellPrice } from '../bountyCredits';
+import { calculateRoleScore } from '../autogear/priorityScore';
 import { expectedUpgrade } from './expectedUpgrade';
-import { scorePieceForRole } from './roleSlotCoverage';
+import { getRoleStatsWithPiece } from './roleSlotCoverage';
 
 const ROLES = Object.keys(SHIP_TYPES) as ShipTypeName[];
 const MAX_FILTERS = 8;
@@ -53,7 +54,7 @@ export interface SellPlan {
 
 export interface ScoredPiece {
     piece: GearPiece;
-    /** One score per role, for the piece as expected at level 16. */
+    /** Two scores per role, see `scoreForRole`, for the piece as expected at level 16. */
     scores: number[];
 }
 
@@ -69,12 +70,23 @@ export interface SellPlanOptions {
 
 export const filterStat = (stat: Stat): FilterStat => `${stat.name}:${stat.type}`;
 
+/**
+ * The role's own score, and that score times speed. Most role formulas leave speed out, but acting
+ * earlier helps any ship, so the second one finds the best mix of speed and the role's stats: a
+ * percent more speed is worth as much as a percent more of the score.
+ */
+const scoreForRole = (piece: GearPiece, role: ShipTypeName): number[] => {
+    const stats = getRoleStatsWithPiece(piece, role);
+    const score = calculateRoleScore(role, stats);
+    return [score, score * stats.speed];
+};
+
 export const scoreGear = (inventory: readonly GearPiece[]): ScoredPiece[] =>
     inventory
         .filter((piece) => isGearSlotName(piece.slot))
         .map((piece) => {
             const upgraded = expectedUpgrade(piece);
-            return { piece, scores: ROLES.map((role) => scorePieceForRole(upgraded, role)) };
+            return { piece, scores: ROLES.flatMap((role) => scoreForRole(upgraded, role)) };
         });
 
 const groupBy = <T>(items: readonly T[], keyOf: (item: T) => string): T[][] => {
@@ -89,18 +101,16 @@ const groupBy = <T>(items: readonly T[], keyOf: (item: T) => string): T[][] => {
 };
 
 /**
- * The ids of the best pieces: `keepPerRole` for each slot and role, and one for each set, slot and
- * role. The second rule is there because the score only sees a set's stats, and sets such as Boost
+ * The ids of the best pieces by each score: `keepPerRole` for each slot, and one for each set and
+ * slot. The second rule is there because the score only sees a set's stats, and sets such as Boost
  * and Leech have none.
  */
 export const findGearToKeep = (gear: readonly ScoredPiece[], keepPerRole: number): Set<string> => {
     const keep = new Set<string>();
     const keepBest = (group: ScoredPiece[], count: number) => {
-        ROLES.forEach((_, role) => {
+        group[0].scores.forEach((_, i) => {
             [...group]
-                .sort(
-                    (a, b) => b.scores[role] - a.scores[role] || (a.piece.id < b.piece.id ? -1 : 1)
-                )
+                .sort((a, b) => b.scores[i] - a.scores[i] || (a.piece.id < b.piece.id ? -1 : 1))
                 .slice(0, count)
                 .forEach(({ piece }) => keep.add(piece.id));
         });

@@ -215,4 +215,42 @@ describe('findGearToKeep', () => {
         const keep = findGearToKeep(scoreGear([...strong, ...boost]), 5);
         expect(boost.map((p) => keep.has(p.id))).toEqual([true, false, false]);
     });
+
+    it.each(['ATTACKER', 'DEBUFFER', 'DEFENDER_SECURITY'] as const)(
+        'keeps the best mix of speed and the stats of a role that does not score speed (%s)',
+        (role) => {
+            const stat = { ATTACKER: 'attack', DEBUFFER: 'hacking', DEFENDER_SECURITY: 'security' }[
+                role
+            ];
+            const type = role === 'ATTACKER' ? 'percentage' : 'flat';
+            const piece = (id: string, subStats: [string, string, number][]): GearPiece => ({
+                id,
+                slot: 'weapon',
+                level: 16,
+                stars: 6,
+                rarity: 'legendary',
+                mainStat: { name: 'attack', type: 'flat', value: 1000 },
+                subStats: subStats.map(
+                    ([name, statType, value]) => ({ name, type: statType, value }) as Stat
+                ),
+                setBonus: null,
+            });
+            const slow = Array.from({ length: 30 }, (_, i) =>
+                piece(`slow${i}`, [
+                    [stat, type, 12],
+                    ['hp', 'flat', 100],
+                ])
+            );
+            // Faster than the mix, so a ranking on speed alone would not tell them apart.
+            const onlyFast = Array.from({ length: 30 }, (_, i) =>
+                piece(`fast${i}`, [['speed', 'flat', 15]])
+            );
+            const mix = piece('mix', [
+                [stat, type, 11],
+                ['speed', 'flat', 14],
+            ]);
+            const keep = findGearToKeep(scoreGear([...slow, ...onlyFast, mix]), 5);
+            expect(keep.has('mix')).toBe(true);
+        }
+    );
 });
