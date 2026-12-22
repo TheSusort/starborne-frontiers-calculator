@@ -26,7 +26,7 @@ import { SHIP_DETAILS_TUTORIAL } from '../../constants/tutorialSteps';
 import { ShipShowcase } from '../../components/ship/ShipShowcase';
 import { ShipSkills } from '../../components/ship/ShipSkills';
 
-export const ShipDetailsPage: React.FC = () => {
+const ShipDetails: React.FC = () => {
     const [hoveredGear, setHoveredGear] = useState<GearPiece | null>(null);
     const [isFormVisible, setIsFormVisible] = useState(false);
     const [editingShip, setEditingShip] = useState<Ship | undefined>(undefined);
@@ -330,6 +330,12 @@ export const ShipDetailsPage: React.FC = () => {
             </Modal>
         </>
     );
+};
+
+/** Keyed by ship, so an open edit form or dialog never carries over to another ship's page. */
+export const ShipDetailsPage: React.FC = () => {
+    const { shipId } = useParams<{ shipId: string }>();
+    return <ShipDetails key={shipId} />;
 };
 
 export default ShipDetailsPage;

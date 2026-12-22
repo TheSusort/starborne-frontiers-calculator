@@ -42,7 +42,7 @@ const QuickJumpPanel: React.FC<PanelProps> = ({ navigationLinks, onClose }) => {
 
     useEffect(() => {
         activeRef.current?.scrollIntoView?.({ block: 'nearest', behavior: 'instant' });
-    }, [active]);
+    }, [active, results]);
 
     const goTo = (index: number) => {
         const destination = results[index];
@@ -123,13 +123,18 @@ interface Props {
     navigationLinks: NavigationItem[];
 }
 
-/** A search box for pages and the player's own ships. Cmd+K or Ctrl+K opens and closes it. */
+/**
+ * A search box for pages and the player's own ships. Cmd+K or Ctrl+K opens and closes it, but does
+ * not open it over another dialog: the arcade reads its keys from the window, so it would take the
+ * typing.
+ */
 export const QuickJump: React.FC<Props> = ({ isOpen, onOpenChange, navigationLinks }) => {
     useEffect(() => {
         const handleKeyDown = (event: KeyboardEvent) => {
             if (event.key.toLowerCase() !== 'k' || event.shiftKey || event.altKey) return;
             if (event.metaKey === event.ctrlKey) return;
             event.preventDefault();
+            if (!isOpen && document.querySelector('[aria-modal="true"]')) return;
             onOpenChange(!isOpen);
         };
         document.addEventListener('keydown', handleKeyDown);

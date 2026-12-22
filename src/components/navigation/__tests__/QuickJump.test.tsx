@@ -74,6 +74,17 @@ describe('QuickJump', () => {
         expect(location()).toBe('/autogear?shipId=s1');
     });
 
+    it('does not open over another dialog', () => {
+        renderAt('/gear');
+        const other = document.body.appendChild(document.createElement('div'));
+        other.setAttribute('aria-modal', 'true');
+        shortcut({ metaKey: true });
+        expect(screen.queryByRole('combobox')).toBeNull();
+        other.remove();
+        shortcut({ metaKey: true });
+        expect(input()).toBeTruthy();
+    });
+
     it('goes to the clicked result', () => {
         renderAt('/gear');
         shortcut({ metaKey: true });
