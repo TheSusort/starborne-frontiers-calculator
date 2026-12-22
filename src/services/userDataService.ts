@@ -795,19 +795,20 @@ export async function reuploadLocalDataToSupabase(
  */
 const ID_PAGE_SIZE = 1000;
 
-async function readAllRows<T>(
+export async function readAllRows<T>(
     table: string,
     columns: string,
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     filter: (query: any) => any,
-    orderBy: readonly string[] = ['id']
+    orderBy: readonly string[] = ['id'],
+    client: SupabaseClient = supabase
 ): Promise<T[]> {
     const rows: T[] = [];
     for (let from = 0; ; from += ID_PAGE_SIZE) {
         const ordered = orderBy.reduce(
             // eslint-disable-next-line @typescript-eslint/no-explicit-any
             (query: any, column) => query.order(column),
-            filter(supabase.from(table).select(columns))
+            filter(client.from(table).select(columns))
         );
         const { data, error } = await ordered.range(from, from + ID_PAGE_SIZE - 1);
         if (error) throw error;

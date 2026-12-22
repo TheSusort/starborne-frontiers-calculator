@@ -14,6 +14,7 @@ import {
     engineeringRecords,
     upsertEngineeringStats,
     pruneEngineeringStatsNotNamed,
+    readAllRows,
 } from '../services/userDataService';
 import { tryEncodeGearStats } from './gear/statsCodec';
 import { normaliseShipFields } from './ship/normaliseShipFields';
@@ -259,6 +260,39 @@ export const migratePlayerData = async (
 };
 
 /**
+ * Gear rows one delete removes. Every row removed also makes Postgres look for it in the ship and
+ * loadout tables that reference it, so a larger batch risks the statement timeout.
+ */
+const GEAR_DELETE_BATCH_SIZE = 100;
+
+/**
+ * Deletes the user's cloud gear that `inventory` does not name. The references to it on ships and
+ * in loadouts go with it (`ON DELETE CASCADE`), so `inventory` must be the whole inventory.
+ */
+const deleteGearNotIn = async (
+    userId: string,
+    inventory: GearPiece[],
+    client: SupabaseClient
+): Promise<void> => {
+    const kept = new Set(inventory.map((item) => item.id));
+    const stored = await readAllRows<{ id: string }>(
+        'inventory_items',
+        'id',
+        (query) => query.eq('user_id', userId),
+        ['id'],
+        client
+    );
+    const sold = stored.map((row) => row.id).filter((id) => !kept.has(id));
+    for (let i = 0; i < sold.length; i += GEAR_DELETE_BATCH_SIZE) {
+        const { error } = await client
+            .from('inventory_items')
+            .delete()
+            .in('id', sold.slice(i, i + GEAR_DELETE_BATCH_SIZE));
+        if (error) throw error;
+    }
+};
+
+/**
  * Creates Supabase records from migrated local data when a user signs up
  * Should be called after successful authentication for a new user
  * @param userId - The Supabase user ID
@@ -327,30 +361,6 @@ export const syncMigratedDataToSupabase = async (
 
             if (validInventory.length > 0) {
                 // Process inventory in batches to avoid timeouts
-
-                // get existing inventory items
-                const { data: existingInventory } = await supabase
-                    .from('inventory_items')
-                    .select('id')
-                    .eq('user_id', userId);
-
-                // find any deleted inventory items
-                const deletedInventory = existingInventory?.filter(
-                    (item) => !validInventory.some((s) => s.id === item.id)
-                );
-
-                // delete any deleted inventory items in batches
-                if (deletedInventory && deletedInventory.length > 0) {
-                    const deletedIds = deletedInventory.map((item) => item.id);
-                    for (let i = 0; i < deletedIds.length; i += BATCH_SIZE) {
-                        const batchIds = deletedIds.slice(i, i + BATCH_SIZE);
-                        const { error: deleteInventoryError } = await supabase
-                            .from('inventory_items')
-                            .delete()
-                            .in('id', batchIds);
-                        if (deleteInventoryError) throw deleteInventoryError;
-                    }
-                }
 
                 // Clear calibration on all existing inventory items before upserting
                 // (avoids FK issues when ships are deleted/re-inserted in Step 2)
@@ -1026,7 +1036,19 @@ export const syncMigratedDataToSupabase = async (
             console.error('Error migrating autogear teams:', error);
         }
 
-        return { success: true };
+        // Step 10: Remove gear the player no longer has, once everything else is written. A
+        // failure leaves extra gear behind, never missing gear, and the next sync retries it.
+        let soldGearLeft = false;
+        if (inventory.some((item) => !!item.id)) {
+            try {
+                await deleteGearNotIn(userId, inventory, supabase);
+            } catch (error) {
+                console.error('Error removing sold gear:', error);
+                soldGearLeft = true;
+            }
+        }
+
+        return { success: true, soldGearLeft };
     } catch (error) {
         console.error('Error syncing migrated data to Supabase:', error);
         return { success: false, error };

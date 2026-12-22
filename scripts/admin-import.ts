@@ -78,7 +78,9 @@ const main = async () => {
     }
 
     const { ships, inventory, engineeringStats } = result.data;
-    console.log(`Parsed: ${ships.length} ships, ${inventory.length} gear/implants, ${engineeringStats.stats.length} engineering entries`);
+    console.log(
+        `Parsed: ${ships.length} ships, ${inventory.length} gear/implants, ${engineeringStats.stats.length} engineering entries`
+    );
 
     // Sync to Supabase for target user
     console.log(`Syncing data to user ${user.email}...`);
@@ -97,6 +99,9 @@ const main = async () => {
 
     if (syncResult.success) {
         console.log('Import completed successfully!');
+        if (syncResult.soldGearLeft) {
+            console.warn('Some sold gear could not be removed. Run the import again to retry.');
+        }
     } else {
         console.error('Sync failed:', syncResult.error);
         process.exit(1);
