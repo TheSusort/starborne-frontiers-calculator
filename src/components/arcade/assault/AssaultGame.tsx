@@ -720,6 +720,7 @@ const AssaultRun: React.FC<AssaultGameProps> = ({ onClose }) => {
         audioRef.current?.setEnabled(soundRef.current);
         const controls = createPilotInput(canvas, {
             active: () => phaseRef.current === 'playing' && stateRef.current?.stage !== 'dead',
+            device: deviceRef.current,
             onDevice: setDevice,
             onPause: () => (phaseRef.current === 'paused' ? resume() : pause()),
         });

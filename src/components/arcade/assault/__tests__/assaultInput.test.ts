@@ -332,3 +332,18 @@ it('reports the device in use when it changes', () => {
     pointer('pointermove', { x: 5 });
     expect(devices).toEqual(['touch', 'keyboard', 'mouse']);
 });
+
+it('goes by the device it is given until another is used', () => {
+    controls.dispose();
+    devices = [];
+    controls = createPilotInput(element, {
+        active: () => true,
+        device: 'touch',
+        onDevice: (d) => devices.push(d),
+    });
+    expect(controls.device).toBe('touch');
+    finger('pointerdown', { x: 1, y: 1 });
+    expect(devices).toEqual([]);
+    key('keydown', 'd');
+    expect(controls.device).toBe('keyboard');
+});

@@ -60,12 +60,15 @@ export function keyBelongsToFocus(key: string): boolean {
 export function usePanel(panel: RefObject<HTMLElement>, onEscape?: () => void): void {
     const escape = useRef(onEscape);
     escape.current = onEscape;
-    const held = useRef(false);
+    const pressed = useRef<KeyboardEvent | null>(null);
     useDialog(
         panel,
         true,
         useCallback(() => {
-            if (!held.current) escape.current?.();
+            // Stopped before it is answered: the answer may close this panel, and React then takes its
+            // listeners down before the event has gone on.
+            if (escape.current) pressed.current?.stopPropagation();
+            if (!pressed.current?.repeat) escape.current?.();
         }, [])
     );
     useEffect(() => {
@@ -73,7 +76,7 @@ export function usePanel(panel: RefObject<HTMLElement>, onEscape?: () => void): 
         // Read on the way down, as handling the key may take `onEscape` away.
         const claim = (e: KeyboardEvent) => {
             owned = e.key === 'Escape' && !!escape.current;
-            held.current = e.repeat;
+            pressed.current = e;
         };
         const keep = (e: KeyboardEvent) => {
             if (owned) e.stopPropagation();

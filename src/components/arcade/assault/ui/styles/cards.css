@@ -791,10 +791,11 @@
     }
 }
 
-/* Upright, the ship flies low across the whole width, so the radio hangs below the boss bar. */
+/* Upright, the ship flies low across the whole width, so the radio hangs below the boss bar, its
+   weapons and the hint about them. */
 @media (orientation: portrait) {
     .assault-comms {
-        top: calc(156px + var(--safe-t));
+        top: calc(212px + var(--safe-t));
         bottom: auto;
         transform-origin: left top;
     }
@@ -802,6 +803,6 @@
 
 @media (orientation: portrait) and (min-width: 761px) {
     .assault-comms {
-        top: calc(232px + var(--safe-t));
+        top: calc(300px + var(--safe-t));
     }
 }

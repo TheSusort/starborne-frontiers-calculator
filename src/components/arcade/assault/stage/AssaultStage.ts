@@ -640,7 +640,8 @@ export class AssaultStage implements Reacting {
         const alarm = low > 0 ? (0.16 + 0.3 * low) * (0.45 + 0.55 * heartbeat) : 0;
         post.damage = Math.max(damage, alarm);
         post.damageColor.copy(alarm > damage ? HULL_ALARM : reactions.tint);
-        const stasis = run && abilityActive(run, 'stasis') ? 1 : 0;
+        // A run can end or reach its draft with the field still up.
+        const stasis = run && !this.mode && abilityActive(run, 'stasis') ? 1 : 0;
         post.stasis += (stasis - post.stasis) * Math.min(1, realDt * 5);
         const bend = 0.008 + damage * 0.05 + depth * 0.05 + rig.shaking * 0.02 + pulse * 0.035;
         post.aberration = calm ? 0 : bend;

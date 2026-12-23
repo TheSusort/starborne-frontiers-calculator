@@ -47,6 +47,8 @@ export interface PilotOptions {
     /** Whether the ship can be flown right now. Steering and held buttons are followed anyway, so a
      *  finger or button already down when flight begins counts. */
     active: () => boolean;
+    /** The device to go by until one is used; the mouse when left out. */
+    device?: PilotDevice;
     /** The device last used, whenever it changes. */
     onDevice?: (device: PilotDevice) => void;
     /** The gamepad's start button. */
@@ -85,12 +87,12 @@ interface Finger {
  */
 export function createPilotInput(
     element: HTMLElement,
-    { active, onDevice, onPause }: PilotOptions
+    { active, device: initial = 'mouse', onDevice, onPause }: PilotOptions
 ) {
     const state: PilotInput = { nx: 0, ny: 0, paint: false, roll: 0, ability: false };
     let tuning = DEFAULT_TUNING;
     const held = new Set<string>();
-    let device: PilotDevice = 'mouse';
+    let device = initial;
     let finger: Finger | null = null;
     let lastTap = Number.NEGATIVE_INFINITY;
     /** Which way the ship last moved sideways, for a roll without a direction. */

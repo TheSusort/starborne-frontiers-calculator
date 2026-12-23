@@ -54,7 +54,8 @@ export default defineConfig({
                     'sw-redirect.js',
                     '**/*/index.html',
                     `**/${THREE_CHUNK}-*.js`,
-                    '**/{shipSprites,shipModelLoader,shipLighting,ShipModelView,AssaultGame}-*.js',
+                    '**/{shipSprites,shipModelLoader,shipLighting,ShipModelView}-*.js',
+                    '**/AssaultGame-*.{js,css}',
                 ],
                 // Precache all built assets
                 globPatterns: ['**/*.{js,css,html,ico,png,svg,webp,woff,woff2}'],
