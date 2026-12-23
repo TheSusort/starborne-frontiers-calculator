@@ -124,6 +124,21 @@ function accentColor(faction: string): number {
     return (r << 16) | (g << 8) | b;
 }
 
+/** Works the menus from a gamepad: a press is the key it stands for, and Enter also presses the
+ *  button in focus. `fallback` answers Enter when no button has it. */
+function pressMenuKey(key: string, fallback: (() => void) | null): void {
+    const focused = document.activeElement ?? document.body;
+    if (key === 'Enter' && focused instanceof HTMLButtonElement) focused.click();
+    else if (key === 'Enter' && fallback) fallback();
+    else {
+        for (const type of ['keydown', 'keyup']) {
+            focused.dispatchEvent(
+                new KeyboardEvent(type, { key, bubbles: true, cancelable: true })
+            );
+        }
+    }
+}
+
 /** What plays over the canvas once and then goes. */
 type Card =
     | { kind: 'sector'; id: number; sector: number; fork: boolean }
@@ -341,6 +356,8 @@ const AssaultRun: React.FC<AssaultGameProps> = ({ onClose }) => {
     );
 
     const grazedAtRef = useRef(0);
+    /** A saved run was picked up and has not flown on into a sector yet. */
+    const resumedRef = useRef(false);
     const deadAtRef = useRef(0);
     const titleTimerRef = useRef(0);
     useEffect(() => () => window.clearTimeout(titleTimerRef.current), []);
@@ -448,6 +465,8 @@ const AssaultRun: React.FC<AssaultGameProps> = ({ onClose }) => {
                     break;
                 }
                 case 'player-dead':
+                    // Its end is not something to come back from by reloading.
+                    clearRun();
                     deadAtRef.current = performance.now();
                     controlsRef.current?.rumble(1, 500);
                     say('player-dead', true);
@@ -493,7 +512,9 @@ const AssaultRun: React.FC<AssaultGameProps> = ({ onClose }) => {
                 setCard({ kind: 'sector', id: ++idRef.current, sector, fork });
                 const first = sector === 0 && !coachLearned(coachRef.current?.seen ?? {});
                 const teach = deviceRef.current === 'touch' ? 'teach-touch' : 'teach';
-                say(first ? teach : `sector-${sectorAt(sector).theme}`, true);
+                const cue = first ? teach : (`sector-${sectorAt(sector).theme}` as const);
+                say(resumedRef.current ? 'saved-run' : cue, true);
+                resumedRef.current = false;
             }
             // Nobody was looking when the fight began.
             if (document.hidden || !document.hasFocus()) pause();
@@ -548,6 +569,7 @@ const AssaultRun: React.FC<AssaultGameProps> = ({ onClose }) => {
         controlsRef.current?.centre();
         const arrive = () => {
             grazedAtRef.current = 0;
+            resumedRef.current = false;
             stateRef.current = createAssault({
                 seed: newSeed(),
                 ability: abilityOfRole(flown?.type),
@@ -560,8 +582,14 @@ const AssaultRun: React.FC<AssaultGameProps> = ({ onClose }) => {
 
     /** Goes on with the saved run, in the ship that flew it while the fleet still has it. */
     const continueRun = useCallback(() => {
-        if (!storedRun || !stageRef.current || phaseRef.current === 'warp') return;
-        const { state, shipId } = storedRun;
+        if (!stageRef.current || phaseRef.current === 'warp') return;
+        // Read again, as another tab may have flown on with it since the hangar opened.
+        const stored = readRun();
+        if (!stored) {
+            setStoredRun(null);
+            return;
+        }
+        const { state, shipId } = stored;
         const flown = fleet.find((s) => s.id === shipId) ?? squadRef.current.pilot;
         if (flown) setSelectedId(flown.id);
         audioRef.current?.prime();
@@ -577,8 +605,8 @@ const AssaultRun: React.FC<AssaultGameProps> = ({ onClose }) => {
             stateRef.current = state;
             setFinished(null);
         });
-        say('saved-run', true);
-    }, [fleet, jumpTo, say, sendSquad, startMusic, storedRun, wingmenOf]);
+        resumedRef.current = true;
+    }, [fleet, jumpTo, sendSquad, startMusic, wingmenOf]);
 
     const openHangar = useCallback(() => {
         stateRef.current = null;
@@ -681,11 +709,12 @@ const AssaultRun: React.FC<AssaultGameProps> = ({ onClose }) => {
 
     /** Puts a new stage where the lost one was in the run. */
     const restoreStage = useCallback(
-        (stage: AssaultStage, state: AssaultState) => {
+        (stage: AssaultStage) => {
             const { pilot: flown, wingmen: wings } = squadRef.current;
             const jump = jumpRef.current;
             if (jump && !jump.arrived) jump.arrive();
-            const now = stateRef.current ?? state;
+            const now = stateRef.current;
+            if (!now) return;
             sendSquad(flown, wings);
             stage.enterSector(now.sector);
             void stage.castSector(now.sector, () => stateRef.current?.sector === now.sector);
@@ -723,6 +752,7 @@ const AssaultRun: React.FC<AssaultGameProps> = ({ onClose }) => {
             device: deviceRef.current,
             onDevice: setDevice,
             onPause: () => (phaseRef.current === 'paused' ? resume() : pause()),
+            onMenu: (key) => pressMenuKey(key, phaseRef.current === 'paused' ? resume : null),
         });
         controlsRef.current = controls;
         applySettings(settingsRef.current);
@@ -732,7 +762,8 @@ const AssaultRun: React.FC<AssaultGameProps> = ({ onClose }) => {
         observer.observe(root);
 
         let prepare = 0;
-        if (stateRef.current) restoreStage(stage, stateRef.current);
+        // A jump out of the hangar has no run yet, but is about to.
+        if (stateRef.current || jumpRef.current) restoreStage(stage);
         else {
             stage.openHangar();
             prepare = window.setTimeout(() => {
@@ -804,6 +835,7 @@ const AssaultRun: React.FC<AssaultGameProps> = ({ onClose }) => {
             const before = state?.time ?? 0;
             const audio = audioRef.current;
             audio?.music.clock(musicClock);
+            controls.poll();
             const p = phaseRef.current;
             if (p === 'playing' && state && realDt > 0) play(state, realDt);
             const running = p === 'playing' || p === 'paused';
@@ -894,7 +926,21 @@ const AssaultRun: React.FC<AssaultGameProps> = ({ onClose }) => {
         void stage?.showShip(toStage(pilot)).then(() => {
             if (stageRef.current === stage) stage.preloadCast(0);
         });
-    }, [phase, stageReady, pilot, toStage]);
+    }, [phase, stageReady, canvasKey, pilot, toStage]);
+
+    // A run that is left, by closing the game or the tab, still counts for the best on this device.
+    useEffect(() => {
+        const keepBest = () => {
+            if (stateRef.current && phaseRef.current !== 'over') {
+                writeAssaultBest(assaultResult(stateRef.current));
+            }
+        };
+        window.addEventListener('pagehide', keepBest);
+        return () => {
+            window.removeEventListener('pagehide', keepBest);
+            keepBest();
+        };
+    }, []);
 
     // A reload for a stale chunk waits for the hangar, so it never ends a run.
     useEffect(() => holdChunkReload(phase !== 'hangar'), [phase]);
@@ -933,10 +979,16 @@ const AssaultRun: React.FC<AssaultGameProps> = ({ onClose }) => {
         };
     }, [pause]);
 
+    const leaveTimerRef = useRef(0);
     // The browser's Back pauses a flight, and leaves from everywhere else. A run left in the
     // middle of a sector waits in the hangar as it was when the sector began.
     useEffect(() => {
-        const enter = () => window.history.pushState({ ...window.history.state }, '');
+        const entered = () => (window.history.state as { assault?: boolean } | null)?.assault;
+        const enter = () => {
+            if (entered()) return;
+            window.history.pushState({ ...window.history.state, assault: true }, '');
+        };
+        window.clearTimeout(leaveTimerRef.current);
         enter();
         const onBack = () => {
             const p = phaseRef.current;
@@ -946,7 +998,14 @@ const AssaultRun: React.FC<AssaultGameProps> = ({ onClose }) => {
             } else onClose();
         };
         window.addEventListener('popstate', onBack);
-        return () => window.removeEventListener('popstate', onBack);
+        return () => {
+            window.removeEventListener('popstate', onBack);
+            // Closed by other means than Back, the game takes its own entry with it. A remount that
+            // follows at once keeps the entry instead.
+            leaveTimerRef.current = window.setTimeout(() => {
+                if (entered()) window.history.back();
+            });
+        };
     }, [onClose, pause]);
 
     // Panels keep the Escape that is theirs, so what arrives here is the flight's or the hangar's.
@@ -1004,7 +1063,7 @@ const AssaultRun: React.FC<AssaultGameProps> = ({ onClose }) => {
         <GameShell busy={!stageReady}>
             <div ref={rootRef} tabIndex={-1} className="absolute inset-0 outline-none">
                 <canvas
-                    key={canvasKey}
+                    key={`canvas-${canvasKey}`}
                     ref={canvasRef}
                     className={`absolute inset-0 h-full w-full touch-none ${
                         phase === 'playing' && !touch ? 'cursor-none' : ''

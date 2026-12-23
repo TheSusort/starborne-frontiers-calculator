@@ -13,6 +13,7 @@ let controls: PilotControls;
 let active: boolean;
 let devices: PilotDevice[];
 let pauses: number;
+let menu: string[];
 
 interface PointerInit {
     x?: number;
@@ -60,10 +61,12 @@ beforeEach(() => {
     active = true;
     devices = [];
     pauses = 0;
+    menu = [];
     controls = createPilotInput(element, {
         active: () => active,
         onDevice: (d) => devices.push(d),
         onPause: () => pauses++,
+        onMenu: (key) => menu.push(key),
     });
 });
 afterEach(() => {
@@ -251,39 +254,74 @@ describe('keyboard', () => {
 });
 
 describe('gamepad', () => {
-    const pad = (axes: number[], pressed: number[]) =>
+    interface FakePad {
+        axes?: number[];
+        pressed?: number[];
+    }
+    const plug = (...pads: FakePad[]) =>
         vi.stubGlobal('navigator', {
-            getGamepads: () => [
-                {
+            getGamepads: () =>
+                pads.map(({ axes = [0, 0], pressed = [] }, index) => ({
+                    index,
                     connected: true,
                     mapping: 'standard',
                     axes,
                     buttons: Array.from({ length: 16 }, (_, i) => ({
                         pressed: pressed.includes(i),
                     })),
-                },
-            ],
+                })),
         });
+    const frame = () => {
+        controls.poll();
+        controls.update(0.1, 0);
+    };
 
     it('steers with the stick, up being up, past a dead zone', () => {
-        pad([0.1, 0.05], []);
-        controls.update(0.1, 0);
+        plug({ axes: [0.1, 0.05] });
+        frame();
         expect(controls.state).toMatchObject({ nx: 0, ny: 0 });
-        pad([1, -1], []);
-        controls.update(0.1, 0);
+        plug({ axes: [1, -1] });
+        frame();
         expect(controls.state.nx).toBeGreaterThan(0.1);
         expect(controls.state.ny).toBeGreaterThan(0.1);
         expect(devices).toEqual(['gamepad']);
     });
 
     it('paints while held and acts once per press', () => {
-        pad([0, 0], [0, 1, 3, 9]);
-        controls.update(0.01, 0);
+        plug({ pressed: [0, 1, 3] });
+        frame();
         expect(controls.state).toMatchObject({ paint: true, ability: true });
         expect(controls.state.roll).not.toBe(0);
         controls.take();
-        controls.update(0.01, 0);
+        frame();
         expect(controls.state).toMatchObject({ paint: true, ability: false, roll: 0 });
+        plug({ pressed: [9] });
+        frame();
+        frame();
+        expect(pauses).toBe(1);
+    });
+
+    it('listens to every pad plugged in', () => {
+        plug({}, { axes: [1, 0], pressed: [3] });
+        frame();
+        expect(controls.state.nx).toBeGreaterThan(0.1);
+        expect(controls.state.ability).toBe(true);
+    });
+
+    it('works the menus instead while the ship cannot be flown, and start resumes', () => {
+        active = false;
+        plug({ pressed: [0, 15] });
+        frame();
+        expect(menu).toEqual(['ArrowRight', 'Enter']);
+        plug({ axes: [0, 1] });
+        frame();
+        frame();
+        plug({ pressed: [1, 3] });
+        frame();
+        expect(menu).toEqual(['ArrowRight', 'Enter', 'ArrowDown', 'Escape']);
+        expect(controls.state).toMatchObject({ roll: 0, ability: false });
+        plug({ pressed: [9] });
+        frame();
         expect(pauses).toBe(1);
     });
 });

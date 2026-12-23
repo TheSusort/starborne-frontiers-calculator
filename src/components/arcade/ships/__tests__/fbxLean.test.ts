@@ -219,6 +219,25 @@ describe('fetchLeanFbx', () => {
         expect(asked).not.toContain(undefined);
     });
 
+    it('reports progress for every piece of a stretch as it arrives', async () => {
+        const onProgress = vi.fn();
+        vi.stubGlobal('fetch', async (_: string, init?: RequestInit) => {
+            const r = range(init);
+            const bytes = whole.slice(Number(r?.[1]), Number(r?.[2]) + 1);
+            const half = bytes.length >> 1;
+            const body = new ReadableStream<Uint8Array>({
+                start(controller) {
+                    controller.enqueue(bytes.slice(0, half));
+                    controller.enqueue(bytes.slice(half));
+                    controller.close();
+                },
+            });
+            return new Response(body, { status: 206 });
+        });
+        await fetchLeanFbx('x', { onProgress });
+        expect(onProgress).toHaveBeenCalledTimes(4);
+    });
+
     it.each([
         ['ignores ranges', () => new Response(whole)],
         [

@@ -133,6 +133,8 @@ export const HangarPanel: React.FC<HangarPanelProps> = ({
     const visible = useMemo(() => filterFleet(ordered, query, faction), [ordered, query, faction]);
     const index = visible.findIndex((s) => s.id === selectedId);
     const current = index >= 0 ? visible[index] : null;
+    // Without any ships the game flies one of its own.
+    const ready = current !== null || ships.length === 0;
 
     const onSelectRef = useRef(onSelect);
     onSelectRef.current = onSelect;
@@ -160,7 +162,7 @@ export const HangarPanel: React.FC<HangarPanelProps> = ({
         else if (e.key === 'ArrowDown' && columns.current > 1) browse(columns.current);
         else if (e.key !== 'Enter') return;
         else if (!e.repeat && resume) onResume?.();
-        else if (!e.repeat && current) onLaunch();
+        else if (!e.repeat && ready) onLaunch();
         e.preventDefault();
     };
     useEffect(() => {
@@ -249,7 +251,7 @@ export const HangarPanel: React.FC<HangarPanelProps> = ({
                         variant={resume ? 'secondary' : 'primary'}
                         size="lg"
                         onClick={onLaunch}
-                        disabled={!current}
+                        disabled={!ready}
                     >
                         {resume ? 'New run' : 'Launch'}
                     </Button>

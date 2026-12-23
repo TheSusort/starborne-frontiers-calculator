@@ -204,6 +204,17 @@ describe('HangarPanel', () => {
         expect(onLaunch).toHaveBeenCalledOnce();
     });
 
+    it('launches without any ships, but not while a search finds none', () => {
+        const { unmount } = render(<Hangar ships={[]} />);
+        expect(button('Launch')).toBeEnabled();
+        fireEvent.keyDown(window, { key: 'Enter' });
+        expect(onLaunch).toHaveBeenCalledOnce();
+        unmount();
+        render(<Hangar ships={[ship(0)]} />);
+        fireEvent.change(screen.getByRole('textbox'), { target: { value: 'nothing like it' } });
+        expect(button('Launch')).toBeDisabled();
+    });
+
     it('moves the focus with the arrow keys, also onto a tile far out of view', () => {
         render(<Hangar ships={Array.from({ length: 400 }, (_, i) => ship(i))} />);
         press('ArrowRight');

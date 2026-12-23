@@ -53,6 +53,10 @@ export interface PilotOptions {
     onDevice?: (device: PilotDevice) => void;
     /** The gamepad's start button. */
     onPause?: () => void;
+    /** A gamepad press while the ship cannot be flown, as the key it stands for in a menu. */
+    onMenu?: (
+        key: 'ArrowLeft' | 'ArrowRight' | 'ArrowUp' | 'ArrowDown' | 'Enter' | 'Escape'
+    ) => void;
 }
 
 const clamp1 = (n: number) => Math.max(-1, Math.min(1, n));
@@ -72,6 +76,17 @@ const ABILITY_KEYS = new Set(['e', 'f']);
 
 /** Standard-mapping gamepad buttons. */
 const PAD = { paint: [0, 7], roll: [1, 4, 5], ability: [2, 3, 6], pause: [9] } as const;
+/** The stick pushed right over, as buttons of its own. */
+const STICK = { up: 100, down: 101, left: 102, right: 103 } as const;
+const STICK_PRESS = 0.6;
+const PAD_MENU = [
+    ['ArrowUp', [12, STICK.up]],
+    ['ArrowDown', [13, STICK.down]],
+    ['ArrowLeft', [14, STICK.left]],
+    ['ArrowRight', [15, STICK.right]],
+    ['Enter', [0]],
+    ['Escape', [1]],
+] as const;
 
 interface Finger {
     id: number;
@@ -87,7 +102,7 @@ interface Finger {
  */
 export function createPilotInput(
     element: HTMLElement,
-    { active, device: initial = 'mouse', onDevice, onPause }: PilotOptions
+    { active, device: initial = 'mouse', onDevice, onPause, onMenu }: PilotOptions
 ) {
     const state: PilotInput = { nx: 0, ny: 0, paint: false, roll: 0, ability: false };
     let tuning = DEFAULT_TUNING;
@@ -102,7 +117,9 @@ export function createPilotInput(
     let elsewhere = 0;
     let keyPaint = false;
     let padPaint = false;
-    let padDown = new Set<number>();
+    let padDown: ReadonlySet<number> = new Set();
+    let stick: readonly [number, number] = [0, 0];
+    let usedPad = -1;
     /** Locks painted when last asked, and seconds since they grew. */
     let locks = 0;
     let sinceLock = 0;
@@ -226,33 +243,42 @@ export function createPilotInput(
         state.ability = false;
     };
 
-    /** The stick's push this frame, after reading the pad's buttons. */
-    const readPad = (): readonly [number, number] => {
+    /** Reads every gamepad as one: all their buttons, and the stick pushed furthest. */
+    const poll = () => {
         const pads = typeof navigator.getGamepads === 'function' ? navigator.getGamepads() : [];
-        const pad = [...pads].find((p) => p?.connected && p.mapping === 'standard');
-        if (!pad) {
-            padPaint = false;
-            return [0, 0];
-        }
         const down = new Set<number>();
-        pad.buttons.forEach((b, i) => {
-            if (b.pressed) down.add(i);
-        });
-        const [x = 0, y = 0] = pad.axes;
-        const push = Math.hypot(x, y);
-        const live = push > STICK_DEAD_ZONE;
-        if (down.size > 0 || live) noteDevice('gamepad');
-        const pressed = (codes: readonly number[]) =>
-            codes.some((i) => down.has(i) && !padDown.has(i));
-        padPaint = PAD.paint.some((i) => down.has(i));
-        if (pressed(PAD.roll)) roll(live ? x : 0);
-        if (pressed(PAD.ability)) ability();
-        if (pressed(PAD.pause)) onPause?.();
+        let push = 0;
+        stick = [0, 0];
+        for (const pad of pads) {
+            if (!pad?.connected || pad.mapping !== 'standard') continue;
+            pad.buttons.forEach((b, i) => {
+                if (b.pressed) down.add(i);
+            });
+            const [x = 0, y = 0] = pad.axes;
+            const far = Math.hypot(x, y);
+            if (far > STICK_DEAD_ZONE || pad.buttons.some((b) => b.pressed)) usedPad = pad.index;
+            if (far <= Math.max(push, STICK_DEAD_ZONE)) continue;
+            push = far;
+            // The dead zone's edge is zero, so the ship never jumps as the stick leaves it.
+            const gain = (Math.min(1, far) - STICK_DEAD_ZONE) / (1 - STICK_DEAD_ZONE) / far;
+            stick = [x * gain, -y * gain];
+        }
+        if (stick[0] < -STICK_PRESS) down.add(STICK.left);
+        if (stick[0] > STICK_PRESS) down.add(STICK.right);
+        if (stick[1] > STICK_PRESS) down.add(STICK.up);
+        if (stick[1] < -STICK_PRESS) down.add(STICK.down);
+        if (down.size > 0 || push > 0) noteDevice('gamepad');
+        const before = padDown;
+        // Set before anything is answered, so a press counts once whatever it sets off.
         padDown = down;
-        if (!live) return [0, 0];
-        // The dead zone's edge is zero, so the ship never jumps as the stick leaves it.
-        const gain = (Math.min(1, push) - STICK_DEAD_ZONE) / (1 - STICK_DEAD_ZONE) / push;
-        return [x * gain, -y * gain];
+        const pressed = (codes: readonly number[]) =>
+            codes.some((i) => down.has(i) && !before.has(i));
+        padPaint = PAD.paint.some((i) => down.has(i));
+        if (pressed(PAD.pause)) onPause?.();
+        else if (active()) {
+            if (pressed(PAD.roll)) roll(stick[0]);
+            if (pressed(PAD.ability)) ability();
+        } else for (const [key, codes] of PAD_MENU) if (pressed(codes)) onMenu?.(key);
     };
 
     window.addEventListener('pointermove', onMove);
@@ -272,12 +298,13 @@ export function createPilotInput(
         tune(next: PilotTuning): void {
             tuning = next;
         },
+        /** Reads the gamepads; once a frame in every phase, before `update`. */
+        poll,
         /** Moves the pointer for the keys and stick held, and settles whether the ship paints.
          *  Once a frame; `painted` is how many locks the ship holds. */
         update(dt: number, painted: number): void {
-            const [stickX, stickY] = readPad();
-            let x = stickX * STICK_SPEED;
-            let y = stickY * STICK_SPEED;
+            let x = stick[0] * STICK_SPEED;
+            let y = stick[1] * STICK_SPEED;
             for (const key of held) {
                 x += (STEER[key]?.[0] ?? 0) * KEY_SPEED;
                 y += (STEER[key]?.[1] ?? 0) * KEY_SPEED;
@@ -313,8 +340,8 @@ export function createPilotInput(
         /** A short rumble on the pad in use, where the browser has one. */
         rumble(strength: number, ms: number): void {
             if (device !== 'gamepad' || typeof navigator.getGamepads !== 'function') return;
-            const pad = [...navigator.getGamepads()].find((p) => p?.connected);
-            const motor = (pad as { vibrationActuator?: GamepadHapticActuator } | undefined)
+            const pad = navigator.getGamepads()[usedPad];
+            const motor = (pad as { vibrationActuator?: GamepadHapticActuator } | null | undefined)
                 ?.vibrationActuator;
             void motor
                 ?.playEffect?.('dual-rumble', {

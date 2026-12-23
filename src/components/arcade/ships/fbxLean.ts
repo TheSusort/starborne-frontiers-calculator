@@ -253,9 +253,7 @@ export async function fetchLeanFbx(
             void response.body?.cancel();
             return null;
         }
-        const bytes = new Uint8Array(await response.arrayBuffer());
-        onProgress?.();
-        return bytes;
+        return readAll(response, onProgress);
     };
     try {
         const head = await part(0, HEAD_BYTES);
