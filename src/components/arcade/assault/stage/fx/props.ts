@@ -3,6 +3,7 @@ import type { SectorTheme } from '../../../../../utils/arcade/assault/sectors';
 import type { AssaultState } from '../../../../../utils/arcade/assault/types';
 import type { Frame, StageContext } from '../contracts';
 import { createDrones } from './propsDrones';
+import { createFork } from './propsFork';
 import { Halos } from './propsHalos';
 import { createNodes } from './propsNodes';
 import { createReticle } from './propsReticle';
@@ -12,15 +13,19 @@ import { createSeekers } from './propsSeekers';
 import type { PropKit, PropPart, PropUniforms } from './propsShared';
 import { createSpars } from './propsSpars';
 import { Trails } from './propsTrails';
+import { warmUp } from './warm';
 
 export interface Props {
     group: THREE.Group;
     setSector(theme: SectorTheme, accent: number): void;
+    /** The player's faction, worn by the point of the crosshair. */
     setPlayerColor(color: number): void;
-    /** Builds every prop's shaders and pipelines, so none stalls the frame it first appears in.
-     *  `scene` must hold this group and its lights, fog and environment. It ends with a short
-     *  blocking draw: call it while a hitch goes unseen. */
-    prepare(scene: THREE.Scene, camera: THREE.Camera): Promise<void>;
+    /** Readies every prop's shaders while a hitch goes unseen; see `warmUp`. */
+    prepare(
+        scene: THREE.Scene,
+        camera: THREE.Camera,
+        target?: THREE.WebGLRenderTarget
+    ): Promise<void>;
     /** Every frame after the simulation stepped. `aimPoint` is where the pointer ray meets
      *  z = -AIM_DEPTH. */
     update(state: AssaultState, frame: Frame, aimPoint: THREE.Vector3): void;
@@ -36,14 +41,14 @@ export function createProps(ctx: StageContext): Props {
         uTime: { value: 0 },
         uBeat: { value: 0 },
         uAccent: { value: new THREE.Color(ctx.accent) },
-        uPlayer: { value: new THREE.Color(0x4dd8ff) },
         uPixel: { value: 0.0013 },
     };
     const low = ctx.quality === 'low';
     const halos = new Halos(uniforms);
     const trails = new Trails(uniforms, low);
-    const kit: PropKit = { uniforms, halos, trails, low };
+    const kit: PropKit = { ctx, uniforms, halos, trails, low };
     const nodes = createNodes(kit);
+    const reticle = createReticle(kit);
     const parts: PropPart[] = [
         createDrones(kit),
         createSeekers(kit),
@@ -51,7 +56,8 @@ export function createProps(ctx: StageContext): Props {
         createRocks(kit),
         createSpars(kit),
         createRings(kit),
-        createReticle(kit, ctx.renderer),
+        createFork(kit),
+        reticle,
     ];
     const group = new THREE.Group();
     group.name = 'props';
@@ -65,60 +71,11 @@ export function createProps(ctx: StageContext): Props {
             uniforms.uAccent.value.setHex(accent);
             for (const part of parts) part.setSector?.(theme);
         },
-        setPlayerColor(color) {
-            uniforms.uPlayer.value.setHex(color);
-        },
-        async prepare(scene, camera) {
-            const { renderer, quality } = ctx;
-            // Programs and GPU pipelines depend on the target they draw to: this one is of the
-            // same make as the post chain's.
-            const target = new THREE.WebGLRenderTarget(1, 1, {
-                type: THREE.HalfFloatType,
-                samples: quality === 'low' ? 0 : 4,
-            });
-            const bound = renderer.getRenderTarget();
-            renderer.setRenderTarget(target);
-            const compiling = renderer.compileAsync(group, camera, scene);
-            renderer.setRenderTarget(bound);
-            await compiling;
-            // The driver finishes a pipeline only when something is drawn with it, so one instance
-            // of everything goes through.
-            const shown = group.visible;
-            const before: (() => void)[] = [];
-            group.visible = true;
-            group.traverse((o) => {
-                if (!(o instanceof THREE.Mesh)) return;
-                const mesh = o as THREE.Mesh | THREE.InstancedMesh;
-                const { visible, geometry } = mesh;
-                mesh.visible = true;
-                if (mesh instanceof THREE.InstancedMesh) {
-                    const { count } = mesh;
-                    mesh.count = 1;
-                    before.push(() => {
-                        mesh.count = count;
-                        mesh.visible = visible;
-                    });
-                } else if (geometry instanceof THREE.InstancedBufferGeometry) {
-                    const { instanceCount } = geometry;
-                    geometry.instanceCount = 1;
-                    before.push(() => {
-                        geometry.instanceCount = instanceCount;
-                        mesh.visible = visible;
-                    });
-                } else {
-                    before.push(() => void (mesh.visible = visible));
-                }
-            });
-            renderer.setRenderTarget(target);
-            renderer.render(scene, camera);
-            renderer.setRenderTarget(bound);
-            for (const restore of before) restore();
-            group.visible = shown;
-            target.dispose();
-        },
+        setPlayerColor: (color) => reticle.setPlayerColor(color),
+        prepare: (scene, camera, target) => warmUp(ctx, group, scene, camera, target),
         update(state, frame, aimPoint) {
             uniforms.uTime.value = frame.time;
-            uniforms.uBeat.value = frame.reducedMotion ? 0 : frame.beat;
+            uniforms.uBeat.value = frame.reducedMotion || ctx.reduceFlashes ? 0 : frame.beat;
             ctx.renderer.getDrawingBufferSize(size);
             uniforms.uPixel.value =
                 2 / (frame.camera.projectionMatrix.elements[5] * Math.max(1, size.y));

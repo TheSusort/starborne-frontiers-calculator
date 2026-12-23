@@ -3,6 +3,9 @@ import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { NOISE_GLSL } from '../glsl';
 import { nextRandom } from '../../../../../utils/arcade/rng';
 import type { Frame, QualityTier, StageContext } from '../contracts';
+import type { BeatWaves } from './beatWaves';
+import type { BeltVista } from './beltVista';
+import type { Blackout } from './blackout';
 
 /** Where a layer's rocks end up behind the camera before they start again far ahead. */
 const BEHIND = 60;
@@ -61,7 +64,7 @@ const LAYERS: readonly Layer[] = [
     {
         // The belt itself: a river of rock below and to the sides, thinning out above.
         count: { low: 320, medium: 1100, high: 2100 },
-        detail: { low: 1, medium: 2, high: 3 },
+        detail: { low: 1, medium: 1, high: 2 },
         length: 1100,
         pace: 1,
         radius: [0.8, 9],
@@ -94,8 +97,8 @@ const LAYERS: readonly Layer[] = [
     },
     {
         // Gravel at the edge of sight.
-        count: { low: 500, medium: 1800, high: 3600 },
-        detail: { low: 0, medium: 1, high: 1 },
+        count: { low: 300, medium: 1000, high: 2200 },
+        detail: { low: 0, medium: 0, high: 0 },
         length: 1900,
         pace: 0.3,
         radius: [1.2, 8],
@@ -219,7 +222,7 @@ const VERTEX = /* glsl */ `
 const FRAGMENT = /* glsl */ `
     uniform samplerCube uSky;
     uniform vec3 uSun, uPlanet;
-    uniform float uHaze, uTime;
+    uniform float uHaze, uTime, uLevel, uEclipse, uBar;
     varying vec3 vWorld, vNormal2, vObject;
     varying vec3 vMood;
     varying float vCavity;
@@ -256,28 +259,36 @@ const FRAGMENT = /* glsl */ `
         // them all in silhouette.
         float sun = dot(n, normalize(uSun + vec3(0., .2, .55)));
         float lit = smoothstep(-.04, .22, sun) * max(sun, 0.);
-        vec3 c = rock * vec3(1., .72, .43) * lit * 4.9 * mix(.65, 1., vCavity);
+        float day = 1. - uEclipse;
+        vec3 c = rock * vec3(1., .72, .43) * lit * 4.9 * mix(.65, 1., vCavity) * day;
         // Starlight and nebula from all round, and the planet's glow from the left.
         c += rock * mix(vec3(.07, .14, .17), vec3(.16, .25, .28), n.y * .5 + .5) * open * 1.5;
-        c += rock * vec3(.55, .62, .52) * max(dot(n, vec3(-.86, .28, .42)), 0.) * open * .62;
+        c += rock * vec3(.55, .62, .52) * max(dot(n, vec3(-.86, .28, .42)), 0.) * open * .62 * day;
         // Dust on the silhouette lights up when the sun stands behind it.
-        float edge = pow(1. - max(dot(n, v), 0.), 4.);
+        float edge = pow(clamp(1. - dot(n, v), 0., 1.), 4.);
         float behind = pow(max(dot(-v, uSun), 0.), 3.);
-        c += vec3(1., .68, .34) * edge * (.05 + .95 * behind) * smoothstep(-.5, .3, sun) * .8;
-        // A few carry seams of ice.
+        c += vec3(1., .68, .34) * edge * (.05 + .95 * behind) * smoothstep(-.5, .3, sun) * .8 * day;
+        // A few carry seams of ice, which answer the music's bars.
         float seam = smoothstep(.035, .0, abs(grit - .52)) * step(.93, vMood.z);
-        c += vec3(.1, .5, .55) * seam * (.25 + lit);
-        float haze = 1. - exp(-pow(dist * uHaze, 1.35));
+        c += vec3(.1, .5, .55) * seam * (.25 + lit * day + .55 * uBar);
+        c *= uLevel;
+        // With the sun gone, only edges turned to the burning limb still catch fire.
+        float turned = dot(n, uSun);
+        c += vec3(1.1, .38, .09) * edge * (.12 + .88 * behind) * smoothstep(-.1, .5, turned) * uEclipse * 1.3;
+        c += rock * vec3(.95, .36, .11) * max(turned + .15, 0.) * open * uEclipse * .55;
+        float far = dist * uHaze;
+        float haze = 1. - exp(-pow(far, 1.35));
         vec3 dir = -v;
-        vec3 air = textureLod(uSky, dir, 5.5).rgb;
-        air += vec3(1., .6, .28) * pow(max(dot(dir, uSun), 0.), 24.) * .22;
+        vec3 air = textureLod(uSky, dir, 5.5).rgb * uLevel;
+        air += vec3(1., .6, .28) * pow(max(dot(dir, uSun), 0.), 24.) * .22 * uLevel * day;
         // The planet is not in the baked sky, so the air in front of it takes its own tone.
-        air = mix(air, vec3(.045, .1, .11), smoothstep(.78, .86, dot(dir, uPlanet)));
+        vec3 tone = mix(vec3(.045, .1, .11) * uLevel, vec3(.010, .008, .009), uEclipse);
+        air = mix(air, tone, smoothstep(.78, .86, dot(dir, uPlanet)));
         c = mix(c, air, haze);
         // Rocks sink into the dust bank under the belt.
         float sunk = smoothstep(-40., -150., vWorld.y) * smoothstep(60., 260., dist);
-        c = mix(c, air * .3 + vec3(.002, .008, .01), sunk * .8);
-        gl_FragColor = vec4(c, 1.);
+        c = mix(c, air * .3 + vec3(.002, .008, .01) * uLevel, sunk * .8);
+        gl_FragColor = vec4(max(c, 0.), 1.);
     }`;
 
 export interface BeltRocks {
@@ -290,8 +301,9 @@ export interface BeltRocks {
 export function createBeltRocks(
     ctx: StageContext,
     sky: THREE.CubeTexture,
-    sun: THREE.Vector3,
-    planet: THREE.Vector3
+    vista: BeltVista,
+    blackout: Blackout,
+    waves: BeatWaves
 ): BeltRocks {
     const group = new THREE.Group();
     const rng = { rngState: 0xbe17 };
@@ -304,8 +316,11 @@ export function createBeltRocks(
             uScroll: { value: 0 },
             uLength: { value: layer.length },
             uSky: { value: sky },
-            uSun: { value: sun },
-            uPlanet: { value: planet },
+            uSun: { value: vista.sun },
+            uPlanet: { value: vista.planet },
+            uLevel: blackout.light,
+            uEclipse: vista.eclipse,
+            uBar: waves.bar,
             uHaze: { value: 1 / (layer.pace < 1 ? 1050 : 620) },
         };
         const material = new THREE.ShaderMaterial({

@@ -232,9 +232,9 @@ const ArcadePage: React.FC = () => {
                     <HowTo game="assault">
                         <p>
                             Your cannons fire by themselves; you steer, aim and stay alive. Destroy
-                            the boss&apos;s four shield nodes before you can hurt it. After every
-                            boss you pick one of three upgrades. Your ship&apos;s role decides its
-                            special ability.
+                            a boss&apos;s four weapons to open its core: each one you take out ends
+                            one of its attacks. After every boss you pick one of three upgrades.
+                            Your ship&apos;s role decides its special ability.
                         </p>
                         <ul className="list-inside list-disc space-y-1">
                             <li>
@@ -244,10 +244,10 @@ const ArcadePage: React.FC = () => {
                             <li>
                                 <strong>Hold the left button or Space</strong> to paint targets, let
                                 go to launch missiles. On a touch screen a finger paints while it is
-                                down
+                                down and the missiles leave by themselves
                             </li>
                             <li>
-                                <strong>Right button, Shift, or a double tap</strong> is a barrel
+                                <strong>Right button, Q, or a second finger</strong> is a barrel
                                 roll that bounces shots back
                             </li>
                             <li>
@@ -255,7 +255,8 @@ const ArcadePage: React.FC = () => {
                                 once it is charged
                             </li>
                             <li>
-                                <strong>P or Esc</strong> pauses, <strong>M</strong> toggles sound
+                                <strong>P or Esc</strong> pauses, <strong>M</strong> toggles sound.
+                                A gamepad works too
                             </li>
                         </ul>
                     </HowTo>

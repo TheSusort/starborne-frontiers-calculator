@@ -18,6 +18,8 @@ export interface StreakOptions {
     exposure: number;
     /** World units of slow sideways swirl. */
     swirl: number;
+    /** A shared uniform their light is multiplied by. */
+    light?: { value: number };
 }
 
 export interface Streaks {
@@ -61,6 +63,7 @@ export function createStreaks(options: StreakOptions): Streaks {
         uTail: { value: 0 },
         uA: { value: new THREE.Vector3(...options.colorA) },
         uB: { value: new THREE.Vector3(...options.colorB) },
+        uLight: options.light ?? { value: 1 },
     };
     const material = new THREE.ShaderMaterial({
         uniforms,
@@ -71,7 +74,7 @@ export function createStreaks(options: StreakOptions): Streaks {
         toneMapped: false,
         vertexShader: /* glsl */ `
             attribute vec4 seed;
-            uniform float uDistance, uTime, uTail;
+            uniform float uDistance, uTime, uTail, uLight;
             uniform vec3 uA, uB;
             varying vec3 vColor;
             varying vec2 vAt;
@@ -96,16 +99,17 @@ export function createStreaks(options: StreakOptions): Streaks {
                 float far = smoothstep(${length.toFixed(1)}, ${(length * 0.55).toFixed(1)}, front - head.z);
                 float close = smoothstep(0., 14., front - head.z);
                 vColor = mix(uA, uB, step(.6, fract(seed.w * 7.31))) * far * close * clamp(half0 / drawn, 0., 1.) *
-                    (.6 + .4 * sin(uTime * 5. * seed.w + seed.z));
+                    (.6 + .4 * sin(uTime * 5. * seed.w + seed.z)) * uLight;
                 vAt = position.xy;
             }`,
         fragmentShader: /* glsl */ `
             varying vec3 vColor;
             varying vec2 vAt;
             void main() {
-                float across = 1. - abs(vAt.x);
+                // Multisampling reads a little past a sliver's edge, hence the clamp.
+                float across = max(1. - abs(vAt.x), 0.);
                 float along = vAt.y * vAt.y * smoothstep(1., .9, vAt.y);
-                gl_FragColor = vec4(vColor * across * across * along, 1.);
+                gl_FragColor = vec4(max(vColor * across * across * along, 0.), 1.);
             }`,
     });
     const mesh = new THREE.Mesh(geometry, material);

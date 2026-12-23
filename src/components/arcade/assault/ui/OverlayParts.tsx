@@ -66,7 +66,26 @@ export const Dial: React.FC<DialProps> = ({ value, className = '', children }) =
     </span>
 );
 
-/** One key or button of the controls lists. */
-export const KeyCap: React.FC<{ children: React.ReactNode }> = ({ children }) => (
-    <kbd className="assault-key">{children}</kbd>
-);
+/** Names that `KeyCap` draws as a mouse, with the button in question filled in. */
+const MOUSE: Record<string, { label: string; button: string | null }> = {
+    mouse: { label: 'Mouse', button: null },
+    'mouse-left': { label: 'Left mouse button', button: 'M9.2 2.2A6.4 6.4 0 0 0 3.6 8.6V10h5.6z' },
+    'mouse-right': {
+        label: 'Right mouse button',
+        button: 'M10.8 2.2a6.4 6.4 0 0 1 5.6 6.4V10h-5.6z',
+    },
+};
+
+/** One key or button: its name, or a mouse for `mouse`, `mouse-left` and `mouse-right`. */
+export const KeyCap: React.FC<{ children: string | number }> = ({ children }) => {
+    const mouse = typeof children === 'string' ? MOUSE[children] : undefined;
+    if (!mouse) return <kbd className="assault-key">{children}</kbd>;
+    return (
+        <kbd className="assault-key assault-key-mouse">
+            <svg viewBox="0 0 20 26" role="img" aria-label={mouse.label}>
+                <rect x="2.4" y="1" width="15.2" height="24" rx="7.6" />
+                {mouse.button ? <path d={mouse.button} /> : <path d="M10 6v5" />}
+            </svg>
+        </kbd>
+    );
+};

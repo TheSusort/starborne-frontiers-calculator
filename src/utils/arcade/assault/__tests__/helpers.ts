@@ -1,4 +1,4 @@
-import { ARENA_X, ARENA_Y, ASSAULT_STEP } from '../constants';
+import { ARENA_X, ARENA_Y, ASSAULT_STEP, BOSS_Z } from '../constants';
 import { chaseAim, createAssault, stepAssault, type AssaultOptions } from '../sim';
 import type {
     AssaultEvent,
@@ -10,7 +10,8 @@ import type {
     PlayerShot,
     Vec3,
 } from '../types';
-import { spawnEnemy } from '../waves';
+import { spawnBoss } from '../boss';
+import { spawnEnemy } from '../spawn';
 
 /** Pushes every spawn timer out of reach, so only what a test places is on the field. */
 export function hush(s: AssaultState): void {
@@ -123,10 +124,37 @@ export function orb(s: AssaultState, extra: Partial<EnemyShot> = {}): EnemyShot 
         r: 0.62,
         damage: 14,
         grazed: false,
+        from: 0,
         ...extra,
     };
     s.enemyShots.push(shot);
     return shot;
+}
+
+/** A fight with the sector's boss on its station, silent unless `loud`, and an invulnerable ship. */
+export function fight(sector = 0, { loud = false } = {}): AssaultState {
+    const s = quiet();
+    s.sector = sector;
+    spawnBoss(s);
+    s.stage = 'boss';
+    s.player.invulnerable = 1e9;
+    s.boss!.age = 10;
+    s.boss!.yaw = 0;
+    if (!loud) for (const voice of s.boss!.voices) voice.rest = 1e9;
+    Object.assign(bossOf(s), { x: 0, y: 6.5, z: BOSS_Z });
+    tick(s);
+    return s;
+}
+export const bossOf = (s: AssaultState) => s.enemies.find((e) => e.kind === 'boss')!;
+export const nodesOf = (s: AssaultState) => s.enemies.filter((e) => e.kind === 'node');
+
+/** The same fight with every node gone and the core open. */
+export function bareFight(sector = 0, options: { loud?: boolean } = {}): AssaultState {
+    const s = fight(sector, options);
+    s.enemies = [bossOf(s)];
+    tick(s);
+    if (!options.loud) for (const voice of s.boss!.voices) voice.rest = 1e9;
+    return s;
 }
 
 export const ofKind = <K extends AssaultEvent['kind']>(events: AssaultEvent[], kind: K) =>

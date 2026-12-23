@@ -3,6 +3,8 @@ import { NOISE_GLSL } from '../glsl';
 import { nextRandom } from '../../../../../utils/arcade/rng';
 import type { Frame, StageContext } from '../contracts';
 import { bakeTile, type BakedTile } from './bakeTile';
+import type { BeatWaves } from './beatWaves';
+import type { Blackout } from './blackout';
 
 const BAND_SIZE = { low: 768, medium: 1408, high: 2048 } as const;
 const ADVECT_STEPS = { low: 14, medium: 26, high: 40 } as const;
@@ -15,6 +17,12 @@ const RING_OUTER = 2.55;
  *  degrees (positive to the right and up) and the planet's angular radius. */
 const WIDE = { planet: [-45, 13.5, 35], sun: [31, 19.5] } as const;
 const TALL = { planet: [-23, 24, 23], sun: [9.5, 25] } as const;
+/** The same at the height of the eclipse: the planet stands across the whole view and the sun
+ *  burns just under its limb. */
+const WIDE_ECLIPSE = { planet: [0, -13, 35], sun: [13, 19.2] } as const;
+const TALL_ECLIPSE = { planet: [0, 2, 23], sun: [4.5, 24] } as const;
+
+const FRONTS = 4;
 
 export function direction(azimuth: number, elevation: number): THREE.Vector3 {
     const a = THREE.MathUtils.degToRad(azimuth);
@@ -167,8 +175,12 @@ function ringTexture(): THREE.DataTexture {
 
 export interface BeltVista {
     mesh: THREE.Mesh;
-    /** Unit direction to the planet's centre, kept current as the view's shape changes. */
+    /** Unit directions to the planet's centre and the sun, kept current as the view's shape
+     *  changes and the eclipse runs. */
     planet: THREE.Vector3;
+    sun: THREE.Vector3;
+    /** Eased 0..1 course of the eclipse; the uniform is meant to be shared. */
+    eclipse: { value: number };
     update(frame: Frame): void;
     dispose(): void;
 }
@@ -176,12 +188,22 @@ export interface BeltVista {
 /**
  * The gas giant, its rings and the sun, ray-traced per pixel on one screen-covering triangle at
  * the far end of the depth range, so nearer opaque scenery hides them. They sit at a fixed
- * direction from the camera, as something thousands of kilometres off would.
+ * direction from the camera, as something thousands of kilometres off would. In a blackout the
+ * planet swings in front of the sun.
  */
-export function createBeltVista(ctx: StageContext): BeltVista {
+export function createBeltVista(
+    ctx: StageContext,
+    blackout: Blackout,
+    waves: BeatWaves
+): BeltVista {
     const bands = bakeBands(ctx);
     const ring = ringTexture();
+    const eclipse = { value: 0 };
     const uniforms = {
+        uLevel: blackout.light,
+        uEclipse: eclipse,
+        uFronts: waves.fronts,
+        uBar: waves.bar,
         uBands: { value: bands.texture },
         uRing: { value: ring },
         uCentre: { value: new THREE.Vector3() },
@@ -209,11 +231,22 @@ export function createBeltVista(ctx: StageContext): BeltVista {
         fragmentShader: /* glsl */ `
             uniform sampler2D uBands, uRing;
             uniform vec3 uCentre, uAxis, uLight, uSun;
-            uniform float uTime, uStorms;
+            uniform float uTime, uStorms, uLevel, uEclipse, uBar;
+            uniform vec2 uFronts[${FRONTS}];
             varying vec3 vDir;
             ${NOISE_GLSL}
             const float PI = 3.14159265;
             const vec3 SUNLIGHT = vec3(1., .84, .6);
+
+            /** Light the beats send outwards through the rings: a crisp front and its wake. */
+            float waveAt(float r) {
+                float sum = 0.;
+                for (int i = 0; i < ${FRONTS}; i++) {
+                    float behind = uFronts[i].x - r;
+                    sum += uFronts[i].y * (behind < 0. ? exp(-behind * behind * 1600.) : exp(-behind * 7.));
+                }
+                return sum;
+            }
 
             vec4 ringAt(float r) {
                 float u = (r - ${RING_INNER}) / ${(RING_OUTER - RING_INNER).toFixed(3)};
@@ -236,11 +269,13 @@ export function createBeltVista(ctx: StageContext): BeltVista {
                     float flare = .9 * exp(-ang * .9) + .16 * exp(-ang * .2);
                     vec3 up = normalize(cross(uSun, vec3(1., 0., 0.)));
                     vec3 side = cross(up, uSun);
-                    float turn = atan(dot(off, up), dot(off, side));
-                    float shafts = vnoise(vec3(cos(turn) * 7., sin(turn) * 7., uTime * .05));
+                    vec2 round = vec2(dot(off, side), dot(off, up));
+                    round /= max(length(round), 1e-5);
+                    float shafts = vnoise(vec3(round * 7., uTime * .05));
                     shafts = smoothstep(.45, .95, shafts) * exp(-ang * .085) * smoothstep(.8, 6., ang);
-                    col += SUNLIGHT * vec3(1., .93, .8) * disc * 14.;
-                    col += vec3(1., .54, .2) * (flare + shafts * .15);
+                    col += SUNLIGHT * vec3(1., .93, .8) * disc * 14. * uLevel;
+                    // Over the eclipsed limb only a low glow is left of the corona.
+                    col += vec3(1., .54, .2) * (flare * (1. + .22 * uBar) + shafts * .15) * mix(uLevel, .34, uEclipse);
                 }
 
                 float b = dot(d, uCentre);
@@ -250,6 +285,7 @@ export function createBeltVista(ctx: StageContext): BeltVista {
 
                 // The far part of the rings, then the planet, then the near part.
                 float slope = dot(d, uAxis);
+                slope = abs(slope) < 1e-5 ? 1e-5 : slope;
                 float tR = dot(uCentre, uAxis) / slope;
                 vec4 rings = vec4(0.);
                 if (tR > 0.) {
@@ -271,12 +307,21 @@ export function createBeltVista(ctx: StageContext): BeltVista {
                     rings.a = clamp(rings.a, 0., 1.);
                     vec3 shine = rings.rgb * SUNLIGHT * (.36 + 1.3 * forward);
                     vec3 veil = vec3(.012, .03, .036);
-                    rings.rgb = mix(veil * rings.rgb, shine, lit);
+                    // A passing front stirs the ice up: denser and brighter for a moment.
+                    float wave = waveAt(r) * smoothstep(1.3, 1.36, r) * (1. - smoothstep(2.4, 2.55, r));
+                    rings.a += (1. - rings.a) * min(wave * .30, .5);
+                    vec3 swell = rings.rgb * mix(vec3(1.15, .68, .27), vec3(1., .46, .14), uEclipse);
+                    // Behind the eclipsed planet the ice keeps a last glow of the burning limb.
+                    vec3 last = rings.rgb * vec3(.085, .032, .012) * uEclipse;
+                    rings.rgb = mix(veil * rings.rgb, shine, lit) * uLevel * (1. - .4 * uEclipse) + last;
+                    rings.rgb += swell * wave * mix(1.9 * uLevel, .85, uEclipse);
                     // Grazing rays cross more of the sheet.
                     rings.a = 1. - pow(1. - min(rings.a, .97), clamp(.35 / max(abs(slope), .04), .7, 3.));
                     rings.a *= .9 * smoothstep(.02, .3, tR);
                 }
 
+                // How close a direction is to the sun behind the limb.
+                float burn = exp(-ang * .062);
                 float soft = max(fwidth(h), 1e-5);
                 float body = b > 0. ? 1. - smoothstep(1. - soft, 1. + soft, h) : 0.;
                 vec4 globe = vec4(0.);
@@ -306,13 +351,20 @@ export function createBeltVista(ctx: StageContext): BeltVista {
                         float shade = ringAt(length(n + uLight * tShade)).a;
                         day *= 1. - .86 * shade;
                     }
-                    float dusk = exp(-pow((sun - .06) / .13, 2.));
-                    float facing = max(-dot(n, d), 0.);
+                    float low = (sun - .06) / .13;
+                    float dusk = exp(-low * low);
+                    float facing = clamp(-dot(n, d), 0., 1.);
                     float rim = pow(1. - facing, 3.2);
                     vec3 c = cloud.rgb * SUNLIGHT * day * .8;
                     c += cloud.rgb * vec3(1., .3, .08) * dusk * .22;
-                    c += vec3(.16, .55, .75) * rim * smoothstep(-.25, .5, sun) * .62;
-                    c += cloud.rgb * vec3(.05, .1, .125);
+                    c += vec3(.16, .55, .75) * rim * smoothstep(-.25, .5, sun) * .62 * (1. - uEclipse);
+                    c += cloud.rgb * vec3(.05, .1, .125) * (1. - .45 * uEclipse);
+                    c *= uLevel;
+                    // Just enough of the bands on its night side to tell a world from a void.
+                    c += cloud.rgb * vec3(.050, .034, .040) * uEclipse * (.35 + relief);
+                    // In the eclipse the air along the limb is on fire, hottest over the sun.
+                    float ember = pow(rim, 2.5) * uEclipse;
+                    c += mix(vec3(.50, .045, .012), vec3(1.5, .56, .13), burn) * ember * (.10 + .9 * burn);
                     // Lightning deep in the night side.
                     float night = smoothstep(.02, -.3, sun);
                     if (night > 0. && uStorms > 0.) {
@@ -322,18 +374,29 @@ export function createBeltVista(ctx: StageContext): BeltVista {
                         float glow = exp(-dot(fract(uv * vec2(14., 16.)) - .5, fract(uv * vec2(14., 16.)) - .5) * 26.);
                         float t = fract(tick);
                         float pulse = exp(-t * 9.) * (.6 + .4 * sin(t * 70.));
-                        c += vec3(.45, .75, 1.) * step(.9, strike) * glow * pulse * cloud.g * night * 1.6;
+                        // Storms the daylight drowned out show once it is gone.
+                        float storm = step(mix(.9, .84, uEclipse), strike) * mix(1.6, 2., uEclipse);
+                        c += vec3(.45, .75, 1.) * storm * glow * pulse * cloud.g * night;
                     }
                     globe = vec4(c, 1.) * body;
                 }
 
                 // Air glowing past the limb, strongest where the sun shines through it.
-                vec3 limb = normalize(d * b - uCentre);
+                vec3 limb = d * b - uCentre;
+                limb /= max(length(limb), 1e-5);
                 float shell = b > 0. ? smoothstep(-.35, .55, dot(limb, uLight)) : 0.;
                 float height = max(h - 1., 0.);
                 float halo = shell * (.8 * exp(-height * 130.) + .13 * exp(-height * 30.)) * (1. - body);
                 float through = pow(max(dot(d, uSun), 0.), 12.);
-                vec3 air = mix(vec3(.18, .62, .85), vec3(1., .62, .28), through) * halo;
+                vec3 air = mix(vec3(.18, .62, .85), vec3(1., .62, .28), through) * halo * uLevel * (1. - uEclipse);
+                if (uEclipse > 0.) {
+                    float thread = exp(-height * 240.) + .16 * exp(-height * 42.);
+                    vec3 fire = mix(vec3(.62, .06, .015), vec3(2.6, 1.15, .34), burn);
+                    // The rings are out of sight here, so the beats run down the limb instead.
+                    float run = waveAt(1.15 + ang * ${(1.65 / 62).toFixed(5)});
+                    fire = mix(fire, vec3(2.2, .80, .20), min(run, 1.) * .7);
+                    air += fire * thread * (.16 + 1.5 * burn + 1.1 * run) * (1. - body) * step(0., b) * uEclipse;
+                }
 
                 vec4 front = tR < tS ? rings : vec4(0.);
                 vec4 behind = tR < tS ? vec4(0.) : rings;
@@ -345,7 +408,7 @@ export function createBeltVista(ctx: StageContext): BeltVista {
                 alpha = alpha * (1. - globe.a) + globe.a;
                 col = mix(col, front.rgb, front.a);
                 alpha = mix(alpha, 1., front.a);
-                gl_FragColor = vec4(col, alpha);
+                gl_FragColor = vec4(max(col, 0.), clamp(alpha, 0., 1.));
             }`,
     });
     const geometry = new THREE.BufferGeometry();
@@ -358,31 +421,57 @@ export function createBeltVista(ctx: StageContext): BeltVista {
     mesh.renderOrder = -10;
 
     const planet = new THREE.Vector3();
+    const sun = uniforms.uSun.value;
+    const places = { planet: planet.clone(), sun: sun.clone(), light: sun.clone() };
+    const hidden = { planet: planet.clone(), sun: sun.clone() };
+    let radius = 1;
     let placedFor = -1;
     const place = (aspect: number) => {
         if (Math.abs(aspect - placedFor) < 0.01) return;
         placedFor = aspect;
         const k = THREE.MathUtils.smoothstep(aspect, 0.55, 1.5);
         const mix = (a: number, b: number) => THREE.MathUtils.lerp(a, b, k);
-        planet.copy(
-            direction(mix(TALL.planet[0], WIDE.planet[0]), mix(TALL.planet[1], WIDE.planet[1]))
-        );
-        const radius = THREE.MathUtils.degToRad(mix(TALL.planet[2], WIDE.planet[2]));
-        uniforms.uCentre.value.copy(planet).divideScalar(Math.sin(radius));
-        const sun = direction(mix(TALL.sun[0], WIDE.sun[0]), mix(TALL.sun[1], WIDE.sun[1]));
-        uniforms.uSun.value.copy(sun);
+        const between = (tall: readonly number[], wide: readonly number[]) =>
+            direction(mix(tall[0], wide[0]), mix(tall[1], wide[1]));
+        radius = Math.sin(THREE.MathUtils.degToRad(mix(TALL.planet[2], WIDE.planet[2])));
+        places.planet.copy(between(TALL.planet, WIDE.planet));
+        places.sun.copy(between(TALL.sun, WIDE.sun));
+        hidden.planet.copy(between(TALL_ECLIPSE.planet, WIDE_ECLIPSE.planet));
+        hidden.sun.copy(between(TALL_ECLIPSE.sun, WIDE_ECLIPSE.sun));
         // The planet's light comes from the sun's side but nearer the viewer, which shows more
         // than a crescent of its day side.
-        uniforms.uLight.value.set(sun.x + 0.2, sun.y + 0.12, mix(0.35, -0.42)).normalize();
+        const { x, y } = places.sun;
+        places.light.set(x + 0.2, y + 0.12, mix(0.35, -0.42)).normalize();
+    };
+    /** Unit vectors only, and never opposite ones. */
+    const swing = (to: THREE.Vector3, a: THREE.Vector3, b: THREE.Vector3, t: number) => {
+        const angle = a.angleTo(b);
+        if (angle < 1e-4) return to.copy(a);
+        const s = Math.sin(angle);
+        return to
+            .copy(a)
+            .multiplyScalar(Math.sin((1 - t) * angle) / s)
+            .addScaledVector(b, Math.sin(t * angle) / s);
+    };
+    const align = (t: number) => {
+        swing(planet, places.planet, hidden.planet, t);
+        swing(sun, places.sun, hidden.sun, t);
+        swing(uniforms.uLight.value, places.light, hidden.sun, t);
+        uniforms.uCentre.value.copy(planet).divideScalar(radius);
     };
     place(1.78);
+    align(0);
     return {
         mesh,
         planet,
+        sun,
+        eclipse,
         update(frame) {
             uniforms.uTime.value = frame.time;
-            uniforms.uStorms.value = frame.reducedMotion ? 0 : 1;
+            uniforms.uStorms.value = frame.reducedMotion || ctx.reduceFlashes ? 0 : 1;
+            eclipse.value = THREE.MathUtils.smootherstep(blackout.event.value, 0, 1);
             place(frame.camera.aspect);
+            align(eclipse.value);
         },
         dispose() {
             bands.dispose();

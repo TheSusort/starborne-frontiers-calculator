@@ -251,7 +251,6 @@ export function createSpars(props: PropKit): PropPart {
                 float run = pow(.5 + .499 * sin(abs(vPart.z) * .42 - uTime * 9. * uAlarm), 6.);
                 glow = uHot * vPart.x * (.35 + .5 * near + (1.1 + 1.6 * near) * run);
                 // The lamps rake the steel round them, and the edges catch the danger colour.
-                float facing = clamp(dot(normal, normalize(vViewPosition)), 0., 1.);
                 float wave = pow(.5 + .499 * sin(abs(vObj.x) * .42 - uTime * 9. * uAlarm), 4.);
                 float skin = smoothstep(.55, 1., abs(vObj.y)) * step(length(vObj.yz), 1.6);
                 glow += uHot * step(vPart.x, 0.) * vPart.y * skin * (.03 + .16 * near) * (.3 + wave);

@@ -9,10 +9,9 @@ const spoken = (cue: ChatterCue, context: Parameters<typeof pickChatter>[1]) =>
     CHATTER[cue].map((_, i) => pickChatter(cue, context, () => (i + 0.5) / CHATTER[cue].length));
 
 describe('pickChatter', () => {
-    it.each(CUES)('%s has 3 to 6 different lines', (cue) => {
+    it.each(CUES)('%s has at least 6 different lines', (cue) => {
         const lines = CHATTER[cue].map((l) => l.text);
-        expect(lines.length).toBeGreaterThanOrEqual(3);
-        expect(lines.length).toBeLessThanOrEqual(6);
+        expect(lines.length).toBeGreaterThanOrEqual(6);
         expect(new Set(lines).size).toBe(lines.length);
     });
 
@@ -28,6 +27,13 @@ describe('pickChatter', () => {
 
     it('has lines for every sector', () => {
         for (const { theme } of SECTORS) expect(CHATTER[`sector-${theme}`]).toBeDefined();
+    });
+
+    it('names a control in every teaching line that fits the device', () => {
+        for (const { text } of CHATTER.teach) {
+            expect(text).toMatch(/left button|right button|Right button|press E|Press E/);
+        }
+        for (const { text } of CHATTER['teach-touch']) expect(text).not.toMatch(/button|\bE\b/);
     });
 
     it('lets only the first wingman say their own name', () => {
@@ -48,6 +54,19 @@ describe('pickChatter', () => {
     it('follows the random source, up to and including 1', () => {
         const all = CHATTER.launch;
         expect(pickChatter('launch', ctx, () => 0)?.speaker).toBe(all[0].speaker);
-        expect(pickChatter('launch', ctx, () => 1)?.text).toBe(all[all.length - 1].text);
+        expect(pickChatter('launch', ctx, () => 1)?.text).toBe(
+            all[all.length - 1].text.replace('{ally}', ctx.ally).replace('{pilot}', ctx.pilot)
+        );
+    });
+
+    it('says every line of a cue before it repeats one', () => {
+        const said = new Set<string>();
+        const { length } = CHATTER.counter;
+        const round = () =>
+            Array.from({ length }, () => pickChatter('counter', ctx, () => 0.4, said)?.text);
+        expect(new Set(round()).size).toBe(length);
+        expect(new Set(round()).size).toBe(length);
+        pickChatter('wave', ctx, () => 0, said);
+        expect(new Set(round()).size).toBe(length);
     });
 });

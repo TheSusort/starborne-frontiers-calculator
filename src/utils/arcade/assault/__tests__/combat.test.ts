@@ -8,11 +8,26 @@ import {
     MISSILE_DAMAGE,
     SALVO_COOLDOWN,
     SHOT_DAMAGE,
+    SHOT_LIFE,
+    SHOT_SPEED,
+    SIDE_GUN_SHARE,
+    TARGET_RANGE,
     WING_DAMAGE,
 } from '../constants';
 import { chaseAim, targetOnRay } from '../sim';
-import { spawnBoss } from '../boss';
-import { AWAY, bullet, kill, ofKind, quiet, run, still, tick } from './helpers';
+import {
+    AWAY,
+    bareFight,
+    bossOf,
+    bullet,
+    fight,
+    kill,
+    ofKind,
+    quiet,
+    run,
+    still,
+    tick,
+} from './helpers';
 
 describe('cannons', () => {
     it('fires at the fire interval, from alternating muzzles', () => {
@@ -55,7 +70,8 @@ describe('cannons', () => {
         s.player.fireIn = 0;
         tick(s, { at: { x: 0, y: 0, z: -70 } });
         expect(s.shots).toHaveLength(5);
-        expect(s.shots.filter((b) => b.damage === SHOT_DAMAGE * 0.4)).toHaveLength(4);
+        const side = SHOT_DAMAGE * SIDE_GUN_SHARE;
+        expect(s.shots.filter((b) => b.damage === side)).toHaveLength(4);
         const vx = s.shots.map((b) => b.vx);
         expect(Math.min(...vx)).toBeLessThan(s.shots[0].vx - 10);
         expect(Math.max(...vx)).toBeGreaterThan(s.shots[0].vx + 10);
@@ -86,6 +102,39 @@ describe('cannons', () => {
         bullet(s, { x: 0.5, y: 0, z: -30 }, 10, { vz: -230, pierce: 2 });
         run(s, 0.1);
         expect([a.maxHp - a.hp, b.maxHp - b.hp]).toEqual([10, 10]);
+    });
+
+    it('dies out just past the range it can be aimed at', () => {
+        const reach = SHOT_LIFE * SHOT_SPEED;
+        expect(reach).toBeGreaterThan(TARGET_RANGE);
+        const s = quiet();
+        const far = still(s, 'heavy', 0, 0, -reach - 20);
+        bullet(s, { x: 0, y: 0, z: 0 }, 10, { vz: -SHOT_SPEED, life: SHOT_LIFE });
+        run(s, 1, { at: AWAY });
+        expect(far.hp).toBe(far.maxHp);
+        expect(s.shots).toEqual([]);
+    });
+
+    it('pushes what it hits critically back off its path, and lets it slide back', () => {
+        const at = (crit: boolean, seconds: number) => {
+            const s = quiet();
+            const e = still(s, 'heavy', 0, 0, -60);
+            const station = { x: 0, y: 0, z: -60 };
+            e.path = {
+                entry: [station, station, station, station],
+                entrySeconds: 0,
+                holdSeconds: 100,
+                sway: { ax: 0, ay: 0, wx: 0, wy: 0, phase: 0, phaseY: 0 },
+                exit: station,
+                exitSeconds: 1,
+            };
+            bullet(s, e, 1, { crit });
+            run(s, seconds);
+            return e.z;
+        };
+        expect(at(false, 0.05)).toBe(-60);
+        expect(at(true, 0.05)).toBeLessThan(-60.1);
+        expect(at(true, 1)).toBeCloseTo(-60, 2);
     });
 
     it('lets the wingmen fire on the nearest enemy', () => {
@@ -120,18 +169,28 @@ describe('aim assist', () => {
     });
 
     it('never picks a shielded boss, or one still arriving', () => {
-        const s = quiet();
-        spawnBoss(s);
-        const boss = s.enemies.find((e) => e.kind === 'boss')!;
+        const s = fight();
+        const boss = bossOf(s);
         s.enemies = [boss];
-        Object.assign(boss, { x: 0, y: 0, z: -78 });
-        const input = ray(s, 0, 0, -78);
-        s.stage = 'boss';
+        const input = ray(s, boss.x, boss.y, boss.z);
         expect(targetOnRay(s, input, ASSIST_SPREAD)).toBeNull();
         s.boss!.exposed = true;
         expect(targetOnRay(s, input, ASSIST_SPREAD)).toBe(boss);
         s.stage = 'warning';
         expect(targetOnRay(s, input, ASSIST_SPREAD)).toBeNull();
+    });
+
+    it('leaves what is out of range alone, but never the boss', () => {
+        const s = quiet();
+        const far = still(s, 'fighter', 0, 0, -TARGET_RANGE - 1);
+        expect(targetOnRay(s, ray(s, 0, 0, far.z), ASSIST_SPREAD)).toBeNull();
+        far.z = -TARGET_RANGE + 1;
+        expect(targetOnRay(s, ray(s, 0, 0, far.z), ASSIST_SPREAD)).toBe(far);
+        const open = bareFight();
+        const boss = bossOf(open);
+        boss.z = -TARGET_RANGE - 15;
+        const input = ray(open, boss.x, boss.y, boss.z);
+        expect(targetOnRay(open, input, ASSIST_SPREAD)).toBe(boss);
     });
 
     it('ignores enemies not yet entered and ones already at the ship', () => {
@@ -237,16 +296,40 @@ describe('locks and salvo', () => {
             for (const e of drones) run(s, 0.1, { at: e, paint: true });
             s.combo = 0;
             s.multiplier = 1;
-            return ofKind(run(s, 2, { at: AWAY }), 'kill').map((k) => k.points);
+            const kills = ofKind(run(s, 2, { at: AWAY }), 'kill');
+            return kills.map((k) => [k.salvo, k.points]);
         };
-        expect(salvo()).toEqual([100, 150, 200]);
-        expect(salvo()).toEqual([100, 150, 200]);
+        const paid = [
+            [1, 100],
+            [2, 150],
+            [3, 200],
+        ];
+        expect(salvo()).toEqual(paid);
+        expect(salvo()).toEqual(paid);
+        expect(s.stats).toMatchObject({ salvos: 2, bestSalvo: 3 });
     });
 
     it('pays no salvo bonus for cannon kills', () => {
         const s = quiet();
-        const paid = [0, 1].map(() => ofKind(kill(s, still(s, 'drone')), 'kill')[0].points);
-        expect(paid).toEqual([100, 100]);
+        const kills = [0, 1].map(() => ofKind(kill(s, still(s, 'drone')), 'kill')[0]);
+        expect(kills.map((k) => [k.salvo, k.points])).toEqual([
+            [0, 100],
+            [0, 100],
+        ]);
+    });
+
+    it('spaces the missiles of a salvo as the game asks', () => {
+        const launchedAfter = (stagger: number, seconds: number) => {
+            const s = quiet();
+            s.salvoStagger = stagger;
+            const e = still(s, 'heavy', 0, 0, -60);
+            run(s, 1, { at: e, paint: true });
+            run(s, seconds, { at: AWAY });
+            return BIG_TARGET_LOCKS - s.launching.length;
+        };
+        expect(launchedAfter(0.125, 0.01)).toBe(1);
+        expect(launchedAfter(0.125, 0.3)).toBe(3);
+        expect(launchedAfter(0.05, 0.3)).toBe(4);
     });
 });
 
@@ -264,7 +347,7 @@ describe('leading a moving target', () => {
             ],
             entrySeconds: 1.2,
             holdSeconds: 0,
-            sway: { ax: 0, ay: 0, wx: 0, wy: 0, phase: 0 },
+            sway: { ax: 0, ay: 0, wx: 0, wy: 0, phase: 0, phaseY: 0 },
             exit: { x: 0, y: 0, z: 30 },
             exitSeconds: 1,
         };

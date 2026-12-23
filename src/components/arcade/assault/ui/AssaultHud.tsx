@@ -1,19 +1,25 @@
-import React, { memo, useEffect, useRef } from 'react';
+import React, { memo, useEffect, useMemo, useRef } from 'react';
 import { ABILITIES } from '../../../../utils/arcade/assault/abilities';
-import { NODE_COUNT } from '../../../../utils/arcade/assault/boss';
 import { COMBO_PER_STEP, MULTIPLIER_MAX } from '../../../../utils/arcade/assault/constants';
+import { CONTRACTS } from '../../../../utils/arcade/assault/contracts';
 import { sectorAt, sectorLabel } from '../../../../utils/arcade/assault/sectors';
-import type { AbilityKind } from '../../../../utils/arcade/assault/types';
+import type { AbilityKind, ContractKind } from '../../../../utils/arcade/assault/types';
 import { Button } from '../../../ui/Button';
 import { AbilityEmblem } from './AbilityEmblem';
-import type { HudSnapshot } from './hudSnapshot';
+import type { CoachGauge, CoachPrompt } from './coach';
+import { CoachTag } from './CoachOverlay';
+import { ContractEmblem, PatternEmblem } from './combatArt';
+import { bossParts, type BossPart, type HudSnapshot } from './hudSnapshot';
 import { Dial, KeyCap } from './OverlayParts';
 import { cssHex, cssVars, useChangeCount, useReducedMotion, useStableCallback } from './overlay';
+import { PATTERN_NAMES } from './patternNames';
 import './assault.css';
 
 /** Hull and shield points per segment of their bars. */
 const POINTS_PER_SEGMENT = 10;
 const SCORE_ROLL_MS = 260;
+/** Ticks on the way to the next step of the multiplier. */
+const COMBO_TICKS = 10;
 
 /** The score, rolling up to its value outside React. */
 const Score: React.FC<{ value: number }> = ({ value }) => {
@@ -52,11 +58,13 @@ interface ScoreBlockProps {
 
 const ScoreBlock = memo<ScoreBlockProps>(({ score, multiplier, combo, comboLeft }) => {
     const ups = useChangeCount(multiplier, 'up');
-    const toNext = multiplier >= MULTIPLIER_MAX ? COMBO_PER_STEP : combo % COMBO_PER_STEP;
+    const downs = useChangeCount(multiplier, 'down');
+    const toNext = multiplier >= MULTIPLIER_MAX ? 1 : (combo % COMBO_PER_STEP) / COMBO_PER_STEP;
     return (
         <div className="assault-score-block" data-tier={multiplier}>
             <div className="assault-multiplier" style={cssVars({ '--m': multiplier })}>
-                {ups > 0 && <span key={`burst${ups}`} className="assault-burst" />}
+                {ups > 0 && <span key={`up${ups}`} className="assault-burst" />}
+                {downs > 0 && <span key={`down${downs}`} className="assault-drop" />}
                 <Dial value={comboLeft}>
                     <span key={ups} className={`assault-times ${ups > 0 ? 'assault-pop' : ''}`}>
                         <small>×</small>
@@ -68,8 +76,8 @@ const ScoreBlock = memo<ScoreBlockProps>(({ score, multiplier, combo, comboLeft 
                 <Score value={score} />
                 <span className="assault-chain" data-on={combo > 0 || undefined}>
                     <span className="assault-ticks" aria-hidden="true">
-                        {Array.from({ length: COMBO_PER_STEP }, (_, i) => (
-                            <i key={i} data-on={i < toNext || undefined} />
+                        {Array.from({ length: COMBO_TICKS }, (_, i) => (
+                            <i key={i} data-on={i < toNext * COMBO_TICKS || undefined} />
                         ))}
                     </span>
                     <span>
@@ -89,7 +97,8 @@ interface GaugeBarProps {
     segments: number;
 }
 
-/** A row of slanted segments. The part just lost lingers for a moment, and the bar flashes. */
+/** A row of slanted segments. The part just lost lingers for a moment, and the bar flashes; not the
+ *  boss's, as cannons take from it without a pause. */
 const GaugeBar = memo<GaugeBarProps>(({ kind, value, max, segments }) => {
     const drops = useChangeCount(value, 'down');
     const scale = { transform: `scaleX(${max > 0 ? Math.min(1, value / max) : 0})` };
@@ -97,7 +106,7 @@ const GaugeBar = memo<GaugeBarProps>(({ kind, value, max, segments }) => {
         <span className={`assault-bar assault-bar-${kind}`} style={cssVars({ '--n': segments })}>
             <i className="assault-bar-ghost" style={scale} />
             <i className="assault-bar-fill" style={scale} />
-            {drops > 0 && <i key={drops} className="assault-bar-flash" />}
+            {drops > 0 && kind !== 'boss' && <i key={drops} className="assault-bar-flash" />}
         </span>
     );
 });
@@ -111,8 +120,10 @@ interface VitalsProps {
     maxShield: number;
 }
 
+/** Hull and shield. A hit the shield takes flashes cyan, one that reaches the hull red. */
 const Vitals = memo<VitalsProps>(({ shipName, hull, maxHull, shield, maxShield }) => {
-    const drops = useChangeCount(hull, 'down');
+    const hullHits = useChangeCount(hull, 'down');
+    const shieldHits = useChangeCount(shield, 'down');
     const left = maxHull > 0 ? hull / maxHull : 0;
     const state = left <= 0.25 ? 'critical' : left <= 0.5 ? 'hurt' : 'fine';
     return (
@@ -122,14 +133,23 @@ const Vitals = memo<VitalsProps>(({ shipName, hull, maxHull, shield, maxShield }
             role="group"
             aria-label={`Hull ${hull} of ${maxHull}, shield ${shield} of ${maxShield}`}
         >
-            <span key={drops} className={`assault-hull ${drops > 0 ? 'assault-hull-hit' : ''}`}>
+            {shieldHits > 0 && (
+                <i key={`shield${shieldHits}`} className="assault-hurt" data-kind="shield" />
+            )}
+            {hullHits > 0 && (
+                <i key={`hull${hullHits}`} className="assault-hurt" data-kind="hull" />
+            )}
+            <span
+                key={hullHits}
+                className={`assault-hull ${hullHits > 0 ? 'assault-hull-hit' : ''}`}
+            >
                 {hull}
             </span>
             <div className="assault-bars">
                 <span className="assault-bars-label">
                     <span className="assault-ship-name">{shipName}</span>
                     <span className="assault-shield-value" data-empty={shield <= 0 || undefined}>
-                        Shield {shield}
+                        {shield > 0 ? `Shield ${shield}` : 'Shield down'}
                     </span>
                 </span>
                 <GaugeBar
@@ -150,18 +170,43 @@ const Vitals = memo<VitalsProps>(({ shipName, hull, maxHull, shield, maxShield }
 });
 Vitals.displayName = 'Vitals';
 
-const Missiles = memo<{ painted: number; slots: number }>(({ painted, slots }) => (
+/** The keys of a gauge, under it. Touch screens press the gauge itself. */
+const Keys: React.FC<{ names: readonly string[] }> = ({ names }) => (
+    <span className="assault-keys">
+        {names.map((name) => (
+            <KeyCap key={name}>{name}</KeyCap>
+        ))}
+    </span>
+);
+
+interface MissilesProps {
+    painted: number;
+    slots: number;
+    touch: boolean;
+    hinted: boolean;
+}
+
+const Missiles = memo<MissilesProps>(({ painted, slots, touch, hinted }) => (
     <div
         className="assault-missiles"
         data-full={painted >= slots || undefined}
+        data-hinted={hinted || undefined}
         role="img"
         aria-label={`${painted} of ${slots} missiles locked`}
     >
-        {Array.from({ length: slots }, (_, i) => (
-            <svg key={i} viewBox="0 0 12 22" data-on={i < painted || undefined} aria-hidden="true">
-                <path d="M6 1l4 6v9l1 4-5-2-5 2 1-4V7z" />
-            </svg>
-        ))}
+        <span className="assault-missile-rack">
+            {Array.from({ length: slots }, (_, i) => (
+                <svg
+                    key={i}
+                    viewBox="0 0 12 22"
+                    data-on={i < painted || undefined}
+                    aria-hidden="true"
+                >
+                    <path d="M6 1l4 6v9l1 4-5-2-5 2 1-4V7z" />
+                </svg>
+            ))}
+        </span>
+        {!touch && <Keys names={['mouse-left', 'Space']} />}
     </div>
 ));
 Missiles.displayName = 'Missiles';
@@ -171,6 +216,7 @@ interface ControlProps {
     className: string;
     label: string;
     disabled: boolean;
+    hinted: boolean;
     onPress: () => void;
     children: React.ReactNode;
 }
@@ -181,13 +227,16 @@ const Control: React.FC<ControlProps> = ({
     className,
     label,
     disabled,
+    hinted,
     onPress,
     children,
 }) =>
     touch ? (
         <button
             type="button"
+            tabIndex={-1}
             className={`assault-control assault-touch ${className}`}
+            data-hinted={hinted || undefined}
             aria-label={label}
             aria-disabled={disabled}
             onPointerDown={(e) => {
@@ -200,40 +249,71 @@ const Control: React.FC<ControlProps> = ({
             {children}
         </button>
     ) : (
-        <div className={`assault-control ${className}`} role="img" aria-label={label}>
+        <div
+            className={`assault-control ${className}`}
+            data-hinted={hinted || undefined}
+            role="img"
+            aria-label={label}
+        >
             {children}
         </div>
     );
 
-const RollGauge = memo<{ ready: number; touch: boolean; onRoll: () => void }>(
-    ({ ready, touch, onRoll }) => (
+interface RollGaugeProps {
+    ready: number;
+    counters: number;
+    touch: boolean;
+    hinted: boolean;
+    onRoll: () => void;
+}
+
+const RollGauge = memo<RollGaugeProps>(({ ready, counters, touch, hinted, onRoll }) => {
+    const readied = useChangeCount(ready >= 1 ? 1 : 0, 'up');
+    const landed = useChangeCount(counters, 'up');
+    return (
         <Control
             touch={touch}
             className={`assault-roll ${ready >= 1 ? 'assault-is-ready' : ''}`}
             label="Barrel roll"
             disabled={ready < 1}
+            hinted={hinted}
             onPress={onRoll}
         >
-            <Dial value={ready}>
-                <svg
-                    viewBox="0 0 64 64"
-                    aria-hidden="true"
-                    className="assault-roll-icon"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="4"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                >
-                    <path d="M12 27a21 21 0 0 1 38-6M52 37a21 21 0 0 1-38 6" />
-                    <path d="M52 9l-1 13-13-2M12 55l1-13 13 2" />
-                    <path d="M32 24l9 14H23z" fill="currentColor" strokeWidth="2" />
-                </svg>
-            </Dial>
-            {touch ? <span className="assault-control-name">Roll</span> : <KeyCap>Shift</KeyCap>}
+            <span className="assault-control-dial">
+                {readied > 0 && <i key={`ready${readied}`} className="assault-ping" />}
+                {landed > 0 && (
+                    <i key={`counter${landed}`} className="assault-ping" data-counter="true" />
+                )}
+                <Dial value={ready}>
+                    <svg
+                        viewBox="0 0 64 64"
+                        aria-hidden="true"
+                        className="assault-roll-icon"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="4"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                    >
+                        <path d="M12 27a21 21 0 0 1 38-6M52 37a21 21 0 0 1-38 6" />
+                        <path d="M52 9l-1 13-13-2M12 55l1-13 13 2" />
+                        <path d="M32 24l9 14H23z" fill="currentColor" strokeWidth="2" />
+                    </svg>
+                </Dial>
+                {landed > 0 && (
+                    <span key={landed} className="assault-counter" aria-hidden="true">
+                        Counter
+                    </span>
+                )}
+            </span>
+            {touch ? (
+                <span className="assault-control-name">Roll</span>
+            ) : (
+                <Keys names={['mouse-right', 'Q']} />
+            )}
         </Control>
-    )
-);
+    );
+});
 RollGauge.displayName = 'RollGauge';
 
 interface AbilityGaugeProps {
@@ -241,10 +321,11 @@ interface AbilityGaugeProps {
     charge: number;
     left: number;
     touch: boolean;
+    hinted: boolean;
     onAbility: () => void;
 }
 
-const AbilityGauge = memo<AbilityGaugeProps>(({ kind, charge, left, touch, onAbility }) => {
+const AbilityGauge = memo<AbilityGaugeProps>(({ kind, charge, left, touch, hinted, onAbility }) => {
     const active = left > 0;
     const ready = !active && charge >= 1;
     const { name } = ABILITIES[kind];
@@ -256,6 +337,7 @@ const AbilityGauge = memo<AbilityGaugeProps>(({ kind, charge, left, touch, onAbi
             }`}
             label={ready ? `${name}, ready` : name}
             disabled={!ready}
+            hinted={hinted}
             onPress={onAbility}
         >
             {ready && (
@@ -268,14 +350,27 @@ const AbilityGauge = memo<AbilityGaugeProps>(({ kind, charge, left, touch, onAbi
             <Dial value={active ? left : charge}>
                 <AbilityEmblem kind={kind} className="assault-ability-icon" />
             </Dial>
-            <span className="assault-control-name">
-                {active ? 'Active' : ready ? 'Ready' : `${Math.floor(charge * 100)}%`}
+            <span className="assault-control-foot">
+                {!touch && <KeyCap>E</KeyCap>}
+                <span className="assault-control-name">
+                    {active ? 'Active' : ready ? 'Ready' : `${Math.floor(charge * 100)}%`}
+                </span>
             </span>
-            {!touch && <KeyCap>E</KeyCap>}
         </Control>
     );
 });
 AbilityGauge.displayName = 'AbilityGauge';
+
+/** Announces a full charge over the gauge, again and again until it is used. */
+const ReadyCall = memo<{ kind: AbilityKind; touch: boolean }>(({ kind, touch }) => (
+    <div className={`assault-ready-call assault-ability-${kind}`} role="status">
+        {!touch && <KeyCap>E</KeyCap>}
+        <span>
+            <b>{ABILITIES[kind].name}</b> ready
+        </span>
+    </div>
+));
+ReadyCall.displayName = 'ReadyCall';
 
 interface IconButtonProps {
     label: string;
@@ -283,14 +378,23 @@ interface IconButtonProps {
     children: React.ReactNode;
 }
 
+/**
+ * Pause and sound. A finger presses them as it lands, as no click follows a second finger while the
+ * first one steers; the click that does follow a lone finger is held back. The press must not steer
+ * the ship, nor take the focus: Space would then press the button.
+ */
 const IconButton: React.FC<IconButtonProps> = ({ label, onPress, children }) => (
     <Button
         type="button"
         variant="secondary"
+        tabIndex={-1}
         className="assault-btn assault-icon-button"
         aria-label={label}
-        // The press must not steer the ship, nor take the focus: Space would then press the button.
-        onPointerDown={(e) => e.stopPropagation()}
+        onPointerDown={(e) => {
+            e.stopPropagation();
+            if (e.pointerType === 'touch') onPress();
+        }}
+        onTouchEnd={(e) => e.preventDefault()}
         onMouseDown={(e) => e.preventDefault()}
         onClick={onPress}
     >
@@ -362,64 +466,126 @@ const Progress = memo<ProgressProps>((props) => {
 });
 Progress.displayName = 'Progress';
 
+/** The contract flown: what it pays, and what it costs. */
+const ContractChip = memo<{ kind: ContractKind }>(({ kind }) => {
+    const { name, description, score } = CONTRACTS[kind];
+    return (
+        <div className="assault-contract" role="status">
+            <span className="assault-contract-head">
+                <ContractEmblem kind={kind} />
+                {name}
+                <b>×{score}</b>
+            </span>
+            <span className="assault-contract-rule">{description}</span>
+        </div>
+    );
+});
+ContractChip.displayName = 'ContractChip';
+
+/** One of the boss's weapons. It is drawn as two halves, which spring apart when it is destroyed. */
+const BossWeapon = memo<BossPart>(({ pattern, standing }) => (
+    <span className="assault-part" data-standing={standing || undefined}>
+        <span className="assault-part-plate">
+            {[0, 1].map((half) => (
+                <i key={half} data-half={half}>
+                    <PatternEmblem pattern={pattern} />
+                </i>
+            ))}
+            {!standing && <i className="assault-part-flash" />}
+        </span>
+        <span className="assault-part-name">{PATTERN_NAMES[pattern]}</span>
+    </span>
+));
+BossWeapon.displayName = 'BossWeapon';
+
 interface BossBarProps {
     name: string;
-    title: string;
     hp: number;
-    nodes: number;
+    parts: string;
     enraged: boolean;
 }
 
-const BossBar = memo<BossBarProps>(({ name, title, hp, nodes, enraged }) => (
-    <div
-        className="assault-boss"
-        data-enraged={enraged || undefined}
-        data-shielded={nodes > 0 || undefined}
-        role="group"
-        aria-label={`${name}, ${Math.round(hp * 100)}% hull, ${nodes} nodes left`}
-    >
-        <div className="assault-boss-head">
-            <span className="assault-boss-name">{name}</span>
-            <span className="assault-boss-title">{enraged ? 'Enraged' : title}</span>
-            <span className="assault-nodes" aria-hidden="true">
-                {Array.from({ length: NODE_COUNT }, (_, i) => (
-                    <i key={i} data-on={i < nodes || undefined} />
+const BossBar = memo<BossBarProps>(({ name, hp, parts, enraged }) => {
+    const weapons = useMemo(() => bossParts(parts), [parts]);
+    const standing = weapons.filter((w) => w.standing);
+    const shielded = standing.length > 0;
+    const state = shielded ? 'Shielded: destroy its weapons' : enraged ? 'Enraged' : 'Core exposed';
+    return (
+        <div
+            className="assault-boss"
+            data-enraged={enraged || undefined}
+            data-shielded={shielded || undefined}
+            role="group"
+            aria-label={
+                shielded
+                    ? `${name}, shielded by ${standing.length} weapons: ${standing
+                          .map((w) => PATTERN_NAMES[w.pattern])
+                          .join(', ')}`
+                    : `${name}, ${Math.round(hp * 100)}% hull`
+            }
+        >
+            <div className="assault-boss-head">
+                <span className="assault-boss-name">{name}</span>
+                <span key={state} className="assault-boss-state">
+                    {state}
+                </span>
+            </div>
+            <div className="assault-boss-bar">
+                <GaugeBar kind="boss" value={hp} max={1} segments={24} />
+            </div>
+            <div className="assault-parts" aria-hidden="true">
+                {weapons.map((w) => (
+                    <BossWeapon key={w.pattern} {...w} />
                 ))}
-            </span>
+            </div>
         </div>
-        <div className="assault-boss-bar">
-            <GaugeBar kind="boss" value={hp} max={1} segments={24} />
-        </div>
-        {nodes > 0 && <span className="assault-boss-hint">Shielded: destroy the nodes</span>}
-    </div>
-));
+    );
+});
 BossBar.displayName = 'BossBar';
 
 interface AssaultHudProps {
     hud: HudSnapshot;
     shipName: string;
-    /** Turns the ability and roll gauges into thumb buttons in the bottom corners. */
+    /** The last pointer used was a finger: the ability and roll gauges are thumb buttons in the
+     *  bottom corners. */
     touch: boolean;
     onAbility: () => void;
     onRoll: () => void;
     onPause: () => void;
     soundOn: boolean;
     onToggleSound: () => void;
+    /** The coach's current hint. Its gauge lights up, and carries it when it does not hang by the
+     *  ship. */
+    hint?: CoachPrompt | null;
 }
 
 /** The flight HUD. It steps aside once the ship is gone, and while a boss is announced, when only
  *  its pause and sound buttons stay. */
-export const AssaultHud: React.FC<AssaultHudProps> = ({ hud, shipName, touch, soundOn, ...on }) => {
+export const AssaultHud: React.FC<AssaultHudProps> = ({
+    hud,
+    shipName,
+    touch,
+    soundOn,
+    hint = null,
+    ...on
+}) => {
     const { boss } = hud;
     const onAbility = useStableCallback(on.onAbility);
     const onRoll = useStableCallback(on.onRoll);
     const onPause = useStableCallback(on.onPause);
     const onToggleSound = useStableCallback(on.onToggleSound);
+    const hinted = (gauge: CoachGauge) => hint?.gauge === gauge && !hint.done;
+    const tagAt = (gauge: CoachGauge) =>
+        hint?.at === 'gauge' && hint.gauge === gauge ? hint : null;
+    const abilityTag = tagAt('ability');
+    const bossTag = tagAt('boss');
+    const abilityReady = hud.charge >= 1 && hud.abilityLeft <= 0;
     return (
         <div
             className="assault-ui assault-hud"
             data-stage={hud.stage}
             data-touch={touch || undefined}
+            data-dark={hud.blackout || undefined}
             style={cssVars({ '--accent': cssHex(sectorAt(hud.sector).accent) })}
         >
             <div className="assault-shade" aria-hidden="true" />
@@ -438,7 +604,13 @@ export const AssaultHud: React.FC<AssaultHudProps> = ({ hud, shipName, touch, so
                 onPause={onPause}
                 onToggleSound={onToggleSound}
             />
+            {hud.contract && <ContractChip key={hud.contract} kind={hud.contract} />}
             {boss && <BossBar {...boss} />}
+            {boss && bossTag && (
+                <div key={bossTag.id} className="assault-boss-coach" role="status">
+                    <CoachTag prompt={bossTag} />
+                </div>
+            )}
             <Vitals
                 shipName={shipName}
                 hull={hud.hull}
@@ -447,13 +619,32 @@ export const AssaultHud: React.FC<AssaultHudProps> = ({ hud, shipName, touch, so
                 maxShield={hud.maxShield}
             />
             <div className="assault-arsenal">
-                <Missiles painted={hud.painted} slots={hud.lockSlots} />
-                <RollGauge ready={hud.rollReady} touch={touch} onRoll={onRoll} />
+                {abilityTag ? (
+                    <div key={abilityTag.id} className="assault-ability-coach" role="status">
+                        <CoachTag prompt={abilityTag} />
+                    </div>
+                ) : (
+                    abilityReady && <ReadyCall kind={hud.ability} touch={touch} />
+                )}
+                <Missiles
+                    painted={hud.painted}
+                    slots={hud.lockSlots}
+                    touch={touch}
+                    hinted={hinted('missiles')}
+                />
+                <RollGauge
+                    ready={hud.rollReady}
+                    counters={hud.counters}
+                    touch={touch}
+                    hinted={hinted('roll')}
+                    onRoll={onRoll}
+                />
                 <AbilityGauge
                     kind={hud.ability}
                     charge={hud.charge}
                     left={hud.abilityLeft}
                     touch={touch}
+                    hinted={hinted('ability')}
                     onAbility={onAbility}
                 />
             </div>

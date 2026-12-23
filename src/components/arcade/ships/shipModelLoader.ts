@@ -1,11 +1,15 @@
 import * as THREE from 'three';
 import { FBXLoader } from 'three/examples/jsm/loaders/FBXLoader.js';
 import { abortError, runWhenIdle } from '../idle';
+import { fetchLeanFbx } from './fbxLean';
 import { createLoadCache } from './loadCache';
 import { isArcadeOpen, isModelPinned, isModelUrgent } from './modelPins';
 
 const BASE = 'https://starborne.com/ship-renders';
-const TIMEOUT_MS = 10_000;
+/** A download that has not moved for this long is given up. */
+const STALL_MS = 10_000;
+/** An FBX file larger than this holds more than a hull; see `fbxLean`. */
+const LARGE_FBX_BYTES = 2.5e6;
 /** Decoded models kept at once (each holds roughly 10 MB of textures); pinned ones are extra. */
 export const MODEL_CACHE_SIZE = 8;
 /** Decoded models kept while the arcade is closed. */
@@ -60,10 +64,24 @@ function engineCentroid(object: THREE.Object3D): THREE.Vector3 | null {
     return n > 0 ? sum.divideScalar(n) : null;
 }
 
-function withTimeout<T>(p: Promise<T>, ms: number, what: string): Promise<T> {
+/** Runs `task`, and rejects once `STALL_MS` pass without it calling `progress`; its signal then
+ *  aborts. A slow download that still moves is never cut off. */
+function withStallTimeout<T>(
+    what: string,
+    task: (progress: () => void, signal: AbortSignal) => Promise<T>
+): Promise<T> {
     return new Promise((resolve, reject) => {
-        const id = setTimeout(() => reject(new Error(`${what} timed out`)), ms);
-        p.then(
+        const abort = new AbortController();
+        let id: ReturnType<typeof setTimeout> | undefined;
+        const progress = () => {
+            clearTimeout(id);
+            id = setTimeout(() => {
+                reject(new Error(`${what} timed out`));
+                abort.abort();
+            }, STALL_MS);
+        };
+        progress();
+        task(progress, abort.signal).then(
             (v) => {
                 clearTimeout(id);
                 resolve(v);
@@ -76,23 +94,94 @@ function withTimeout<T>(p: Promise<T>, ms: number, what: string): Promise<T> {
     });
 }
 
+/** Downloads the model's file; one with far more in it than a hull is cut down on the way. */
+function loadFbx(
+    url: string,
+    manager: THREE.LoadingManager,
+    progress: () => void,
+    signal: AbortSignal
+): Promise<ArrayBuffer> {
+    const loader = new THREE.FileLoader(manager).setResponseType('arraybuffer');
+    return new Promise((resolve, reject) => {
+        let lean = false;
+        signal.addEventListener('abort', () => loader.abort());
+        const plain = loader.loadAsync(url, (e) => {
+            progress();
+            // A compressed answer does not say how long it is; then it shows as it arrives.
+            if (lean || Math.max(e.total, e.loaded) < LARGE_FBX_BYTES) return;
+            lean = true;
+            loader.abort();
+            resolve(fetchLeanFbx(url, { signal, onProgress: progress }));
+        }) as Promise<ArrayBuffer>;
+        // Once `lean`, the promise is settled and the aborted download's failure is of no interest.
+        plain.then(resolve, reject);
+    });
+}
+
+/** Turned upside down, as WebGL wants pictures, with their colours left alone. */
+const BITMAP_OPTIONS: ImageBitmapOptions = {
+    imageOrientation: 'flipY',
+    premultiplyAlpha: 'none',
+    colorSpaceConversion: 'none',
+};
+
+/** Tries `BITMAP_OPTIONS` on a red pixel over a black one: some browsers have `createImageBitmap`
+ *  but ignore or reject its options. */
+async function testBitmaps(): Promise<boolean> {
+    if (typeof createImageBitmap === 'undefined') return false;
+    try {
+        const pixels = new ImageData(new Uint8ClampedArray([255, 0, 0, 255, 0, 0, 0, 255]), 1, 2);
+        const bitmap = await createImageBitmap(pixels, BITMAP_OPTIONS);
+        const canvas = document.createElement('canvas');
+        canvas.width = 1;
+        canvas.height = 2;
+        const context = canvas.getContext('2d');
+        context?.drawImage(bitmap, 0, 0);
+        bitmap.close();
+        return context?.getImageData(0, 0, 1, 1).data[0] === 0;
+    } catch {
+        return false;
+    }
+}
+
+let bitmaps: Promise<boolean> | null = null;
+/** Whether pictures can be decoded off the main thread the way WebGL wants them. */
+const decodesBitmaps = (): Promise<boolean> => (bitmaps ??= testBitmaps());
+
+/** Uploading a decoded bitmap takes a fraction of the time an image element does, which the
+ *  browser decodes inside the frame that first draws it. */
+async function loadTexture(url: string, progress: () => void): Promise<THREE.Texture> {
+    if (!(await decodesBitmaps())) {
+        const loader = new THREE.TextureLoader();
+        loader.setCrossOrigin('anonymous');
+        const texture = await loader.loadAsync(url);
+        progress();
+        return texture;
+    }
+    const loader = new THREE.FileLoader().setResponseType('blob');
+    const blob = (await loader.loadAsync(url, progress)) as unknown as Blob;
+    const bitmap = await createImageBitmap(blob, BITMAP_OPTIONS);
+    progress();
+    const texture = new THREE.Texture(bitmap);
+    texture.flipY = false;
+    texture.needsUpdate = true;
+    return texture;
+}
+
 async function load(key: string): Promise<THREE.Group> {
     const urls = modelUrls(key);
     const manager = new THREE.LoadingManager();
     manager.setURLModifier((url) => (url === urls.fbx ? url : EMPTY_PIXEL));
-    const textures = new THREE.TextureLoader();
-    textures.setCrossOrigin('anonymous');
-    const fbx = new THREE.FileLoader(manager).setResponseType('arraybuffer');
-    const [buffer, albedo, emissive, normal, orm] = await withTimeout(
-        Promise.all([
-            fbx.loadAsync(urls.fbx) as Promise<ArrayBuffer>,
-            textures.loadAsync(urls.albedo),
-            textures.loadAsync(urls.emissive),
-            textures.loadAsync(urls.normal),
-            textures.loadAsync(urls.orm),
-        ]),
-        TIMEOUT_MS,
-        `ship model ${key}`
+    const [buffer, albedo, emissive, normal, orm] = await withStallTimeout(
+        `ship model ${key}`,
+        (progress, signal) =>
+            Promise.all([
+                loadFbx(urls.fbx, manager, progress, signal),
+                loadTexture(urls.albedo, progress),
+                loadTexture(urls.emissive, progress),
+                loadTexture(urls.normal, progress),
+                loadTexture(urls.orm, progress),
+            ])
     );
     // The parse is one long synchronous block, so it waits for idle time, and while the queue
     // holds heavy work back (mid-run) for any ship but the one being flown. A parse still
@@ -189,9 +278,9 @@ const cache = createLoadCache<THREE.Group>({
 
 /**
  * Cached by key, the least recently used evicted beyond `MODEL_CACHE_SIZE` unless pinned (see
- * `modelPins`); a failed or timed-out load is dropped so a later call retries. `TIMEOUT_MS`
- * bounds the download, not the wait for idle time to parse it. Callers fall back to the
- * portrait on rejection.
+ * `modelPins`); a failed or stalled load is dropped so a later call retries. `STALL_MS` bounds
+ * the wait for the next bytes, not the whole download or the wait for idle time to parse it.
+ * Callers fall back to the portrait on rejection.
  */
 export function loadShipModel(key: string): Promise<THREE.Group> {
     return cache.get(key);

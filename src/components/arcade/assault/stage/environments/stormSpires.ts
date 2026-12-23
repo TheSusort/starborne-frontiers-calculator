@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { QualityTier } from '../contracts';
 import { NOISE_GLSL } from '../glsl';
-import { STAR_DIRECTION, STRIKES, type Strike } from './stormClouds';
+import { STAR_DIRECTION, STRIKES, type StormMood, type Strike } from './stormClouds';
 
 /** Length of the stretch of canyon the wreckage repeats over. */
 const LOOP = 760;
@@ -77,7 +77,11 @@ export interface StormSpires {
 }
 
 /** Black needles that grow out of the canyon walls, and rubble adrift between them. */
-export function createStormSpires(quality: QualityTier, strikes: readonly Strike[]): StormSpires {
+export function createStormSpires(
+    quality: QualityTier,
+    strikes: readonly Strike[],
+    mood: StormMood
+): StormSpires {
     const counts = COUNT[quality];
     const uniforms = {
         uDistance: { value: 0 },
@@ -85,6 +89,9 @@ export function createStormSpires(quality: QualityTier, strikes: readonly Strike
         uStar: { value: STAR_DIRECTION },
         uStrikes: { value: strikes.map((s) => s.at) },
         uGlow: { value: strikes.map(() => 0) },
+        uLight: mood.light,
+        uEvent: mood.event,
+        uBar: mood.bar,
     };
     // Blended so that roots and distance dissolve into the clouds, yet solid to what comes after.
     const material = new THREE.ShaderMaterial({
@@ -119,6 +126,7 @@ export function createStormSpires(quality: QualityTier, strikes: readonly Strike
             }`,
         fragmentShader: /* glsl */ `
             uniform vec3 uStar;
+            uniform float uLight, uEvent, uBar;
             uniform vec4 uStrikes[${STRIKES}];
             uniform float uGlow[${STRIKES}];
             varying vec3 vWorld, vRock;
@@ -133,15 +141,19 @@ export function createStormSpires(quality: QualityTier, strikes: readonly Strike
                 if (dot(n, v) < 0.) n = -n;
                 #if GRIT == 1
                 float grit = fbm3(vRock * 2.6);
-                n = normalize(n + (vec3(grit, fbm3(vRock * 2.6 + 9.), fbm3(vRock * 2.6 + 17.)) - .45) * .55);
+                n += (vec3(grit, fbm3(vRock * 2.6 + 9.), fbm3(vRock * 2.6 + 17.)) - .45) * .55;
+                n /= max(length(n), 1e-6);
                 #else
                 float grit = .45;
                 #endif
                 vec3 col = vec3(.0060, .0030, .0042) * (.6 + grit);
-                float graze = pow(1. - max(dot(n, v), 0.), 3.);
+                float facing = clamp(1. - dot(n, v), 0., 1.);
+                float graze = facing * facing * facing;
                 float sun = max(dot(n, uStar) + .18, 0.);
-                col += vec3(1.5, .20, .055) * (sun * sun * .55 + graze * max(dot(n, uStar) + .55, 0.) * .60);
-                col += vec3(.10, .008, .012) * max(-n.y, 0.) * .5;
+                // The star's fire along their edges; once it is dead, a thread of dull red.
+                vec3 fire = mix(vec3(1.5, .20, .055) * uLight, vec3(.20, .010, .007), uEvent) * (1. + .5 * uBar);
+                col += fire * (sun * sun * .55 + graze * max(dot(n, uStar) + .55, 0.) * .60);
+                col += vec3(.10, .008, .012) * max(-n.y, 0.) * .5 * uLight;
                 for (int k = 0; k < ${STRIKES}; k++) {
                     vec3 to = uStrikes[k].xyz - vWorld;
                     float d2 = dot(to, to);
@@ -150,9 +162,9 @@ export function createStormSpires(quality: QualityTier, strikes: readonly Strike
                 }
                 // The clouds behind swallow whatever is far away or rooted in them.
                 float depth = dist * .0036;
-                float seen = exp(-depth * depth) * vRoot * smoothstep(2., 16., dist);
+                float seen = clamp(exp(-depth * depth) * vRoot * smoothstep(2., 16., dist), 0., 1.);
                 if (seen < .01) discard;
-                gl_FragColor = vec4(col, seen);
+                gl_FragColor = vec4(max(col, 0.), seen);
             }`,
     });
 
@@ -318,12 +330,13 @@ export function createStormBolts(strikes: readonly Strike[]): StormBolts {
             varying vec2 vAt;
             varying float vGlow;
             void main() {
-                float x = abs(vAt.x);
+                float x = clamp(abs(vAt.x), 0., 1.);
                 float ends = smoothstep(0., .18, vAt.y) * smoothstep(1., .8, vAt.y);
                 float g = smoothstep(.12, .8, vGlow);
                 float halo = (1. - x) * (1. - x);
                 float core = smoothstep(.24, .08, x);
-                gl_FragColor = vec4((vec3(2.8, 1.5, 1.35) * core + vec3(.9, .10, .08) * halo * halo) * ends * g, 1.);
+                vec3 col = (vec3(2.8, 1.5, 1.35) * core + vec3(.9, .10, .08) * halo * halo) * ends * g;
+                gl_FragColor = vec4(max(col, 0.), 1.);
             }`,
     });
     const mesh = new THREE.Mesh(geometry, material);

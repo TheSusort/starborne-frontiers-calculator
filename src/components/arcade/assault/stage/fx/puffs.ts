@@ -13,8 +13,8 @@ attribute vec4 iSize;   // radius from, to; frame from, to (0..1)
 attribute vec4 iMisc;   // rotation, spin, drift along +z, opacity
 attribute vec4 iMore;   // smoke tint 0..1, drag, noise seed
 uniform float uTime;
-varying vec2 vUv;
-varying vec2 vRaw;
+centroid varying vec2 vUv;
+centroid varying vec2 vRaw;
 flat varying vec4 vTint;
 flat varying vec4 vState;  // frame 0..1, heat, opacity, age 0..1
 flat varying vec2 vMore;
@@ -52,8 +52,8 @@ uniform float uGrid;
 uniform float uTime;
 uniform vec3 uSmoke;
 uniform vec3 uSky;
-varying vec2 vUv;
-varying vec2 vRaw;
+centroid varying vec2 vUv;
+centroid varying vec2 vRaw;
 flat varying vec4 vTint;
 flat varying vec4 vState;
 flat varying vec2 vMore;
@@ -72,28 +72,33 @@ void main() {
     float cover = s.g * vState.z;
     float heat = s.r / s.g * vState.y;
     float lit = s.b / s.g;
-    // Tinted flame at the cool end, white where it is hottest.
-    vec3 fire = vTint.rgb * (pow(heat, 1.8) * 1.9 + pow(heat, 5.) * 1.2)
-        + vec3(1., .78, .46) * pow(heat, 5.) * 1.9;
+    // Tinted flame at the cool end, yellow where it is hottest.
+    vec3 fire = vTint.rgb * (pow(heat, 1.8) * 1.9 + pow(heat, 5.) * 1.1)
+        + vec3(1., .72, .36) * pow(heat, 5.) * 1.35;
     // The billows still shade the flames, so the hottest cloud keeps its form.
-    fire *= .55 + .75 * lit;
+    fire *= .32 + 1.05 * lit;
     vec3 smoke = mix(uSmoke, vTint.rgb, vMore.x) * (.07 + lit * lit * 1.35)
         * mix(vec3(1.), uSky, .5 + .5 * vRaw.y);
     smoke += vTint.rgb * (1. - vMore.x) * lit * .07 * smoothstep(0., .6, vState.y);
     vec3 col = mix(smoke, fire, smoothstep(.12, .5, heat));
-    gl_FragColor = vec4(col * cover, cover * mix(1., .72, smoothstep(.4, .9, heat)));
+    gl_FragColor = vec4(max(col, 0.) * cover, cover * mix(1., .72, smoothstep(.4, .9, heat)));
 }`;
 
 /** Clouds of fire and smoke, all drawn in one call from the baked explosion. */
 export class Puffs {
     readonly mesh: THREE.Mesh;
-    readonly smoke = new THREE.Color(0x5c5563);
     private readonly pool: RingPool;
     private readonly geometry = stripGeometry();
     private readonly material: THREE.ShaderMaterial;
     private now = 0;
 
-    constructor(quality: QualityTier, uniforms: FxUniforms, textures: FxTextures) {
+    /** `smoke` colours plain smoke, and may change. */
+    constructor(
+        quality: QualityTier,
+        uniforms: FxUniforms,
+        textures: FxTextures,
+        smoke: THREE.Color
+    ) {
         this.pool = new RingPool(
             this.geometry,
             { iPos: 4, iVel: 4, iTint: 4, iSize: 4, iMisc: 4, iMore: 4 },
@@ -105,8 +110,8 @@ export class Puffs {
                 ...uniforms,
                 uBlast: { value: textures.blast },
                 uGrid: { value: textures.grid },
-                uSmoke: { value: this.smoke },
-                uSky: { value: new THREE.Color(1.25, 1.2, 1.5) },
+                uSmoke: { value: smoke },
+                uSky: { value: new THREE.Color(1.25, 1.25, 1.35) },
             },
             vertexShader: VERTEX,
             fragmentShader: FRAGMENT,

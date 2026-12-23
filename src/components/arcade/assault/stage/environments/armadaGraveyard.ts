@@ -3,6 +3,7 @@ import { bakeSky } from '../skyBake';
 import type { EnvironmentFactory } from '../contracts';
 import { createStreaks } from './beltDust';
 import { direction } from './beltVista';
+import { createBlackout } from './blackout';
 import { createGreeble } from './graveyardGreeble';
 import { createHulks } from './graveyardHulks';
 import { createGraveyardLights } from './graveyardLights';
@@ -38,18 +39,23 @@ vec3 sky(vec3 d) {
     return col;
 }`;
 
-/** Sector 3: low over a derelict capital ship, under the ribs of another. */
+/** Seconds from the first lamp that dies to the last. */
+const POWER_CUT_SECONDS = 1.5;
+
+/** Sector 3: low over a derelict capital ship, under the ribs of another. In a blackout its
+ *  emergency power fails, and only sparks and the fires in its wounds are left. */
 export const armadaGraveyard: EnvironmentFactory = (ctx) => {
     const ghostStar = direction(27.5, 18.5);
     const sky = bakeSky(ctx, SKY, { uKey: { value: ghostStar } });
-    const surface = createHullSurface(ctx, sky.texture, ghostStar);
+    const blackout = createBlackout(POWER_CUT_SECONDS);
+    const surface = createHullSurface(ctx, sky.texture, ghostStar, blackout);
     const hulks = createHulks(ctx, surface);
     const greeble = createGreeble(ctx, surface);
     const lights = createGraveyardLights(ctx, surface);
-    const wrecks = createWrecks(ctx, sky.texture, ghostStar);
+    const wrecks = createWrecks(ctx, sky.texture, ghostStar, blackout);
     const motes = createStreaks(
         ctx,
-        ghostStar,
+        { sun: ghostStar, level: blackout.light, eclipse: blackout.event },
         new THREE.Vector3(0.2, 0.3, 0.33),
         new THREE.Vector3(0.45, 0.75, 0.7)
     );
@@ -80,7 +86,9 @@ export const armadaGraveyard: EnvironmentFactory = (ctx) => {
             },
         },
         update(frame) {
+            blackout.update(frame);
             surface.update(frame);
+            lights.update();
             wrecks.update(frame);
             motes.update(frame);
         },

@@ -7,6 +7,7 @@ import {
     deckHeight,
     HULL_GLSL,
     PERIOD,
+    TRACK_X,
     VAULT,
     WOUND,
     type HullSurface,
@@ -167,17 +168,38 @@ export function createHulks(ctx: StageContext, surface: HullSurface): Hulks {
                     vec2 block = vec2(floor(p.x / 10.), mod(floor(p.z / 10.), PERIOD / 10.));
                     float keep = step(.55, hash21(block + 3.)) * (1. - burnt);
                     float away = smoothstep(260., 90., -vWorld.z) * smoothstep(9., 16., abs(vWorld.x));
-                    vec3 glow = mix(vec3(.9, .5, .22), LAMP * 1.3, step(.6, hash21(block))) * t.a * keep * away * .8;
+                    vec3 glow = mix(vec3(.9, .5, .22), LAMP * 1.3, step(.6, hash21(block))) * t.a * keep * away * .8
+                        * powered(hash21(floor(block / 3.) + 7.) * 40.);
+                    float side = abs(vWorld.x) - ${TRACK_X.toFixed(2)};
+                    if (abs(side) < 3. && uDark < 1.) {
+                        // Runway lights on both lips of the trench; the beats run down them.
+                        vec2 stud = vec2(side, (fract(p.z / 8.) - .5) * 8.);
+                        vec2 px = vec2(fwidth(vWorld.x), fwidth(p.z));
+                        vec2 size = vec2(.16, .85);
+                        vec2 inside = smoothstep(size + px, size - px * .4, abs(stud)) * clamp(size / px, 0., 1.);
+                        float id = mod(floor(p.z / 8.), PERIOD / 8.) + step(0., vWorld.x) * 100.;
+                        float wave = waveAt(vWorld.z);
+                        float halo = exp(-dot(stud * vec2(1.6, .7), stud * vec2(1.6, .7)));
+                        glow += TRACK * powered(id) * mix(uLevel, 1., .4)
+                            * (inside.x * inside.y * (.22 + 5. * wave) + halo * (.015 + .55 * wave));
+                    }
                     // Where the plating is gone, look down past the frames into the hull: the ray
                     // goes on to a lower deck, and some of those still burn.
                     float hole = scar.r + (t.b - .5) * .06 - ${WOUND.toFixed(3)};
                     float torn = smoothstep(0., .012, hole) * step(11.5, abs(vWorld.x));
+                    if (uDark > 0.) {
+                        // With the power gone, embers show in the seams all round the wounds.
+                        float seams = smoothstep(.42, .12, t.b) + smoothstep(.40, .10, big.b) * .7;
+                        float near = smoothstep(-.26, -.01, hole) * step(11.5, abs(vWorld.x));
+                        glow += mix(vec3(.60, .055, .010), vec3(1.7, .50, .09), near * near) * seams * near * near
+                            * (.35 + .9 * scar.g) * uDark * burning(vWorld.z) * .55;
+                    }
                     vec3 c = finish(vWorld, n, albedo, gloss, open, glow);
                     // Peeled metal along the lip.
                     float steep = length(vec2(dFdx(hole), dFdy(hole))) / max(length(dFdx(p.xz)) + length(dFdy(p.xz)), 1e-4);
                     float inset = -hole / max(steep, 1e-4);
                     float lip = smoothstep(1.1, .2, inset) * step(0., inset) * smoothstep(-.035, -.012, hole) * step(11.5, abs(vWorld.x));
-                    c = mix(c, KEY * (.1 + .3 * scar.g), lip * smoothstep(260., 40., -vWorld.z) * .75);
+                    c = mix(c, STARLIGHT * uLevel * (.1 + .3 * scar.g), lip * smoothstep(260., 40., -vWorld.z) * .75);
                     if (torn > 0.) {
                         vec3 d = normalize(vWorld - cameraPosition);
                         vec3 q = p + d * min(9. / max(-d.y, .05), 60.);
@@ -190,14 +212,17 @@ export function createHulks(ctx: StageContext, surface: HullSurface): Hulks {
                             * (.35 + 1.1 * texture2D(uScars, q.xz / 40.).g);
                         // Daylight reaches the near side of the pit and dies further in.
                         float reach = exp(-(p.z - q.z) * .05);
-                        vec3 pit = vec3(.09, .15, .18) * (.2 + under.b) * (.3 + frame * .9) * (.3 + reach);
-                        pit += mix(vec3(.5, .06, .015), vec3(2.6, 1.05, .26), heat) * heat * (.3 + under.b) * (1. - .9 * frame)
-                            * (.8 + .2 * sin(uTime * 2.3 + q.x * .4) * uPulse) * smoothstep(12., 26., abs(vWorld.x));
+                        vec3 pit = vec3(.09, .15, .18) * (.2 + under.b) * (.3 + frame * .9) * (.3 + reach) * uLevel;
+                        // The fire eats its way up once nothing else is lit.
+                        heat = min(heat + uDark * .22, 1.);
+                        pit += mix(vec3(.5, .06, .015), mix(vec3(2.6, 1.05, .26), vec3(1.7, .50, .085), uDark), heat) * heat * (.3 + under.b) * (1. - .9 * frame)
+                            * (.8 + .2 * sin(uTime * 2.3 + q.x * .4) * uPulse) * smoothstep(12., mix(26., 15., uDark), abs(vWorld.x))
+                            * burning(vWorld.z);
                         float dist = length(vWorld - cameraPosition);
                         pit = mix(pit, airTowards(d), 1. - exp(-pow(dist * .0041, 1.5)));
                         c = mix(c, pit, torn);
                     }
-                    gl_FragColor = vec4(c, 1.);
+                    gl_FragColor = vec4(max(c, 0.), 1.);
                 }`,
         })
     );
@@ -244,11 +269,11 @@ export function createHulks(ctx: StageContext, surface: HullSurface): Hulks {
                     float lip = smoothstep(.035, .0, hold);
                     albedo *= 1. - .6 * smoothstep(.14, .02, hold);
                     // Sky light creeps round the torn lip.
-                    vec3 glow = textureLod(uSky, -inward, 4.).rgb * lip * 1.4;
+                    vec3 glow = textureLod(uSky, -inward, 4.).rgb * lip * 1.4 * uLevel;
                     vec2 block = vec2(floor(arc.x / 16.), mod(floor(arc.y / 16.), PERIOD / 16.));
-                    float lamps = t.a * step(.5, hash21(block));
+                    float lamps = t.a * step(.5, hash21(block)) * powered(hash21(floor(block / 2.) + 5.) * 60.);
                     glow += mix(vec3(1., .55, .24), LAMP * 1.5, step(.7, hash21(block + 9.))) * lamps * .9;
-                    glow += albedo * textureLod(uSky, inward, 6.).rgb * 1.5;
+                    glow += albedo * textureLod(uSky, inward, 6.).rgb * 1.5 * uLevel;
                     gl_FragColor = vec4(finish(vWorld, n, albedo, .35, .8, glow), clamp(a, 0., 1.));
                 }`,
         })
@@ -288,7 +313,10 @@ export function createHulks(ctx: StageContext, surface: HullSurface): Hulks {
                 vec4 scar = texture2D(uScars, p.zy / 80.);
                 vec3 albedo = mix(vec3(.045, .06, .068), vec3(.16, .19, .2), t.b);
                 albedo = mix(albedo, vec3(.17, .09, .05), smoothstep(.5, .8, scar.g) * .6);
-                gl_FragColor = vec4(finish(vWorld, n, albedo, .4, .9, vec3(0.)), 1.);
+                // Each frame of the vault answers a passing beat along its inner edges.
+                float inner = clamp((${(VAULT.radius - 0.5).toFixed(1)} - length(vWorld.xy - vec2(${VAULT.x.toFixed(1)}, ${VAULT.y.toFixed(1)}))) / 6., 0., 1.);
+                vec3 glow = TRACK * waveAt(vWorld.z) * (1. - uDark) * (albedo * 1.6 + .02 * inner * inner);
+                gl_FragColor = vec4(finish(vWorld, n, albedo, .4, .9, glow), 1.);
             }`,
     });
     const stations = 20;

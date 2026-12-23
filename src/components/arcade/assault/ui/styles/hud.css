@@ -1,0 +1,1553 @@
+/* ---------------------------------------------------------------------------------------- HUD */
+
+.assault-hud {
+    --edge: 28px;
+    z-index: 2;
+    text-shadow: var(--halo);
+    transition: opacity 0.35s ease-out;
+    animation: assault-appear 0.6s ease-out both;
+}
+
+/* On stage 'warning' the pause and sound buttons stay, above the letterbox. */
+.assault-hud[data-stage='dead'],
+.assault-hud[data-stage='warning'] > :not(.assault-progress),
+.assault-hud[data-stage='warning'] .assault-progress-text {
+    opacity: 0;
+    visibility: hidden;
+    transition:
+        opacity 0.35s ease-out,
+        visibility 0s 0.35s;
+    animation: none;
+}
+
+/* Darkens the corners under the gauges, so they read over a bright sky. */
+.assault-shade {
+    position: absolute;
+    inset: 0;
+    background:
+        radial-gradient(
+            500px 200px at 0 0,
+            rgba(var(--void), 0.8),
+            rgba(var(--void), 0.6) 60%,
+            transparent
+        ),
+        radial-gradient(
+            500px 200px at 100% 0,
+            rgba(var(--void), 0.84),
+            rgba(var(--void), 0.68) 55%,
+            transparent
+        ),
+        radial-gradient(
+            600px 170px at 0 100%,
+            rgba(var(--void), 0.84),
+            rgba(var(--void), 0.62) 65%,
+            transparent
+        ),
+        radial-gradient(
+            560px 230px at 100% 100%,
+            rgba(var(--void), 0.72),
+            rgba(var(--void), 0.44) 55%,
+            transparent
+        );
+    transition: opacity 1.2s;
+}
+
+/* In a blackout the picture is dark already. The gauges give up their shade and light up instead:
+   what is empty stays visible, and the lines pick up the alarm's colour. */
+.assault-hud[data-dark] {
+    --dim: #cfe0ec;
+    --line: rgba(200, 230, 255, 0.55);
+}
+
+.assault-hud[data-dark] .assault-shade {
+    opacity: 0.25;
+}
+
+.assault-hud[data-dark] .assault-bar {
+    background: linear-gradient(rgba(190, 225, 250, 0.36) 0 0), rgb(var(--void));
+}
+
+.assault-hud[data-dark] .assault-dial-back {
+    stroke: rgba(200, 230, 255, 0.5);
+}
+
+.assault-hud[data-dark] .assault-missile-rack svg:not([data-on]) {
+    stroke: rgba(215, 238, 255, 0.9);
+}
+
+.assault-hud[data-dark] .assault-ticks i:not([data-on]),
+.assault-hud[data-dark] .assault-waves i:not([data-on]) {
+    background: rgba(190, 225, 250, 0.42);
+}
+
+/* Score and multiplier */
+
+.assault-score-block {
+    position: absolute;
+    top: calc(22px + var(--safe-t));
+    left: calc(var(--edge) + var(--safe-l));
+    display: flex;
+    align-items: center;
+    gap: 18px;
+    --tier: #d5e8f5;
+}
+
+.assault-score-block[data-tier='2'] {
+    --tier: #5fe3ff;
+}
+.assault-score-block[data-tier='3'] {
+    --tier: #5cb0ff;
+}
+.assault-score-block[data-tier='4'] {
+    --tier: #a08bff;
+}
+.assault-score-block[data-tier='5'] {
+    --tier: #ea6bff;
+}
+.assault-score-block[data-tier='6'] {
+    --tier: #ff5f96;
+}
+.assault-score-block[data-tier='7'] {
+    --tier: #ff9340;
+}
+.assault-score-block[data-tier='8'] {
+    --tier: #ffe07a;
+}
+
+.assault-multiplier {
+    --size: calc(76px + var(--m) * 8px);
+    position: relative;
+    color: var(--tier);
+}
+
+.assault-multiplier .assault-dial {
+    transition:
+        width 0.35s var(--spring),
+        height 0.35s var(--spring);
+}
+
+.assault-multiplier .assault-dial::before {
+    content: '';
+    position: absolute;
+    inset: -38%;
+    border-radius: 50%;
+    background: radial-gradient(closest-side, var(--tier), transparent);
+    opacity: calc((var(--m) - 1) * 0.085);
+}
+
+.assault-times {
+    display: flex;
+    align-items: baseline;
+    font:
+        800 calc(var(--size) * 0.44) / 1 'Orbitron',
+        sans-serif;
+    text-shadow:
+        0 0 18px var(--tier),
+        0 0 2px rgba(2, 6, 16, 0.9);
+}
+
+.assault-times small {
+    font-size: 0.55em;
+    margin-right: 0.06em;
+}
+
+.assault-pop {
+    animation: assault-pop 0.5s var(--out) both;
+}
+
+@keyframes assault-pop {
+    from {
+        transform: scale(2.1);
+        color: #fff;
+    }
+    to {
+        transform: none;
+    }
+}
+
+.assault-burst,
+.assault-drop {
+    position: absolute;
+    inset: 0;
+    border: 3px solid var(--tier);
+    border-radius: 50%;
+    animation: assault-burst 0.6s var(--out) both;
+}
+
+/* A step of the multiplier lost: the ring falls in instead of flying out. */
+.assault-drop {
+    border-color: var(--hot);
+    animation: assault-drop 0.55s ease-in both;
+}
+
+@keyframes assault-burst {
+    from {
+        opacity: 1;
+        transform: scale(0.9);
+    }
+    to {
+        opacity: 0;
+        transform: scale(1.9);
+    }
+}
+
+@keyframes assault-drop {
+    0% {
+        opacity: 0;
+        transform: scale(1.45);
+    }
+    35% {
+        opacity: 1;
+    }
+    100% {
+        opacity: 0;
+        transform: scale(0.55);
+    }
+}
+
+.assault-score-text {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+}
+
+.assault-score {
+    font-size: 42px;
+    font-weight: 600;
+    line-height: 0.95;
+    letter-spacing: 0.01em;
+}
+
+.assault-chain {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    color: #dcebf6;
+    font-size: 15px;
+    line-height: 1;
+    opacity: 0.6;
+    transition: opacity 0.2s;
+}
+
+.assault-chain[data-on] {
+    opacity: 1;
+}
+
+.assault-chain b {
+    color: var(--ink);
+    font-weight: 700;
+}
+
+/* One tick for every kill the next step takes, in a fixed length. */
+.assault-ticks {
+    display: flex;
+    gap: 2px;
+    width: 110px;
+}
+
+.assault-ticks i {
+    flex: 1;
+    height: 7px;
+    transform: skewX(-24deg);
+    background: rgba(170, 215, 245, 0.24);
+}
+
+.assault-ticks i[data-on] {
+    background: var(--tier);
+}
+
+/* Sector progress */
+
+.assault-progress {
+    position: absolute;
+    top: calc(24px + var(--safe-t));
+    right: calc(var(--edge) + var(--safe-r));
+    display: flex;
+    align-items: flex-start;
+    gap: 18px;
+}
+
+.assault-progress-text {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 7px;
+}
+
+.assault-sector-name {
+    font:
+        700 16px/1 'Orbitron',
+        sans-serif;
+}
+
+.assault-wave-text {
+    color: #f1f9ff;
+    font-size: 14px;
+    font-weight: 600;
+    line-height: 1;
+}
+
+.assault-waves {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    margin-top: 3px;
+}
+
+.assault-waves i {
+    width: 16px;
+    height: 5px;
+    transform: skewX(-24deg);
+    background: rgba(170, 215, 245, 0.3);
+}
+
+.assault-waves i[data-on] {
+    background: var(--ink);
+}
+
+.assault-waves i[data-now] {
+    background: var(--accent);
+    box-shadow: 0 0 10px var(--accent);
+}
+
+.assault-waves b {
+    width: 9px;
+    height: 9px;
+    margin-left: 5px;
+    transform: rotate(45deg);
+    border: 1.5px solid var(--dim);
+}
+
+.assault-waves b[data-on] {
+    border-color: var(--accent);
+    background: var(--accent);
+    box-shadow: 0 0 12px var(--accent);
+}
+
+.assault-buttons {
+    display: flex;
+    gap: 6px;
+    margin: -6px -8px 0 0;
+}
+
+.assault-ui .assault-btn.assault-icon-button[data-variant] {
+    --cut: 9px;
+    --bg: rgba(24, 40, 62, 0.72);
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    pointer-events: auto;
+}
+
+.assault-ui .assault-btn.assault-icon-button[data-variant]:hover {
+    --bg: rgba(70, 120, 160, 0.85);
+}
+
+.assault-icon-button svg {
+    width: 24px;
+    height: 24px;
+}
+
+/* The contract flown, under the sector's progress. */
+
+.assault-contract {
+    position: absolute;
+    top: calc(92px + var(--safe-t));
+    right: calc(var(--edge) + var(--safe-r));
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 6px;
+    max-width: 330px;
+    text-align: right;
+    animation: assault-contract-in 0.6s var(--out) both;
+}
+
+@keyframes assault-contract-in {
+    from {
+        opacity: 0;
+        transform: translateX(40px);
+    }
+    to {
+        opacity: 1;
+        transform: none;
+    }
+}
+
+.assault-contract-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    height: 28px;
+    padding: 0 10px 0 18px;
+    color: #1b0f00;
+    background: linear-gradient(100deg, #ff9f2e, #ffc95e);
+    clip-path: polygon(11px 0, 100% 0, 100% 100%, 0 100%);
+    font:
+        800 13px/1 'Orbitron',
+        sans-serif;
+    text-shadow: none;
+    white-space: nowrap;
+}
+
+.assault-contract-head svg {
+    width: 18px;
+    height: 18px;
+}
+
+.assault-contract-head b {
+    margin-left: 2px;
+    padding-left: 9px;
+    border-left: 1.5px solid rgba(27, 15, 0, 0.45);
+}
+
+.assault-contract-rule {
+    padding: 5px 10px;
+    color: #ffe9c4;
+    background: rgba(var(--void), 0.72);
+    font-size: 14px;
+    font-weight: 500;
+    line-height: 1.25;
+}
+
+/* Hull and shield */
+
+.assault-vitals {
+    --fill-hull: linear-gradient(90deg, #cfeaff, #ffffff);
+    position: absolute;
+    left: calc(var(--edge) + var(--safe-l));
+    bottom: calc(26px + var(--safe-b));
+    display: flex;
+    align-items: flex-end;
+    gap: 18px;
+}
+
+.assault-vitals[data-state='hurt'] {
+    --fill-hull: linear-gradient(90deg, #ff9d2e, #ffc65c);
+}
+
+.assault-vitals[data-state='critical'] {
+    --fill-hull: linear-gradient(90deg, #ff3a2a, #ff7a5c);
+}
+
+/* A hit lights up the corner: cyan when the shield took it, red when the hull did. */
+.assault-hurt {
+    position: absolute;
+    inset: -90px -110px -60px -60px;
+    background: radial-gradient(closest-side, var(--hurt), transparent);
+    animation: assault-fade 0.55s ease-out both;
+}
+
+.assault-hurt[data-kind='shield'] {
+    --hurt: rgba(60, 205, 255, 0.5);
+}
+
+.assault-hurt[data-kind='hull'] {
+    --hurt: rgba(255, 45, 30, 0.62);
+}
+
+.assault-hull {
+    position: relative;
+    min-width: 1.75em;
+    font-size: 54px;
+    font-weight: 700;
+    line-height: 0.78;
+    text-align: right;
+    transition: color 0.3s;
+}
+
+.assault-vitals[data-state='hurt'] .assault-hull {
+    color: #ffc65c;
+}
+
+.assault-vitals[data-state='critical'] .assault-hull {
+    color: #ff6a4f;
+}
+
+.assault-hull-hit {
+    animation: assault-hull-hit 0.45s ease-out both;
+}
+
+@keyframes assault-hull-hit {
+    0% {
+        transform: translateX(-7px) scale(1.14);
+        color: #ff3b26;
+    }
+    30% {
+        transform: translateX(5px);
+        color: #ff3b26;
+    }
+    60% {
+        transform: translateX(-3px);
+    }
+}
+
+.assault-bars {
+    position: relative;
+    width: 300px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.assault-bars-label {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 1px;
+    font-size: 14px;
+    line-height: 1;
+    white-space: nowrap;
+}
+
+.assault-ship-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font:
+        700 13px/1.2 'Orbitron',
+        sans-serif;
+}
+
+.assault-shield-value {
+    color: var(--cyan);
+    font-weight: 600;
+}
+
+.assault-shield-value[data-empty] {
+    color: #ffc65c;
+}
+
+.assault-bar-shield {
+    --h: 6px;
+    --flash: #7fe9ff;
+    --fill: linear-gradient(90deg, #35bfff, #8df0ff);
+}
+
+.assault-bar-hull {
+    --h: 15px;
+    --flash: #ff3a26;
+    --fill: var(--fill-hull);
+}
+
+.assault-vitals[data-state='critical'] .assault-bar-hull {
+    animation: assault-alert 0.9s ease-in-out infinite alternate;
+}
+
+/* Ability, roll and missiles */
+
+.assault-arsenal {
+    position: absolute;
+    right: calc(var(--edge) + var(--safe-r));
+    bottom: calc(22px + var(--safe-b));
+    display: flex;
+    align-items: flex-end;
+    gap: 20px;
+}
+
+.assault-control {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 7px;
+    color: var(--tone);
+}
+
+.assault-control-name {
+    font-size: 13px;
+    font-weight: 700;
+    line-height: 1;
+    color: var(--ink);
+}
+
+.assault-control-foot,
+.assault-keys {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    height: 21px;
+}
+
+.assault-keys .assault-key,
+.assault-control-foot .assault-key {
+    font-size: 11px;
+}
+
+.assault-keys .assault-key-mouse {
+    font-size: 12px;
+}
+
+/* The gauge a hint is about. */
+.assault-hud [data-hinted]::after {
+    content: '';
+    position: absolute;
+    inset: -12px -10px;
+    border: 1.5px solid #fff;
+    -webkit-mask: linear-gradient(90deg, #000 12px, transparent 0 calc(100% - 12px), #000 0);
+    mask: linear-gradient(90deg, #000 12px, transparent 0 calc(100% - 12px), #000 0);
+    pointer-events: none;
+    animation: assault-hinted 0.7s ease-in-out infinite alternate;
+}
+
+@keyframes assault-hinted {
+    from {
+        opacity: 0.45;
+        transform: scale(1.06, 1.05);
+    }
+    to {
+        opacity: 1;
+        transform: none;
+    }
+}
+
+.assault-control-dial {
+    position: relative;
+    display: block;
+}
+
+.assault-roll {
+    --size: 58px;
+    --tone: #8fa9bd;
+}
+
+.assault-roll.assault-is-ready {
+    --tone: var(--ink);
+}
+
+.assault-roll-icon {
+    width: 54%;
+}
+
+/* Rings out as the roll is ready again, and in gold when one has countered. */
+.assault-ping {
+    position: absolute;
+    inset: 0;
+    border: 2px solid #fff;
+    border-radius: 50%;
+    animation: assault-burst 0.55s var(--out) both;
+}
+
+.assault-ping[data-counter] {
+    border: 4px solid var(--gold);
+    box-shadow: 0 0 26px var(--gold);
+    animation-duration: 0.9s;
+}
+
+.assault-counter {
+    position: absolute;
+    left: 50%;
+    bottom: calc(100% + 10px);
+    color: var(--gold);
+    font:
+        800 17px/1 'Orbitron',
+        sans-serif;
+    text-transform: uppercase;
+    transform: translateX(-50%);
+    animation: assault-counter 1.2s ease-out both;
+}
+
+@keyframes assault-counter {
+    0% {
+        opacity: 0;
+        transform: translateX(-50%) scale(1.9);
+    }
+    14%,
+    70% {
+        opacity: 1;
+        transform: translateX(-50%);
+    }
+    100% {
+        opacity: 0;
+        transform: translate(-50%, -12px);
+        visibility: hidden;
+    }
+}
+
+.assault-ability {
+    --size: 104px;
+    --tone: var(--ability);
+}
+
+.assault-ability-lance {
+    --ability: #ff9050;
+}
+.assault-ability-bastion {
+    --ability: #ffd76a;
+}
+.assault-ability-stasis {
+    --ability: #b79cff;
+}
+.assault-ability-swarm {
+    --ability: #62f5a8;
+}
+
+.assault-ability-icon {
+    width: 46%;
+    opacity: 0.6;
+    transition: opacity 0.2s;
+}
+
+.assault-ability.assault-is-ready .assault-ability-icon,
+.assault-ability.assault-is-active .assault-ability-icon {
+    opacity: 1;
+}
+
+.assault-ability .assault-dial::before {
+    content: '';
+    position: absolute;
+    inset: -48%;
+    border-radius: 50%;
+    background: radial-gradient(closest-side, var(--ability), transparent);
+    opacity: 0;
+}
+
+.assault-ability.assault-is-ready .assault-dial::before {
+    animation: assault-breathe 0.85s ease-in-out infinite alternate;
+}
+
+.assault-ability.assault-is-ready .assault-dial-back,
+.assault-ability.assault-is-active .assault-dial-back {
+    fill: color-mix(in srgb, var(--ability) 30%, rgba(var(--void), 0.6));
+}
+
+.assault-ability.assault-is-ready .assault-ability-icon {
+    color: #fff;
+    animation: assault-ready-icon 0.7s var(--spring) both;
+}
+
+.assault-ability.assault-is-ready .assault-control-name {
+    color: var(--ability);
+    font:
+        800 13px/1 'Orbitron',
+        sans-serif;
+}
+
+.assault-ability.assault-is-active {
+    --tone: #fff;
+}
+
+.assault-ability.assault-is-active .assault-dial::before {
+    opacity: 0.6;
+}
+
+@keyframes assault-breathe {
+    from {
+        opacity: 0.4;
+        transform: scale(0.94);
+    }
+    to {
+        opacity: 0.85;
+        transform: scale(1.08);
+    }
+}
+
+@keyframes assault-ready-icon {
+    from {
+        transform: scale(0.4) rotate(-35deg);
+    }
+    to {
+        transform: none;
+    }
+}
+
+.assault-eruption {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: var(--size);
+    height: var(--size);
+}
+
+.assault-eruption i {
+    position: absolute;
+    inset: 0;
+    border-radius: 50%;
+    border: 4px solid var(--ability);
+    animation: assault-erupt 0.9s var(--out) both;
+}
+
+.assault-eruption i:nth-child(2) {
+    border-width: 2px;
+    border-color: #fff;
+    animation-delay: 0.1s;
+}
+
+/* The spikes: a cone per ray, cut to a ring. */
+.assault-eruption i:nth-child(3) {
+    inset: -70%;
+    border: 0;
+    background: repeating-conic-gradient(var(--ability) 0 4deg, transparent 4deg 30deg);
+    -webkit-mask-image: radial-gradient(closest-side, transparent 40%, #000 44%, transparent);
+    mask-image: radial-gradient(closest-side, transparent 40%, #000 44%, transparent);
+    animation: assault-spikes 0.8s var(--out) both;
+}
+
+@keyframes assault-erupt {
+    from {
+        opacity: 1;
+        transform: scale(0.8);
+    }
+    to {
+        opacity: 0;
+        transform: scale(2.3);
+    }
+}
+
+@keyframes assault-spikes {
+    from {
+        opacity: 1;
+        transform: scale(0.4) rotate(-14deg);
+    }
+    to {
+        opacity: 0;
+        transform: scale(1.25);
+    }
+}
+
+/* The charge is full: a plate shoots out over the gauge, stays for 5 s, and returns every 14 s
+   until the ability is used. */
+.assault-ready-call {
+    position: absolute;
+    right: -8px;
+    bottom: calc(100% + 20px);
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    height: 36px;
+    padding: 0 26px 0 14px;
+    color: #0a0713;
+    background: linear-gradient(
+        100deg,
+        color-mix(in srgb, var(--ability) 55%, #fff),
+        var(--ability)
+    );
+    clip-path: polygon(0 0, 100% 0, calc(100% - 14px) 100%, 0 100%);
+    font:
+        700 15px/1 'Exo 2',
+        sans-serif;
+    text-shadow: none;
+    white-space: nowrap;
+    transform-origin: right;
+    animation: assault-ready-call 14s linear infinite both;
+}
+
+.assault-ready-call b {
+    font:
+        800 15px/1 'Orbitron',
+        sans-serif;
+}
+
+.assault-ready-call .assault-key {
+    border-color: transparent;
+    background: #0a0713;
+    color: #fff;
+    font-size: 13px;
+}
+
+@keyframes assault-ready-call {
+    0% {
+        opacity: 0;
+        transform: translateX(30px) scaleX(0.1);
+        filter: brightness(2.4);
+    }
+    2.2% {
+        opacity: 1;
+        transform: none;
+        filter: brightness(1.8);
+    }
+    6% {
+        filter: none;
+    }
+    36% {
+        opacity: 1;
+        transform: none;
+    }
+    39%,
+    100% {
+        opacity: 0;
+        transform: translateX(14px);
+    }
+}
+
+.assault-touch {
+    pointer-events: auto;
+    touch-action: none;
+    text-shadow: inherit;
+}
+
+.assault-touch:active .assault-dial {
+    transform: scale(0.92);
+}
+
+.assault-missiles {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 9px;
+}
+
+.assault-missile-rack {
+    display: grid;
+    grid-auto-flow: column;
+    grid-template-rows: repeat(1, auto);
+    gap: 4px;
+}
+
+.assault-missile-rack svg {
+    width: 16px;
+    height: 29px;
+    fill: rgba(var(--void), 0.5);
+    stroke: rgba(190, 225, 250, 0.6);
+    stroke-width: 1;
+}
+
+.assault-missile-rack svg[data-on] {
+    fill: var(--hot);
+    stroke: #ffd9d0;
+    animation: assault-lock 0.28s var(--out) both;
+}
+
+.assault-missiles[data-full] svg[data-on] {
+    fill: #ffd76a;
+    stroke: #fff;
+}
+
+@keyframes assault-lock {
+    from {
+        transform: translateY(-7px) scale(1.5);
+        fill: #fff;
+    }
+    to {
+        transform: none;
+    }
+}
+
+/* Boss */
+
+.assault-boss {
+    position: absolute;
+    top: calc(22px + var(--safe-t));
+    left: 50%;
+    width: min(620px, 42vw);
+    margin-left: calc(min(620px, 42vw) / -2);
+    --boss: var(--accent);
+    animation: assault-boss-in 0.7s var(--out) both;
+}
+
+@keyframes assault-boss-in {
+    from {
+        opacity: 0;
+        transform: translateY(-20px);
+    }
+    to {
+        opacity: 1;
+        transform: none;
+    }
+}
+
+/* Darkens the sky behind the name and the bar. */
+.assault-boss::before {
+    content: '';
+    position: absolute;
+    inset: -60px -110px -50px;
+    background: radial-gradient(
+        closest-side,
+        rgba(var(--void), 0.8),
+        rgba(var(--void), 0.45) 55%,
+        transparent
+    );
+}
+
+.assault-boss-head {
+    position: relative;
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 16px;
+    margin-bottom: 8px;
+    white-space: nowrap;
+}
+
+.assault-boss-name {
+    font:
+        800 22px/1 'Orbitron',
+        sans-serif;
+}
+
+.assault-boss-state {
+    color: #fff;
+    font-size: 15px;
+    font-weight: 700;
+    line-height: 1.2;
+    animation: assault-appear 0.4s ease-out both;
+}
+
+.assault-boss[data-shielded] .assault-boss-state {
+    color: var(--cyan);
+}
+
+.assault-boss-bar {
+    position: relative;
+    transform-origin: left;
+    animation: assault-grow 1.1s var(--out) 0.15s both;
+}
+
+@keyframes assault-grow {
+    from {
+        transform: scaleX(0);
+    }
+    to {
+        transform: none;
+    }
+}
+
+.assault-bar-boss {
+    --h: 14px;
+    --fill: linear-gradient(90deg, var(--boss), color-mix(in srgb, var(--boss) 55%, #fff));
+}
+
+/* No delay: under steady fire every update would start the wait anew. */
+.assault-bar-boss .assault-bar-ghost {
+    transition: transform 0.5s linear;
+}
+
+.assault-boss[data-shielded] .assault-bar-boss {
+    --fill:
+        repeating-linear-gradient(115deg, rgba(255, 255, 255, 0.16) 0 3px, transparent 3px 9px),
+        linear-gradient(90deg, #4c6c86, #86a9c2);
+}
+
+/* Its weapons, each drawn as two halves of one plate. */
+
+.assault-parts {
+    position: relative;
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+    margin-top: 12px;
+}
+
+.assault-part {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    color: #fff;
+    transition: color 0.5s;
+}
+
+.assault-part-plate {
+    position: relative;
+    flex: none;
+    width: 36px;
+    height: 32px;
+}
+
+.assault-part-plate i {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    background: color-mix(in srgb, var(--boss) 62%, rgb(var(--void)));
+    transition:
+        transform 0.5s var(--out),
+        opacity 0.5s,
+        background-color 0.5s;
+}
+
+/* The two outlines share the crack that runs down the middle. */
+.assault-part-plate i[data-half='0'] {
+    clip-path: polygon(7px 0, 62% 0, 44% 30%, 60% 52%, 40% 100%, 0 100%, 0 7px);
+}
+
+.assault-part-plate i[data-half='1'] {
+    clip-path: polygon(
+        61% 0,
+        100% 0,
+        100% calc(100% - 7px),
+        calc(100% - 7px) 100%,
+        39% 100%,
+        59% 52%,
+        43% 30%
+    );
+}
+
+.assault-part-plate svg {
+    width: 23px;
+    height: 23px;
+}
+
+.assault-part-name {
+    font-size: 14px;
+    font-weight: 600;
+    line-height: 1;
+}
+
+.assault-part:not([data-standing]) {
+    color: rgba(190, 215, 235, 0.62);
+}
+
+.assault-part:not([data-standing]) .assault-part-name {
+    text-decoration: line-through;
+}
+
+.assault-part:not([data-standing]) .assault-part-plate i[data-half] {
+    background: rgba(90, 115, 138, 0.42);
+}
+
+.assault-part:not([data-standing]) i[data-half='0'] {
+    transform: translate(-4px, -1px) rotate(-11deg);
+}
+
+.assault-part:not([data-standing]) i[data-half='1'] {
+    transform: translate(4px, 3px) rotate(9deg);
+}
+
+.assault-part-plate i.assault-part-flash {
+    inset: -14px;
+    background: radial-gradient(closest-side, #fff, var(--boss) 45%, transparent);
+    animation: assault-part-flash 0.6s ease-out both;
+}
+
+@keyframes assault-part-flash {
+    from {
+        opacity: 1;
+        transform: scale(0.5);
+    }
+    to {
+        opacity: 0;
+        transform: scale(1.9);
+    }
+}
+
+.assault-boss[data-enraged] {
+    --boss: #ff3322;
+}
+
+.assault-boss[data-enraged] .assault-bar-boss {
+    --fill: linear-gradient(90deg, #ff2a1c, #ff8a3c);
+}
+
+.assault-boss[data-enraged] .assault-boss-name,
+.assault-boss[data-enraged] .assault-boss-state {
+    color: #ff7b63;
+}
+
+.assault-boss[data-enraged] .assault-boss-head {
+    animation: assault-rage 0.5s ease-out both;
+}
+
+.assault-boss[data-enraged] .assault-boss-bar::before {
+    content: '';
+    position: absolute;
+    inset: -14px -20px;
+    background: radial-gradient(closest-side, rgba(255, 60, 30, 0.75), transparent);
+    animation: assault-alert 0.45s ease-in-out infinite alternate;
+}
+
+@keyframes assault-rage {
+    0% {
+        transform: scale(1.18);
+    }
+    20% {
+        transform: scale(1.12) translateX(-8px);
+    }
+    40% {
+        transform: scale(1.08) translateX(7px);
+    }
+    60% {
+        transform: scale(1.04) translateX(-4px);
+    }
+    100% {
+        transform: none;
+    }
+}
+
+/* Keeps the score clear of the boss bar. */
+@media (max-width: 1400px) {
+    .assault-multiplier {
+        --size: calc(66px + var(--m) * 6px);
+    }
+
+    .assault-score-block {
+        gap: 14px;
+    }
+
+    .assault-score {
+        font-size: 34px;
+    }
+
+    .assault-boss {
+        width: 38vw;
+        margin-left: -19vw;
+    }
+
+    .assault-contract {
+        max-width: 280px;
+    }
+}
+
+/* Small screens: tighter gauges, and the contract's rule goes once it has been read. */
+@media (max-width: 760px), (max-height: 520px) {
+    .assault-hud {
+        --edge: 14px;
+    }
+
+    .assault-shade {
+        background:
+            linear-gradient(
+                rgba(var(--void), 0.84),
+                rgba(var(--void), 0.66) 66px,
+                transparent 130px
+            ),
+            linear-gradient(
+                to top,
+                rgba(var(--void), 0.8),
+                rgba(var(--void), 0.6) 60px,
+                transparent 140px
+            );
+    }
+
+    .assault-score-block {
+        top: calc(10px + var(--safe-t));
+        gap: 10px;
+    }
+
+    .assault-multiplier {
+        --size: calc(50px + var(--m) * 2.5px);
+    }
+
+    .assault-score {
+        font-size: 25px;
+    }
+
+    .assault-score-text {
+        gap: 5px;
+    }
+
+    .assault-chain {
+        gap: 7px;
+        font-size: 13px;
+    }
+
+    .assault-ticks {
+        gap: 1px;
+        width: 66px;
+    }
+
+    .assault-ticks i {
+        height: 5px;
+    }
+
+    .assault-progress {
+        top: calc(12px + var(--safe-t));
+        gap: 12px;
+    }
+
+    .assault-progress-text {
+        gap: 5px;
+    }
+
+    .assault-sector-name {
+        font-size: 12px;
+    }
+
+    .assault-wave-text {
+        font-size: 12px;
+    }
+
+    .assault-waves {
+        gap: 3px;
+    }
+
+    .assault-waves i {
+        width: 8px;
+        height: 4px;
+    }
+
+    .assault-buttons {
+        margin: -2px -4px 0 0;
+    }
+
+    .assault-contract {
+        top: calc(64px + var(--safe-t));
+        gap: 4px;
+        max-width: 250px;
+    }
+
+    .assault-contract-head {
+        height: 23px;
+        gap: 6px;
+        padding: 0 8px 0 14px;
+        font-size: 11px;
+    }
+
+    .assault-contract-head svg {
+        width: 15px;
+        height: 15px;
+    }
+
+    .assault-contract-rule {
+        font-size: 13px;
+        animation: assault-rule-read 9s linear both;
+    }
+
+    /* The boss bar needs its place. */
+    .assault-hud[data-stage='boss'] .assault-contract-rule {
+        display: none;
+    }
+
+    .assault-hull {
+        font-size: 34px;
+    }
+
+    .assault-hurt {
+        inset: -40px -50px -30px;
+    }
+
+    .assault-bars {
+        width: 170px;
+        gap: 4px;
+    }
+
+    .assault-bar-hull {
+        --h: 11px;
+    }
+
+    .assault-bar-shield {
+        --h: 5px;
+    }
+
+    .assault-bars-label {
+        font-size: 12px;
+    }
+
+    .assault-ship-name {
+        font-size: 11px;
+    }
+
+    .assault-vitals {
+        gap: 10px;
+        bottom: calc(16px + var(--safe-b));
+    }
+
+    .assault-ability {
+        --size: 84px;
+    }
+
+    .assault-boss-name {
+        font-size: 16px;
+    }
+
+    .assault-boss-state {
+        font-size: 13px;
+    }
+
+    .assault-bar-boss {
+        --h: 10px;
+    }
+
+    .assault-boss-head {
+        gap: 10px;
+        margin-bottom: 6px;
+    }
+
+    .assault-parts {
+        gap: 5px;
+        margin-top: 8px;
+    }
+
+    .assault-part {
+        gap: 6px;
+    }
+
+    .assault-part-plate {
+        width: 28px;
+        height: 25px;
+    }
+
+    .assault-part-plate svg {
+        width: 18px;
+        height: 18px;
+    }
+
+    .assault-part-name {
+        font-size: 12px;
+    }
+
+    .assault-ready-call {
+        height: 32px;
+        padding: 0 22px 0 12px;
+        font-size: 13px;
+    }
+
+    .assault-ready-call b {
+        font-size: 13px;
+    }
+}
+
+@keyframes assault-rule-read {
+    0%,
+    94% {
+        opacity: 1;
+    }
+    100% {
+        opacity: 0;
+        visibility: hidden;
+    }
+}
+
+/* Touch: the roll and ability gauges are thumb buttons in the bottom corners, and the rest moves
+   in between them. */
+.assault-hud[data-touch] .assault-arsenal {
+    left: calc(16px + var(--safe-l));
+    right: calc(16px + var(--safe-r));
+    bottom: calc(16px + var(--safe-b));
+    justify-content: space-between;
+}
+
+.assault-hud[data-touch] .assault-roll {
+    --size: 72px;
+}
+
+.assault-hud[data-touch] .assault-ability {
+    --size: 88px;
+}
+
+.assault-hud[data-touch] .assault-missiles {
+    position: absolute;
+    right: 0;
+    bottom: calc(100% + 14px);
+}
+
+.assault-hud[data-touch] .assault-missile-rack svg {
+    width: 11px;
+    height: 20px;
+}
+
+.assault-hud[data-touch] .assault-ready-call {
+    right: -4px;
+    bottom: calc(100% + 46px);
+}
+
+.assault-hud[data-touch] .assault-vitals {
+    left: calc(108px + var(--safe-l));
+}
+
+@media (orientation: portrait) {
+    .assault-hud[data-touch] .assault-vitals {
+        right: calc(120px + var(--safe-r));
+        flex-direction: column;
+        align-items: stretch;
+        gap: 9px;
+        max-width: 440px;
+        margin: 0 auto;
+    }
+
+    .assault-hud[data-touch] .assault-hull {
+        text-align: center;
+    }
+
+    .assault-hud[data-touch] .assault-bars {
+        width: 100%;
+    }
+
+    .assault-boss {
+        top: calc(92px + var(--safe-t));
+        left: calc(16px + var(--safe-l));
+        right: calc(16px + var(--safe-r));
+        width: auto;
+        margin: 0;
+    }
+
+    .assault-boss::before {
+        inset: -14px -40px -34px;
+    }
+}
+
+/* Upright tablets have the full-size gauges. */
+@media (orientation: portrait) and (min-width: 761px) {
+    .assault-boss {
+        top: calc(156px + var(--safe-t));
+    }
+}
+
+@media (max-width: 480px) {
+    .assault-sector-name,
+    .assault-sector-label {
+        display: none;
+    }
+
+    /* The buttons keep the corner, and the wave count gets a line of its own below them. */
+    .assault-progress {
+        flex-direction: column-reverse;
+        align-items: flex-end;
+        gap: 7px;
+    }
+
+    .assault-progress-text {
+        flex-direction: row;
+        align-items: center;
+        gap: 9px;
+    }
+
+    .assault-waves {
+        gap: 2px;
+        margin-top: 0;
+    }
+
+    .assault-waves i {
+        width: 5px;
+    }
+
+    /* The contract keeps to the left, under the score. */
+    .assault-contract {
+        right: auto;
+        left: calc(var(--edge) + var(--safe-l));
+        align-items: flex-start;
+        text-align: left;
+    }
+
+    .assault-contract-head {
+        padding: 0 14px 0 8px;
+        clip-path: polygon(0 0, 100% 0, calc(100% - 9px) 100%, 0 100%);
+    }
+
+    .assault-bars {
+        width: 124px;
+    }
+
+    .assault-missiles {
+        position: absolute;
+        right: 0;
+        bottom: calc(100% + 14px);
+    }
+
+    .assault-ready-call {
+        bottom: calc(100% + 46px);
+    }
+
+    .assault-part-name {
+        font-size: 11px;
+    }
+}
+
+@media (max-height: 520px) and (orientation: landscape) {
+    .assault-boss {
+        top: calc(12px + var(--safe-t));
+        width: 40vw;
+        margin-left: -20vw;
+    }
+
+    .assault-part-name {
+        display: none;
+    }
+
+    .assault-parts {
+        justify-content: center;
+        gap: 22px;
+    }
+}

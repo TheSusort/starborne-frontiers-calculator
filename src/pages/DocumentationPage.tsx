@@ -2677,12 +2677,33 @@ const DocumentationPage: React.FC = () => {
                                     Pick a ship in the hangar; two more from your fleet fly with
                                     you. A run goes through five sectors, each with its own enemies
                                     and dangers: Neon Frontier, Shattered Belt, Armada Graveyard,
-                                    Event Horizon and Crimson Storm. Each sector ends with a boss,
-                                    one of the game&apos;s own ships. It cannot be hurt until its
-                                    four shield nodes are destroyed, and it fights harder once its
-                                    hull runs low. After a boss you choose one of three upgrades,
-                                    named after gear sets. Past the fifth sector the run starts
-                                    over, harder each time, until your hull gives out.
+                                    Event Horizon and Crimson Storm. After each one you choose one
+                                    of three upgrades, named after gear sets; some work better
+                                    together, as their cards say. Past the fifth sector the run
+                                    starts over, harder each time, until your hull gives out. A run
+                                    you leave between sectors waits in the hangar: Continue picks it
+                                    up once.
+                                </p>
+                            </div>
+                            <div className="card">
+                                <h4 className="font-semibold text-primary mb-2">Bosses</h4>
+                                <p className="text-theme-text">
+                                    Every sector ends with a boss, one of the game&apos;s own ships.
+                                    Four weapons on its hull keep up its shield, and each has an
+                                    attack of its own: destroy a weapon and that attack is gone, so
+                                    the order is up to you. The names at the top of the screen show
+                                    which are left. With all four gone its core lies open. When its
+                                    hull runs low the lights go out and it fights harder.
+                                </p>
+                            </div>
+                            <div className="card">
+                                <h4 className="font-semibold text-primary mb-2">Contracts</h4>
+                                <p className="text-theme-text">
+                                    From the second sector on, two gates stand at the start. The
+                                    white one leads into the sector as it is. The amber one is a
+                                    contract: the sector gets harder in the way its label says, its
+                                    points are worth more by the number beside its name, and a rare
+                                    upgrade waits at the end.
                                 </p>
                             </div>
                             <div className="card">
@@ -2695,13 +2716,17 @@ const DocumentationPage: React.FC = () => {
                                     <li>
                                         <strong>Hold the left button or Space</strong> — paint
                                         targets, and let go to launch a missile at each. On a touch
-                                        screen a finger paints while it is down and launches when it
-                                        lifts
+                                        screen a finger paints while it is down, and the missiles
+                                        leave by themselves
                                     </li>
                                     <li>
-                                        <strong>Right button, Shift, or a double tap</strong> —
-                                        barrel roll. Nothing hurts you while you roll, and shots
-                                        close to you bounce back
+                                        <strong>
+                                            Right button, Q, or a tap with a second finger
+                                        </strong>{' '}
+                                        — barrel roll. For a moment nothing hurts you, and shots
+                                        close to you bounce back. Turn one back at the very last
+                                        instant and you <strong>counter</strong>: time slows and a
+                                        free salvo goes to whoever fired
                                     </li>
                                     <li>
                                         <strong>E</strong>, or the button in the corner — use your
@@ -2711,7 +2736,18 @@ const DocumentationPage: React.FC = () => {
                                         <strong>P or Esc</strong> — pause; <strong>M</strong> —
                                         toggle music and sound effects
                                     </li>
+                                    <li>
+                                        <strong>Gamepad</strong> — left stick to steer, A or the
+                                        right trigger to paint, B or a shoulder button to roll, X or
+                                        Y for the ability, Start to pause
+                                    </li>
                                 </ul>
+                                <p className="text-theme-text mt-2">
+                                    Everything in acid green hurts you; everything in ice blue is
+                                    yours. The settings in the hangar and the pause screen cover
+                                    volume, sensitivity, graphics quality, launching missiles
+                                    automatically and softer flashes.
+                                </p>
                             </div>
                             <div className="card">
                                 <h4 className="font-semibold text-primary mb-2">Abilities</h4>
@@ -2732,11 +2768,11 @@ const DocumentationPage: React.FC = () => {
                             <div className="card">
                                 <h4 className="font-semibold text-primary mb-2">Scoring</h4>
                                 <p className="text-theme-text">
-                                    Kills in quick succession raise your multiplier, up to x8;
-                                    getting hit cuts the chain in half. One salvo that takes out
-                                    several enemies pays more for each, letting a shot pass close by
-                                    earns graze points, and flying through a string of rings pays
-                                    more ring by ring. Bosses pay a bonus for a fast kill.
+                                    Kills in quick succession raise your multiplier, up to x8; each
+                                    hit you take costs one step. One salvo that takes out several
+                                    enemies pays more for each, letting a shot pass close by earns
+                                    graze points, and flying through a string of rings pays more
+                                    ring by ring. Bosses pay a bonus for a fast kill.
                                 </p>
                             </div>
                             <h3 className="text-xl font-semibold">Synthwave Run</h3>

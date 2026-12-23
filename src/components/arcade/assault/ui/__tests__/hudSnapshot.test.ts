@@ -3,7 +3,7 @@ import { spawnBoss } from '../../../../../utils/arcade/assault/boss';
 import { COMBO_SECONDS } from '../../../../../utils/arcade/assault/constants';
 import { SECTORS } from '../../../../../utils/arcade/assault/sectors';
 import { createAssault } from '../../../../../utils/arcade/assault/sim';
-import { hudSnapshot } from '../hudSnapshot';
+import { bossParts, hudSnapshot } from '../hudSnapshot';
 
 const state = () => createAssault({ seed: 7, ability: 'lance', wingmen: 0 });
 
@@ -19,9 +19,12 @@ describe('hudSnapshot', () => {
             charge: 0.35,
             abilityLeft: 0,
             rollReady: 1,
+            counters: 0,
             painted: 0,
             stage: 'waves',
             waves: SECTORS[0].waves,
+            contract: null,
+            blackout: false,
             boss: null,
         });
     });
@@ -48,22 +51,48 @@ describe('hudSnapshot', () => {
         expect(hud.hull).toBe(1);
     });
 
-    it('shows the boss only during its fight, with the nodes that still stand', () => {
+    it('shows the contract flown', () => {
+        const s = state();
+        s.contract = 'storm';
+        expect(hudSnapshot(s).contract).toBe('storm');
+    });
+
+    it('shows the boss only during its fight, with the weapons that still stand', () => {
         const s = state();
         s.stage = 'warning';
         spawnBoss(s);
         expect(hudSnapshot(s).boss).toBeNull();
         s.stage = 'boss';
-        const node = s.enemies.find((e) => e.kind === 'node');
-        if (node) node.hp = 0;
-        expect(hudSnapshot(s).boss).toEqual({
-            name: SECTORS[0].cast.boss.name,
-            title: SECTORS[0].bossTitle,
+        const { hardpoints, cast } = SECTORS[0];
+        const patterns = hardpoints.map((h) => h.pattern);
+        const nodes = s.enemies.filter((e) => e.kind === 'node');
+        nodes.forEach((node, i) => {
+            node.pattern = patterns[i];
+        });
+        nodes[1].hp = 0;
+        s.enemies = s.enemies.filter((e) => e !== nodes[2]);
+        const { boss } = hudSnapshot(s);
+        expect(boss).toMatchObject({
+            name: cast.boss.name,
             hp: 1,
-            nodes: 3,
             enraged: false,
         });
+        expect(bossParts(boss?.parts ?? '')).toEqual([
+            { pattern: patterns[0], standing: true },
+            { pattern: patterns[1], standing: false },
+            { pattern: patterns[2], standing: false },
+            { pattern: patterns[3], standing: true },
+        ]);
         s.stage = 'cleared';
         expect(hudSnapshot(s).boss).toBeNull();
+    });
+
+    it('goes dark with an enraged boss', () => {
+        const s = state();
+        spawnBoss(s);
+        s.stage = 'boss';
+        expect(hudSnapshot(s).blackout).toBe(false);
+        if (s.boss) s.boss.enraged = true;
+        expect(hudSnapshot(s).blackout).toBe(true);
     });
 });

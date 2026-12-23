@@ -1,10 +1,19 @@
 import * as THREE from 'three';
 
-const POINTS = 26;
+const POINTS = 40;
 const TRAILS = 2;
 /** How fast the vapour falls behind, in units per second. */
-const DRIFT = 10;
-const SECONDS = 0.34;
+const DRIFT = 26;
+const SECONDS = 0.42;
+/** The least time between two stored points; the first point always sits on the wing tip. */
+const STEP = SECONDS / (POINTS - 2);
+/** Half the width at the wing tip; it tapers to nothing. */
+const HALF_WIDTH = 0.036;
+
+const along = new THREE.Vector3();
+const across = new THREE.Vector3();
+const toEye = new THREE.Vector3();
+const here = new THREE.Vector3();
 
 /** Two ribbons of light off the ship's wing tips, drawn out by its turns. */
 export class WingTrails {
@@ -13,9 +22,9 @@ export class WingTrails {
     private readonly material: THREE.ShaderMaterial;
     private readonly positions = new Float32Array(POINTS * TRAILS * 2 * 3);
     private readonly shades = new Float32Array(POINTS * TRAILS * 2);
-    /** Ring of past tips: x, y and strength, newest at `head`. */
-    private readonly past = Array.from({ length: TRAILS }, () => new Float32Array(POINTS * 3));
-    private sinceSample = 0;
+    /** Past tips, newest first: x, y, z, strength and age. */
+    private readonly past = Array.from({ length: TRAILS }, () => new Float32Array(POINTS * 5));
+    private fresh = true;
 
     constructor() {
         this.geometry.setAttribute('position', new THREE.BufferAttribute(this.positions, 3));
@@ -29,52 +38,66 @@ export class WingTrails {
         }
         this.geometry.setIndex(index);
         this.material = new THREE.ShaderMaterial({
-            uniforms: { uColor: { value: new THREE.Color(0xffffff) } },
             transparent: true,
             depthWrite: false,
             side: THREE.DoubleSide,
             blending: THREE.AdditiveBlending,
             toneMapped: false,
             vertexShader: /* glsl */ `
-                attribute float aShade; varying float vShade;
+                attribute float aShade;
+                centroid varying float vShade;
                 void main() { vShade = aShade; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }`,
             fragmentShader: /* glsl */ `
-                uniform vec3 uColor; varying float vShade;
-                void main() { gl_FragColor = vec4((uColor * 1.6 + .5) * vShade, 1.); }`,
+                centroid varying float vShade;
+                void main() {
+                    gl_FragColor = vec4(vec3(.42, .82, 1.15) * 2.1 * clamp(vShade, 0., 1.), 1.);
+                }`,
         });
         this.mesh = new THREE.Mesh(this.geometry, this.material);
         this.mesh.frustumCulled = false;
         this.mesh.renderOrder = 3;
     }
 
-    setColor(color: THREE.Color): void {
-        (this.material.uniforms.uColor.value as THREE.Color).copy(color);
+    /** Forgets the past, when the ship has jumped to another place. */
+    reset(): void {
+        this.fresh = true;
     }
 
     /** `strength` 0..1 is how brightly the tips draw now. */
-    update(tips: readonly THREE.Vector3[], strength: number, dt: number): void {
-        const every = SECONDS / (POINTS - 1);
-        this.sinceSample += dt;
-        while (this.sinceSample >= every) {
-            this.sinceSample -= every;
-            for (const p of this.past) p.copyWithin(3, 0, (POINTS - 1) * 3);
-        }
+    update(tips: readonly THREE.Vector3[], strength: number, dt: number, eye: THREE.Vector3): void {
         tips.forEach((tip, t) => {
             const p = this.past[t];
-            p[0] = tip.x;
-            p[1] = tip.y;
-            p[2] = strength;
+            if (this.fresh)
+                for (let i = 0; i < POINTS; i++) p.set([tip.x, tip.y, tip.z, 0, 9], i * 5);
             for (let i = 0; i < POINTS; i++) {
-                const age = i === 0 ? 0 : (i - 1) * every + this.sinceSample;
-                const share = 1 - i / (POINTS - 1);
-                const half = 0.03 * share + 0.004;
+                p[i * 5 + 2] += dt * DRIFT;
+                p[i * 5 + 4] += dt;
+            }
+            // The point on the tip is laid down for good once it is old enough.
+            if (p[9] >= STEP) p.copyWithin(5, 0, (POINTS - 1) * 5);
+            p.set([tip.x, tip.y, tip.z, strength, 0], 0);
+            for (let i = 0; i < POINTS; i++) {
+                const o = i * 5;
+                const next = Math.min(POINTS - 1, i + 1) * 5;
+                const last = Math.max(0, i - 1) * 5;
+                along.set(p[next] - p[last], p[next + 1] - p[last + 1], p[next + 2] - p[last + 2]);
+                here.set(p[o], p[o + 1], p[o + 2]);
+                across.crossVectors(along, toEye.subVectors(eye, here)).normalize();
+                const share = Math.max(0, 1 - p[o + 4] / SECONDS);
+                across.multiplyScalar(HALF_WIDTH * share);
                 const v = (t * POINTS + i) * 2;
-                const z = tip.z + age * DRIFT;
-                this.positions.set([p[i * 3], p[i * 3 + 1] - half, z], v * 3);
-                this.positions.set([p[i * 3], p[i * 3 + 1] + half, z], v * 3 + 3);
-                this.shades[v] = this.shades[v + 1] = p[i * 3 + 2] * share * share;
+                this.positions.set(
+                    [here.x - across.x, here.y - across.y, here.z - across.z],
+                    v * 3
+                );
+                this.positions.set(
+                    [here.x + across.x, here.y + across.y, here.z + across.z],
+                    v * 3 + 3
+                );
+                this.shades[v] = this.shades[v + 1] = p[o + 3] * share * share;
             }
         });
+        this.fresh = false;
         this.geometry.attributes.position.needsUpdate = true;
         this.geometry.attributes.aShade.needsUpdate = true;
     }

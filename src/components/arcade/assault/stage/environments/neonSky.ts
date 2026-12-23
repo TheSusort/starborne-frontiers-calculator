@@ -1,7 +1,10 @@
 import * as THREE from 'three';
+import type { Blackout } from './blackout';
 
-/** Tangent-plane height of the sun's centre over the horizon, and its radius. */
+/** Tangent-plane height of the sun's centre over the horizon by day and once it has set, and its
+ *  radius. */
 const SUN_HEIGHT = 0.17;
+const SUN_SET = -0.255;
 const SUN_RADIUS = 0.3;
 
 /**
@@ -27,10 +30,14 @@ vec3 duskGradient(vec3 dir) {
     c = mix(c, zenith, smoothstep(.35, .95, h));
     return mix(hazeColor(dir), c, smoothstep(-.01, .20, h));
 }
+/** Where a direction lies on the sun's disc, in radii; 'set' 1 leaves a sliver over the horizon. */
+vec2 onSun(vec3 dir, float set) {
+    return (vec2(dir.x, dir.y) / -dir.z - vec2(0., mix(${SUN_HEIGHT}, ${SUN_SET}, set))) / ${SUN_RADIUS};
+}
 /** The striped sun as rgb and coverage. 'soft' widens its edges, for a rough reflection. */
-vec4 stripedSun(vec3 dir, float soft, float drift) {
+vec4 stripedSun(vec3 dir, float soft, float drift, float set) {
     if (dir.z > -.05) return vec4(0.);
-    vec2 p = (vec2(dir.x, dir.y) / -dir.z - vec2(0., ${SUN_HEIGHT})) / ${SUN_RADIUS};
+    vec2 p = onSun(dir, set);
     float r = length(p);
     float disc = 1. - smoothstep(1. - soft, 1. + soft * .5, r);
     if (disc <= 0.) return vec4(0.);
@@ -46,9 +53,34 @@ vec4 stripedSun(vec3 dir, float soft, float drift) {
     c = mix(c, vec3(1.12, .64, .150), smoothstep(.15, .95, y));
     float rim = smoothstep(.78, 1., r);
     c *= .80 + .55 * rim * rim * smoothstep(-.4, .6, y);
+    // Low in the air only its red gets through.
+    c = mix(c, vec3(1., .085, .03) * dot(c, vec3(.5, .4, .1)), set * .9);
     return vec4(c, disc * (1. - cut));
 }
 `;
+
+/**
+ * The valley's power grid as it fails. Needs `uTime`; the uniforms come from a `Blackout`:
+ * `uLight` for ordinary light, `uSet` for the event, `uUnrest` for the stutter.
+ */
+export const NEON_POWER_GLSL = /* glsl */ `
+uniform float uLight, uSet, uUnrest;
+/**
+ * Share of its power a block has left. 'seed' tells blocks apart and 'near' runs from 0 on the
+ * horizon to 1 at the ship: the failure rolls in from far away and goes back the way it came.
+ */
+float power(float seed, float near) {
+    float at = clamp(near, 0., 1.) * .58 + seed * .27;
+    float left = 1. - smoothstep(at, at + .15, uSet);
+    float stutter = step(.45, fract(sin(floor(uTime * 22.) * 12.9898 + seed * 78.233) * 43758.5453));
+    return left * mix(1., stutter, uUnrest * step(left, .999));
+}
+`;
+
+/** The uniforms `NEON_POWER_GLSL` reads. */
+export function neonPower(blackout: Blackout) {
+    return { uLight: blackout.light, uSet: blackout.event, uUnrest: blackout.unrest };
+}
 
 /** The part of the sky that never moves: dusk, glow, nebula, stars. */
 export const NEON_SKY_GLSL = /* glsl */ `
@@ -96,15 +128,20 @@ void main() {
 
 export interface NeonSkyShow {
     group: THREE.Group;
-    update(camera: THREE.Camera, time: number, beat: number, reducedMotion: boolean): void;
+    update(camera: THREE.Camera, time: number): void;
     dispose(): void;
 }
 
-/** The striped sun, the ringed planet with its moon, and the aurora: crisp, and alive. */
-export function createNeonSkyShow(low: boolean): NeonSkyShow {
+/** The striped sun, the ringed planet with its moon, and the aurora: crisp, and alive. `bar`
+ *  swells the sun's corona. */
+export function createNeonSkyShow(
+    low: boolean,
+    blackout: Blackout,
+    bar: { value: number }
+): NeonSkyShow {
     const group = new THREE.Group();
     const time = { value: 0 };
-    const beat = { value: 0 };
+    const power = neonPower(blackout);
     const common = { transparent: true, depthWrite: false, toneMapped: false } as const;
 
     const quad = (width: number, height: number, x: number, y: number) => {
@@ -118,10 +155,10 @@ export function createNeonSkyShow(low: boolean): NeonSkyShow {
         quad(1.5, 1.2, 0, 0.42),
         new THREE.ShaderMaterial({
             ...common,
-            uniforms: { uTime: time, uBeat: beat },
+            uniforms: { ...power, uTime: time, uBar: bar },
             vertexShader: FULL_VERTEX,
             fragmentShader: /* glsl */ `
-                uniform float uTime, uBeat;
+                uniform float uTime, uBar, uLight, uSet;
                 varying vec3 vDir;
                 ${NEON_LIGHT_GLSL}
                 float h2(vec2 p) { vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
@@ -131,22 +168,33 @@ export function createNeonSkyShow(low: boolean): NeonSkyShow {
                 }
                 void main() {
                     vec3 dir = normalize(vDir);
-                    vec2 p = (dir.xy / -dir.z - vec2(0., ${SUN_HEIGHT})) / ${SUN_RADIUS};
+                    vec2 p = onSun(dir, uSet);
                     float r = length(p);
                     float soft = max(fwidth(r) * 1.2, .002);
-                    vec4 s = stripedSun(dir, soft, uTime * .035);
+                    vec4 s = stripedSun(dir, soft, uTime * .035, uSet);
                     // It dims towards the ground, where the fighting is.
                     float sink = smoothstep(-.02, .20, dir.y);
-                    vec3 col = s.rgb * mix(.36, 1., sink);
+                    vec3 col = s.rgb * mix(.36, 1., max(sink, uSet));
                     // Thin bars of cloud drift across the disc.
                     float bar = n2(vec2(p.x * 1.3 + uTime * .012, p.y * 15.)) * .62 + n2(vec2(p.x * 4. - uTime * .02, p.y * 31.)) * .38;
                     bar = smoothstep(.60, .76, bar) * smoothstep(.55, .1, p.y) * smoothstep(-.9, -.4, p.y);
                     col = mix(col, vec3(.20, .018, .13), bar * .7);
                     float ring = exp(-abs(r - 1.) * 34.) * smoothstep(-.6, .7, p.y);
                     float halo = exp(-max(r - 1., 0.) * 5.) * step(1., r + .02);
-                    col = col * s.a + vec3(1.6, .50, .30) * ring * (.62 + .25 * uBeat);
-                    col += vec3(.36, .035, .10) * halo * (.42 + .16 * uBeat);
-                    gl_FragColor = vec4(col, s.a);
+                    col = col * s.a + mix(vec3(1.6, .50, .30), vec3(1.5, .16, .04), uSet) * ring * (.62 + .45 * uBar);
+                    col += mix(vec3(.36, .035, .10), vec3(.42, .035, .03), uSet) * halo * (.42 + .40 * uBar);
+                    col *= mix(uLight, .62, uSet);
+                    // The baked sky is dark where the sun hangs by day; once it is gone the glow
+                    // closes over the place.
+                    float day = length(onSun(dir, 0.));
+                    col += vec3(.36, .043, .20) * (1. - smoothstep(.95, 1., day)) * smoothstep(.05, .5, uSet) * uLight * (1. - s.a)
+                        * smoothstep(-.02, .10, dir.y);
+                    // What is left of the day lies along the horizon, behind the dark towers.
+                    vec2 low = vec2(dir.x, max(dir.y, 0.)) / -dir.z;
+                    float edge = smoothstep(.75, .35, abs(low.x));
+                    col += (vec3(.62, .050, .016) * exp(-low.y * 26.) + vec3(.16, .012, .030) * exp(-low.y * 8.)) * exp(-low.x * low.x * 5.) * edge
+                        * uSet * (.72 + .5 * uBar);
+                    gl_FragColor = vec4(max(col, 0.), clamp(s.a, 0., 1.));
                 }`,
             blending: THREE.CustomBlending,
             blendSrc: THREE.OneFactor,
@@ -159,9 +207,10 @@ export function createNeonSkyShow(low: boolean): NeonSkyShow {
         quad(1.2, 0.8, 0.62, 0.4),
         new THREE.ShaderMaterial({
             ...common,
-            uniforms: {},
+            uniforms: power,
             vertexShader: FULL_VERTEX,
             fragmentShader: /* glsl */ `
+                uniform float uLight, uSet;
                 varying vec3 vDir;
                 ${NEON_LIGHT_GLSL}
                 float h1(float p) { p = fract(p * .1031); p *= p + 33.33; p *= p + p; return fract(p); }
@@ -203,7 +252,7 @@ export function createNeonSkyShow(low: boolean): NeonSkyShow {
                     c = mix(c, vec4(ring.rgb, 1.), ring.a * front);
                     vec4 moon = ball(s - vec2(-.36, .505), .017, 2., air);
                     c = mix(c, vec4(moon.rgb, 1.), moon.a);
-                    gl_FragColor = vec4(c.rgb * .9, c.a);
+                    gl_FragColor = vec4(max(c.rgb, 0.) * .9 * uLight * mix(1., 1.35, uSet), clamp(c.a, 0., 1.));
                 }`,
             blending: THREE.CustomBlending,
             blendSrc: THREE.OneFactor,
@@ -215,7 +264,7 @@ export function createNeonSkyShow(low: boolean): NeonSkyShow {
     const curtain = new THREE.PlaneGeometry(1, 1, low ? 48 : 110, 1);
     const auroraMaterial = new THREE.ShaderMaterial({
         ...common,
-        uniforms: { uTime: time },
+        uniforms: { ...power, uTime: time },
         side: THREE.DoubleSide,
         blending: THREE.AdditiveBlending,
         vertexShader: /* glsl */ `
@@ -235,7 +284,7 @@ export function createNeonSkyShow(low: boolean): NeonSkyShow {
                 gl_Position.z = gl_Position.w * .999999;
             }`,
         fragmentShader: /* glsl */ `
-            uniform float uTime;
+            uniform float uTime, uLight;
             varying vec2 vUv;
             varying float vSeed;
             float h1(float p) { p = fract(p * .1031); p *= p + 33.33; p *= p + p; return fract(p); }
@@ -247,7 +296,7 @@ export function createNeonSkyShow(low: boolean): NeonSkyShow {
                 float body = smoothstep(0., .10, y) * pow(max(1. - y, 0.), 2.2);
                 float ends = smoothstep(0., .22, vUv.x) * smoothstep(1., .78, vUv.x);
                 vec3 c = mix(vec3(.03, .60, .62), vec3(.42, .06, .72), smoothstep(.02, .62, y));
-                gl_FragColor = vec4(c * body * ends * rays * rays * .42, 1.);
+                gl_FragColor = vec4(max(c * body * ends * rays * rays * .42 * uLight, 0.), 1.);
             }`,
     });
     const ribbons = new THREE.InstancedBufferGeometry();
@@ -267,11 +316,10 @@ export function createNeonSkyShow(low: boolean): NeonSkyShow {
     }
     return {
         group,
-        update(camera, now, pulse, reducedMotion) {
+        update(camera, now) {
             sun.position.copy(camera.position);
             planet.position.copy(camera.position);
             time.value = now;
-            beat.value = reducedMotion ? 0 : pulse;
         },
         dispose() {
             curtain.dispose();

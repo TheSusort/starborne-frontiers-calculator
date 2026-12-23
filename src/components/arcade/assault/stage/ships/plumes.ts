@@ -51,9 +51,9 @@ export class Plumes {
                 attribute vec4 aAt;     // position, width
                 attribute vec4 aAlong;  // direction times length, power
                 attribute vec3 aTint;
-                varying vec2 vCorner;
-                varying float vPart, vPower, vSeed;
-                varying vec3 vTint;
+                centroid varying vec2 vCorner;
+                flat varying float vPart, vPower, vSeed;
+                flat varying vec3 vTint;
                 void main() {
                     vCorner = aCorner; vPart = aPart; vPower = aAlong.w; vTint = aTint;
                     vSeed = float(gl_InstanceID) * 3.7;
@@ -70,9 +70,9 @@ export class Plumes {
                 }`,
             fragmentShader: /* glsl */ `
                 uniform float uTime;
-                varying vec2 vCorner;
-                varying float vPart, vPower, vSeed;
-                varying vec3 vTint;
+                centroid varying vec2 vCorner;
+                flat varying float vPart, vPower, vSeed;
+                flat varying vec3 vTint;
                 void main() {
                     float flick = .86 + .14 * sin(uTime * 61. + vSeed) * sin(uTime * 37. + vSeed * 2.);
                     float a; float core;

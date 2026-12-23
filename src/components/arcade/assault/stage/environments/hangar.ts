@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { CAMERA_BACK } from '../../../../../utils/arcade/assault/constants';
 import type { Environment, EnvironmentFactory, Frame, StageContext } from '../contracts';
 import { NOISE_GLSL } from '../glsl';
 import { bakeSky } from '../skyBake';
@@ -10,19 +11,41 @@ export interface HangarCamera {
     fov: number;
 }
 
-/** Landscape: the ship at the origin stands right of centre, clear of a panel on the left. */
+/** A 16:9 screen: the ship at the origin stands in the middle of the right two thirds. */
 export const HANGAR_CAMERA: HangarCamera = {
     position: [-2.8, 0.8, 9.6],
-    target: [-1.45, 0.12, 0],
+    target: [-1.987, 0.12, 0],
     fov: 38,
 };
 
 /** Portrait: the ship stands in the upper half. */
 export const HANGAR_CAMERA_PORTRAIT: HangarCamera = {
     position: [-1.2, 2.1, 15.5],
-    target: [0, -2.4, 0],
+    target: [0, -2.7, 0],
     fov: 48,
 };
+
+/** Where the ship stands across a landscape screen, -1..1, by the screen's shape: the panel on
+ *  the left takes a third of a desktop screen and near half of a phone lying down. */
+const SHIP_ACROSS = { desktop: 0.33, phone: 0.47 } as const;
+
+/** The pose for a screen of this shape, with the ship in the middle of what the panel leaves. */
+export function hangarCamera(aspect: number): HangarCamera {
+    if (aspect < 1) return HANGAR_CAMERA_PORTRAIT;
+    const { position, target, fov } = HANGAR_CAMERA;
+    const { desktop, phone } = SHIP_ACROSS;
+    const across = THREE.MathUtils.mapLinear(
+        THREE.MathUtils.smoothstep(aspect, 1.8, 2.1),
+        0,
+        1,
+        desktop,
+        phone
+    );
+    // The view turns left of the ship by the angle that puts it that far to the right.
+    const [x, , z] = position;
+    const turn = Math.atan2(-x, z) - Math.atan(across * Math.tan((fov * Math.PI) / 360) * aspect);
+    return { position, target: [x + Math.tan(turn) * z, target[1], 0], fov };
+}
 
 /** The floor's surface. What hangs above it shows in it by being drawn again mirrored below. */
 const FLOOR_Y = -1.6;
@@ -37,6 +60,87 @@ const DOOR_TOP = 11.5;
 const PAD_RADIUS = 4;
 
 const n1 = (v: number) => v.toFixed(3);
+
+/** Share of the launch at which the ship goes through the force field in the bay door. */
+export const HANGAR_LAUNCH_CROSSING = 0.72;
+/** How far out the ship is when the launch is over, and how far behind it the camera ends. */
+const LAUNCH_POWER = 2.5;
+const LAUNCH_REACH = -DOOR_Z / HANGAR_LAUNCH_CROSSING ** LAUNCH_POWER;
+const LAUNCH_GAP = CAMERA_BACK;
+
+export interface HangarLaunchPose {
+    ship: THREE.Vector3;
+    /** 0..1 of the way from how the ship stood on its pad to facing the door, down -z. */
+    turn: number;
+    /** Radians, nose up and right wing down. */
+    pitch: number;
+    roll: number;
+    camera: { position: THREE.Vector3; target: THREE.Vector3; fov: number };
+}
+
+const pose: HangarLaunchPose = {
+    ship: new THREE.Vector3(),
+    turn: 0,
+    pitch: 0,
+    roll: 0,
+    camera: { position: new THREE.Vector3(), target: new THREE.Vector3(), fov: 0 },
+};
+
+/** The ship's way from its pad through the door and out. */
+function flyOut(t: number, out: THREE.Vector3): THREE.Vector3 {
+    const { smoothstep } = THREE.MathUtils;
+    return out.set(
+        2.6 * smoothstep(t, 0.15, 0.8),
+        0.9 * smoothstep(t, 0, 0.3) + 2.2 * smoothstep(t, 0.3, 0.9),
+        -LAUNCH_REACH * Math.max(0, t) ** LAUNCH_POWER
+    );
+}
+
+/**
+ * The flight out of the hangar: where the ship and the camera are at `t`, 0..1, of a launch. It
+ * starts from the ship at the origin and `hangarCamera(aspect)`, goes through the field at
+ * `HANGAR_LAUNCH_CROSSING`, and ends in open space with the camera right behind the ship, where
+ * a jump can take over; about a second and a half suits it. The same object is reused.
+ */
+export function hangarLaunchPose(t: number, aspect: number): HangarLaunchPose {
+    const { smootherstep, smoothstep, lerp } = THREE.MathUtils;
+    const from = hangarCamera(aspect);
+    const { ship, camera } = pose;
+    flyOut(t, ship);
+    pose.turn = smootherstep(t, 0, 0.34);
+    pose.pitch = 0.16 * Math.sin(Math.min(1, t / 0.6) * Math.PI);
+    pose.roll = -0.34 * Math.sin(smoothstep(t, 0.12, 0.8) * Math.PI);
+    // Left behind by the thrust, then catching up outside.
+    const gap = lerp(
+        lerp(from.position[2], 18, smoothstep(t, 0, 0.55)),
+        LAUNCH_GAP,
+        smoothstep(t, 0.6, 1)
+    );
+    const follow = smootherstep(t, 0, 0.5);
+    camera.position.set(
+        lerp(from.position[0], ship.x * 0.85, follow),
+        lerp(from.position[1], ship.y + 2.3, follow),
+        ship.z + gap
+    );
+    camera.target.set(
+        lerp(from.target[0], ship.x, follow),
+        lerp(from.target[1], ship.y + 0.4, follow),
+        lerp(from.target[2], ship.z - 30, follow)
+    );
+    camera.fov = lerp(from.fov, aspect < 1 ? 80 : 70, smoothstep(t, 0.05, 0.85));
+    return pose;
+}
+
+const launches = new WeakMap<Environment, (t: number) => void>();
+
+/**
+ * Runs the hangar's side of a launch: lamps chase towards the door, thrust lights the hall, and
+ * the field bursts open where the ship on `hangarLaunchPose` goes through it. `t` as there; 0
+ * puts the hall back at rest. Call it before `update`. Other environments ignore it.
+ */
+export function hangarLaunch(env: Environment, t: number): void {
+    launches.get(env)?.(t);
+}
 
 /** Only hulls see this sky, as the light they reflect: the hall closes in front of it. */
 const SKY_GLSL = /* glsl */ `
@@ -74,6 +178,14 @@ vec4 tile(vec2 uv) {
         smoothstep(.5, .8, scratch));
 }`;
 
+/** A launch under way: `uRun` 0..1 how much of the hall is caught up in it, `uChase` the turns
+ *  its running lights have made, and `uThrust` the engines' place (xyz) and power. */
+const LAUNCH_GLSL = /* glsl */ `
+uniform float uRun, uChase;
+uniform vec4 uThrust;
+/** Bands of light running down the hall to the door. */
+float chaseAt(float z) { return pow(.5 + .5 * cos((z / 30. + uChase) * 6.2831853), 5.); }`;
+
 /** Folds the mirrored half of the set back above the floor, so both halves are lit alike. */
 const UNFOLD_GLSL = /* glsl */ `
 vec3 unfold(vec3 p) { return vec3(p.x, p.y < ${n1(FLOOR_Y)} ? ${n1(2 * FLOOR_Y)} - p.y : p.y, p.z); }`;
@@ -95,6 +207,7 @@ void main() {
 const HULL_FRAGMENT = /* glsl */ `
 ${NOISE_GLSL}
 ${UNFOLD_GLSL}
+${LAUNCH_GLSL}
 uniform vec3 uDoor, uStrip, uAccent;
 uniform float uTime;
 varying vec3 vWorld;
@@ -123,6 +236,9 @@ void main() {
     vec3 col;
     if (vGlow.a > .5) {
         col = vGlow.rgb * (.35 + .65 * max(dot(n, v), 0.));
+        // Its lamps sink and flare up one after the other on the way to the door. Those the camera
+        // flies past are held down, or they would strobe across the whole view.
+        col *= mix(1., (.25 + 2.4 * chaseAt(p.z)) * smoothstep(3., 30., dist), min(uRun * 1.6, 1.));
     } else {
         vec3 an = abs(n);
         vec2 uv = an.x > .6 ? p.zy : an.y > .6 ? p.xz : p.xy;
@@ -142,14 +258,20 @@ void main() {
         float blur = 1.2 + t * mix(.10, .30, seed);
         vec2 inside = smoothstep(DOOR_MIN.xy - blur, DOOR_MIN.xy + blur, q)
             * (1. - smoothstep(DOOR_MAX.xy - blur, DOOR_MAX.xy + blur, q));
-        float fresnel = .06 + .94 * pow(1. - max(dot(n, v), 0.), 5.);
+        float fresnel = .06 + .94 * pow(clamp(1. - dot(n, v), 0., 1.), 5.);
         vec3 shine = uDoor * inside.x * inside.y * step(.001, t) * fresnel * (1. - line) * .9;
         // Strips run up every rib on both walls.
         float dz = (fract((p.z + 4.) / ${n1(RIB_STEP)} + .5) - .5) * ${n1(RIB_STEP)};
         float side = sign(p.x - ${n1(HALL_X)});
         vec3 toStrip = vec3(${n1(HALL_X)} + side * ${n1(HALL_HALF - 3.4)} - p.x, 0., -dz);
         float ds = length(toStrip) + .01;
-        light += uStrip * (max(dot(n, toStrip / ds), 0.) * .8 + .2) * 4.5 / (.8 + ds * ds * .30);
+        light += uStrip * (max(dot(n, toStrip / ds), 0.) * .8 + .2) * 4.5 / (.8 + ds * ds * .30)
+            * mix(1., .30 + .7 * chaseAt(p.z - dz) * smoothstep(8., 36., dist), min(uRun * 1.6, 1.));
+        if (uThrust.w > 0.) {
+            vec3 toShip = uThrust.xyz - p;
+            float dt = dot(toShip, toShip) + .01;
+            light += mix(uAccent, vec3(1.), .5) * (max(dot(n, toShip / sqrt(dt)), 0.) + .1) * uThrust.w * 90. / (14. + dt);
+        }
         // Spill from the lamp over the pad.
         vec3 toPad = vec3(0., 4., 0.) - p;
         float dp = dot(toPad, toPad);
@@ -166,10 +288,11 @@ void main() {
     float nearDoor = smoothstep(-8., ${n1(DOOR_Z)}, p.z);
     vec3 air = mix(vec3(.0035, .0050, .0090), uDoor * .040, nearDoor * nearDoor);
     col = mix(col, air + col * .12, haze);
-    gl_FragColor = vec4(col, 1.);
+    gl_FragColor = vec4(max(col, 0.), 1.);
 }`;
 
-const BAY_VERTEX = /* glsl */ `
+/** For flat things in the hall. */
+const PLANE_VERTEX = /* glsl */ `
 varying vec3 vWorld;
 varying vec2 vUv;
 void main() {
@@ -179,13 +302,20 @@ void main() {
     gl_Position = projectionMatrix * viewMatrix * w;
 }`;
 
-const BAY_FRAGMENT = /* glsl */ `
+/** Space covers the whole screen behind everything; the hall's walls leave it the bay door. */
+const SPACE_VERTEX = /* glsl */ `
+varying vec3 vRay;
+void main() {
+    vec4 view = inverse(projectionMatrix) * vec4(position.xy, 1., 1.);
+    vRay = transpose(mat3(viewMatrix)) * (view.xyz / view.w);
+    gl_Position = vec4(position.xy, .9999995, 1.);
+}`;
+
+const SPACE_FRAGMENT = /* glsl */ `
 ${NOISE_GLSL}
-${UNFOLD_GLSL}
-uniform vec3 uDoor, uAccent;
+uniform vec3 uAccent;
 uniform float uTime;
-varying vec3 vWorld;
-varying vec2 vUv;
+varying vec3 vRay;
 const vec3 SUN = vec3(-.80, .44, -.16);
 
 float detail(vec3 p) {
@@ -196,17 +326,11 @@ float detail(vec3 p) {
 #endif
 }
 
-float hexGrid(vec2 p) {
-    p.x *= 1.1547; p.y += mod(floor(p.x), 2.) * .5;
-    p = abs(fract(p) - .5);
-    return abs(max(p.x * 1.5 + p.y, p.y * 2.) - 1.);
-}
-
 void main() {
-    vec3 p = unfold(vWorld);
-    vec3 eye = cameraPosition;
-    if (vWorld.y < ${n1(FLOOR_Y)}) eye.y = ${n1(2 * FLOOR_Y)} - eye.y;
-    vec3 d = normalize(p - eye);
+    vec3 d = normalize(vRay);
+    // Seen from inside, what lies below the door's sill is the floor's mirror image of it.
+    float ahead = cameraPosition.z - ${n1(DOOR_Z)};
+    if (ahead > 0. && cameraPosition.y * -d.z + d.y * ahead < ${n1(FLOOR_Y)} * -d.z) d.y = -d.y;
     vec3 sun = normalize(SUN);
     // Space, as deep as the eye can see: it does not move with the hall.
     float gas = detail(d * 4.2 + 3.);
@@ -237,12 +361,35 @@ void main() {
     float town = smoothstep(.44, .54, land) * smoothstep(.42, .62, detail(s * 8. + 4.));
     float glint = town * (1. - smoothstep(-.12, .16, day)) * pow(vnoise(s * 230.) * vnoise(s * 61. + 9.) * 1.9, 2.5);
     world += vec3(1.0, .64, .34) * glint * .55 * (1. - smoothstep(.80, 1., limb)) * (1. - cloud * .7);
-    float air = pow(1. - max(-dot(n, d), 0.), 3.);
+    float air = pow(clamp(1. + dot(n, d), 0., 1.), 3.);
     world += vec3(.20, .46, 1.0) * air * (smoothstep(-.35, .6, day) * 1.5 + .035);
     col = mix(col, world, disc);
     float halo = exp(-max(limb - 1., 0.) * 17.) * (1. - disc) * smoothstep(-.35, .7, dot(normalize(across + 1e-4), sun));
     col += vec3(.25, .55, 1.1) * halo * .8;
-    // The field across the opening: cells that stir where a slow wave crosses them.
+    gl_FragColor = vec4(max(col, 0.), 1.);
+}`;
+
+/** The field across the bay door: cells that stir where a slow wave crosses them, and that burst
+ *  alight around the place a ship goes through (`uSplash`: that place, the ring's radius and its
+ *  strength). */
+const FIELD_FRAGMENT = /* glsl */ `
+${NOISE_GLSL}
+${UNFOLD_GLSL}
+${LAUNCH_GLSL}
+uniform vec3 uDoor, uAccent;
+uniform vec4 uSplash;
+uniform float uTime;
+varying vec3 vWorld;
+varying vec2 vUv;
+
+float hexGrid(vec2 p) {
+    p.x *= 1.1547; p.y += mod(floor(p.x), 2.) * .5;
+    p = abs(fract(p) - .5);
+    return abs(max(p.x * 1.5 + p.y, p.y * 2.) - 1.);
+}
+
+void main() {
+    vec3 p = unfold(vWorld);
     vec2 q = p.xy * .95;
     float cell = hexGrid(q);
     float hair = 1. - smoothstep(.0, .09 + fwidth(cell), cell);
@@ -251,11 +398,32 @@ void main() {
     vec2 rim = min(vUv, 1. - vUv) * vec2(${n1(DOOR_HALF * 2)}, ${n1(DOOR_TOP - FLOOR_Y)});
     float border = exp(-min(rim.x, rim.y) * .9);
     vec3 field = mix(uDoor, uAccent, .4);
-    col += field * (hair * (smoothstep(.16, .42, wave) * .045 + border * .30) + ripple * .010 + border * .22 + .006);
-    gl_FragColor = vec4(col, 1.);
+    vec3 col = field * (hair * (smoothstep(.16, .42, wave) * .045 + border * .30) + ripple * .010 + border * .22 + .006);
+    if (uRun > 0.) {
+        float r = length(p.xy - uSplash.xy);
+        // It tenses in front of the ship, then a ring of burning cells runs out to its edges.
+        if (uSplash.w <= 0.) {
+            float close = max(uThrust.z - ${n1(DOOR_Z)}, 0.);
+            col += field * (hair * 1.6 + .08) * uRun * exp(-r * .16) / (1. + close * .08);
+        } else {
+            float width = 1.1 + uSplash.z * .16;
+            float ring = (r - uSplash.z) / width;
+            ring = exp(-ring * ring);
+            float wake = (1. - smoothstep(uSplash.z * .2, uSplash.z + .5, r)) * (.35 + .65 * vnoise(vec3(p.xy * 1.6, uTime * 6.)));
+            vec3 hot = mix(field, vec3(1.), .45);
+            // The camera goes through too: what would fill its view thins out as it gets there.
+            float clear = smoothstep(0., 18., abs(cameraPosition.z - ${n1(DOOR_Z)}));
+            col += (hot * ring * (.16 * clear + hair * 2.2) + field * wake * (.05 * clear + hair * mix(.5, 1.1, clear))) * uSplash.w;
+            col += hot * exp(-r * r * .16) * uSplash.w * uSplash.w * 1.2 * clear;
+        }
+    }
+    gl_FragColor = vec4(max(col, 0.), 0.);
 }`;
 
 const FLOOR_FRAGMENT = /* glsl */ `
+${LAUNCH_GLSL}
+/** A ring of blown dust round the pad: its radius and its strength. */
+uniform vec2 uBlast;
 uniform sampler2D uSmudge;
 uniform vec3 uDoor, uAccent, uStrip;
 uniform float uTime, uBeat;
@@ -277,7 +445,7 @@ void main() {
     vec4 s2 = texture2D(uSmudge, p.yx / 3.7 + .3);
     float pad = 1. - smoothstep(${n1(PAD_RADIUS)} - .02, ${n1(PAD_RADIUS)} + .02, r);
     // How much of what is mirrored below comes through: more at a grazing eye, less on wear.
-    float fresnel = .20 + .80 * pow(1. - max(v.y, 0.), 3.);
+    float fresnel = .20 + .80 * pow(clamp(1. - v.y, 0., 1.), 3.);
     float polish = mix(mix(.50, .95, s1.r) * mix(.8, 1., s2.b), mix(.80, 1., s1.g), pad);
     float mirror = clamp(fresnel * polish * mix(.62, 1.05, pad), 0., .80);
 
@@ -321,11 +489,19 @@ void main() {
     float run = (1. - smoothstep(.05, .05 + ga.x, abs(abs(p.x) - 2.3))) * step(p.y, -6.4) * step(${n1(DOOR_Z + 1)}, p.y);
     float dash = step(fract(p.y / 2.6), .55);
     float flow = pow(.5 + .5 * cos((p.y / 38. + uTime * .16) * 6.2831853), 6.);
-    glow += uAccent * run * dash * (.30 + 2.2 * flow);
+    glow += uAccent * run * dash * mix(.30 + 2.2 * flow, .5 + 5. * chaseAt(p.y), uRun);
+    if (uRun > 0.) {
+        // The engines burn their way along the deck, and the first thrust sweeps the pad.
+        vec3 toShip = uThrust.xyz - vWorld;
+        glow += mix(uAccent, vec3(1.), .5) * (worn * 9. + .05) * uThrust.w * 5. / (3. + dot(toShip, toShip));
+        float front = (r - uBlast.x) / (.7 + uBlast.x * .12);
+        float dust = texture2D(uSmudge, vec2(turn * 3., r * .02 - uTime * .05)).g;
+        glow += mix(uAccent, vec3(1.), .35) * exp(-front * front) * (.15 + dust) * uBlast.y;
+    }
 
     float far = 1. - exp(-max(dist - 14., 0.) * .010);
     col = mix(col, uDoor * .012, far * .6);
-    gl_FragColor = vec4(col * (1. - mirror) + glow, 1. - mirror);
+    gl_FragColor = vec4(max(col * (1. - mirror) + glow, 0.), clamp(1. - mirror, 0., 1.));
 }`;
 
 const CONE_VERTEX = /* glsl */ `
@@ -342,7 +518,7 @@ void main() {
 
 const CONE_FRAGMENT = /* glsl */ `
 uniform sampler2D uSmudge;
-uniform float uTime;
+uniform float uTime, uRun;
 varying vec3 vWorld;
 varying vec3 vNormal;
 varying vec2 vUv;
@@ -355,12 +531,12 @@ void main() {
     float motes = texture2D(uSmudge, vec2(vUv.x * 2. + uTime * .006, vUv.y * .35 + uTime * .010)).g;
     float rays = texture2D(uSmudge, vec2(vUv.x * 3. - uTime * .004, .37)).r;
     float a = body * fall * ends * mix(.45, 1.2, motes) * mix(.65, 1.2, rays);
-    gl_FragColor = vec4(vec3(1.0, .82, .62) * a * .115, 0.);
+    gl_FragColor = vec4(max(vec3(1.0, .82, .62) * a * .115 * (1. - uRun), 0.), 0.);
 }`;
 
 const HOLO_FRAGMENT = /* glsl */ `
 uniform vec3 uAccent;
-uniform float uTime, uBeat;
+uniform float uTime, uBeat, uRun;
 varying vec3 vWorld;
 varying vec3 vNormal;
 varying vec2 vUv;
@@ -396,13 +572,13 @@ void main() {
     float facing = dot(normalize(vNormal), normalize(cameraPosition - vWorld));
     a *= mix(.26, .36, step(0., facing)) * smoothstep(.0, .35, abs(facing));
     vec3 col = mix(uAccent, vec3(1.), .16 + .3 * plot * step(kind, .5));
-    gl_FragColor = vec4(col * a * (1.05 + .4 * uBeat), 0.);
+    gl_FragColor = vec4(max(col * a * (1.05 + .4 * uBeat) * (1. - uRun), 0.), 0.);
 }`;
 
 /** Flat rings: x is the radius from 0 at the hole to 1 at the rim, y the turn. */
 const RING_FRAGMENT = /* glsl */ `
 uniform vec3 uAccent;
-uniform float uTime;
+uniform float uTime, uRun;
 uniform vec4 uRing;
 varying vec3 vWorld;
 varying vec2 vUv;
@@ -416,7 +592,7 @@ void main() {
     float band = smoothstep(.90 - aa, .90, r) * (1. - smoothstep(.93, .93 + aa, r));
     float teeth = step(.5, fract(turn * 90.)) * step(.72, fract(turn * uRing.y * .5 + .2));
     float a = rim * gap + band * teeth * .30;
-    gl_FragColor = vec4(mix(uAccent, vec3(1.), .25) * a * uRing.w, 0.);
+    gl_FragColor = vec4(max(mix(uAccent, vec3(1.), .25) * a * uRing.w * (1. - uRun), 0.), 0.);
 }`;
 
 const DUST_VERTEX = /* glsl */ `
@@ -446,7 +622,7 @@ varying vec2 vAt;
 varying float vGlow;
 void main() {
     float a = max(1. - dot(vAt, vAt), 0.);
-    gl_FragColor = vec4(mix(vec3(1., .96, .9), uAccent, .25) * a * a * vGlow, 0.);
+    gl_FragColor = vec4(max(mix(vec3(1., .96, .9), uAccent, .25) * a * a * vGlow, 0.), 0.);
 }`;
 
 type Triple = readonly [number, number, number];
@@ -577,7 +753,7 @@ function furnishHall(boxes: BoxList, accent: THREE.Color, strip: THREE.Color): v
 }
 
 export const hangar: EnvironmentFactory = (ctx: StageContext): Environment => {
-    const { quality, reducedMotion } = ctx;
+    const { quality } = ctx;
     const low = quality === 'low';
     const group = new THREE.Group();
     const accent = new THREE.Color(ctx.accent);
@@ -592,6 +768,11 @@ export const hangar: EnvironmentFactory = (ctx: StageContext): Environment => {
         uTime: { value: 0 },
         uBeat: { value: 0 },
         uSmudge: { value: smudge.texture },
+        uRun: { value: 0 },
+        uChase: { value: 0 },
+        uThrust: { value: new THREE.Vector4() },
+        uSplash: { value: new THREE.Vector4() },
+        uBlast: { value: new THREE.Vector2() },
     };
     const defines: Record<string, number> = low ? {} : { RICH: 1 };
     const glowing = {
@@ -617,18 +798,17 @@ export const hangar: EnvironmentFactory = (ctx: StageContext): Environment => {
         })
     );
     set.add(hull);
-    const bay = new THREE.Mesh(
+    const field = new THREE.Mesh(
         new THREE.PlaneGeometry(DOOR_HALF * 2, DOOR_TOP - FLOOR_Y),
         new THREE.ShaderMaterial({
+            ...glowing,
             uniforms: shared,
-            defines,
-            vertexShader: BAY_VERTEX,
-            fragmentShader: BAY_FRAGMENT,
-            toneMapped: false,
+            vertexShader: PLANE_VERTEX,
+            fragmentShader: FIELD_FRAGMENT,
         })
     );
-    bay.position.set(HALL_X, (DOOR_TOP + FLOOR_Y) / 2, DOOR_Z);
-    set.add(bay);
+    field.position.set(HALL_X, (DOOR_TOP + FLOOR_Y) / 2, DOOR_Z);
+    set.add(field);
 
     const holo = new THREE.Mesh(
         new THREE.CylinderGeometry(4.9, 4.9, 0.7, low ? 64 : 128, 1, true),
@@ -650,7 +830,7 @@ export const hangar: EnvironmentFactory = (ctx: StageContext): Environment => {
             new THREE.ShaderMaterial({
                 ...glowing,
                 uniforms: { ...shared, uRing: { value: new THREE.Vector4(...spec) } },
-                vertexShader: BAY_VERTEX,
+                vertexShader: PLANE_VERTEX,
                 fragmentShader: RING_FRAGMENT,
             })
         );
@@ -671,6 +851,27 @@ export const hangar: EnvironmentFactory = (ctx: StageContext): Environment => {
     for (const child of mirrored.children) child.renderOrder = -20;
     for (const child of set.children) child.renderOrder = 1;
 
+    // Behind the hall, its reflection and any ship: only what they leave open is shaded.
+    const spaceGeometry = new THREE.BufferGeometry();
+    spaceGeometry.setAttribute(
+        'position',
+        new THREE.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3)
+    );
+    const space = new THREE.Mesh(
+        spaceGeometry,
+        new THREE.ShaderMaterial({
+            uniforms: shared,
+            defines,
+            vertexShader: SPACE_VERTEX,
+            fragmentShader: SPACE_FRAGMENT,
+            depthWrite: false,
+            toneMapped: false,
+        })
+    );
+    space.frustumCulled = false;
+    space.renderOrder = 2;
+    group.add(space);
+
     const floorPlane = new THREE.PlaneGeometry(HALL_HALF * 2 + 4, 20 - DOOR_Z);
     floorPlane.rotateX(-Math.PI / 2);
     const floor = new THREE.Mesh(
@@ -680,7 +881,7 @@ export const hangar: EnvironmentFactory = (ctx: StageContext): Environment => {
             depthWrite: true,
             side: THREE.FrontSide,
             uniforms: shared,
-            vertexShader: BAY_VERTEX,
+            vertexShader: PLANE_VERTEX,
             fragmentShader: FLOOR_FRAGMENT,
         })
     );
@@ -731,7 +932,36 @@ export const hangar: EnvironmentFactory = (ctx: StageContext): Environment => {
     dust.renderOrder = 1.2;
     group.add(dust);
 
-    return {
+    const flown = new THREE.Vector3();
+    // The small bloom buffer of the low tier spreads far wider.
+    const burst = low ? 0.5 : 1;
+    const launch = (t: number) => {
+        const { smoothstep } = THREE.MathUtils;
+        const gentle = ctx.reducedMotion || ctx.reduceFlashes;
+        const run = smoothstep(t, 0, 0.18);
+        shared.uRun.value = run * (gentle ? 0.4 : 1);
+        shared.uChase.value = (gentle ? 0.8 : 2.6) * Math.max(0, t) ** 1.5;
+        if (t <= 0) {
+            shared.uThrust.value.set(0, 0, 0, 0);
+            shared.uSplash.value.set(0, 0, 0, 0);
+            shared.uBlast.value.set(0, 0);
+            return;
+        }
+        const since = Math.max(0, (t - HANGAR_LAUNCH_CROSSING) / (1 - HANGAR_LAUNCH_CROSSING));
+        flyOut(HANGAR_LAUNCH_CROSSING, flown);
+        shared.uSplash.value.set(
+            flown.x,
+            flown.y,
+            1 + 40 * since ** 0.8,
+            since > 0 ? Math.exp(-since * 1.6) * burst * (gentle ? 0.4 : 1) : 0
+        );
+        flyOut(t, flown);
+        shared.uThrust.value.set(flown.x, flown.y, flown.z + 4, smoothstep(t, 0.06, 0.3));
+        const blown = Math.min(1, t / 0.5);
+        shared.uBlast.value.set(3 + 24 * blown ** 0.7, (1 - blown) ** 2 * run * 1.6);
+    };
+
+    const env: Environment = {
         group,
         sky: sky.texture,
         look: {
@@ -753,9 +983,10 @@ export const hangar: EnvironmentFactory = (ctx: StageContext): Environment => {
             },
         },
         update(frame: Frame) {
-            const time = frame.time * (reducedMotion ? 0.4 : 1);
+            const calm = ctx.reducedMotion || frame.reducedMotion;
+            const time = frame.time * (calm ? 0.4 : 1);
             shared.uTime.value = time;
-            shared.uBeat.value = reducedMotion ? 0 : frame.beat;
+            shared.uBeat.value = calm ? 0 : frame.beat;
             scan.position.y = -0.35 + 0.85 * Math.sin(time * 0.45);
             scanBelow.position.y = scan.position.y;
         },
@@ -772,4 +1003,6 @@ export const hangar: EnvironmentFactory = (ctx: StageContext): Environment => {
             sky.dispose();
         },
     };
+    launches.set(env, launch);
+    return env;
 };

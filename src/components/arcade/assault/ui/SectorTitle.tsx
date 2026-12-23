@@ -10,13 +10,31 @@ interface SectorTitleProps {
     faction: string;
     /** 0xrrggbb. */
     accent: number;
+    /** A fork is coming up: the card makes way for the labels on its gates. */
+    fork?: boolean;
 }
 
-/** The title card on entering a sector. It plays once in 3.2 s and ends invisible; give it a new
+const SECONDS = 3.2;
+const SECONDS_BEFORE_FORK = 1.8;
+
+/** The title card on entering a sector. It plays once in SECONDS and ends invisible; give it a new
  *  `key` to play it again. */
-export const SectorTitle: React.FC<SectorTitleProps> = ({ label, name, faction, accent }) => (
-    <div className="assault-ui" style={cssVars({ '--accent': cssHex(accent) })} role="status">
-        <div className="assault-sector-card">
+export const SectorTitle: React.FC<SectorTitleProps> = ({
+    label,
+    name,
+    faction,
+    accent,
+    fork = false,
+}) => (
+    <div
+        className="assault-ui assault-over"
+        style={cssVars({ '--accent': cssHex(accent) })}
+        role="status"
+    >
+        <div
+            className="assault-sector-card"
+            style={cssVars({ '--life': `${fork ? SECONDS_BEFORE_FORK : SECONDS}s` })}
+        >
             <div className="assault-sector-top">
                 <i aria-hidden="true" />
                 <span>{label}</span>

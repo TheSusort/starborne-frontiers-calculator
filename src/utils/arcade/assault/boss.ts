@@ -1,205 +1,242 @@
 import { nextRandom } from '../rng';
-import { ARENA_X, ARENA_Y, BOSS_Z, WARNING_SECONDS } from './constants';
-import { difficultyAt, sectorAt, type BossPattern } from './sectors';
-import type { AssaultState, Beam, Enemy, EnemyShotKind, Vec3 } from './types';
-import { smooth, spawnEnemy } from './waves';
+import { MOVES, rememberShip } from './bossMoves';
+import { BOSS_HOVER, BOSS_Z, WARNING_SECONDS } from './constants';
+import { smooth } from './paths';
+import { difficultyAt, loopAt, sectorAt } from './sectors';
+import { spawnEnemy } from './spawn';
+import { approach } from './targeting';
+import type { AssaultState, BossMove, BossState, BossVoice, Enemy, Vec3 } from './types';
 
 export const NODE_COUNT = 4;
-const NODE_ORBIT_X = 21;
-const NODE_ORBIT_Y = 13;
-/** Share of the warning in which the boss overtakes the ship and flies on ahead. */
-const OVERTAKE = 0.5;
 /** Below this share of its hull the boss is enraged. */
 export const ENRAGE_AT = 0.4;
+/** How far ahead of the hull's centre the core's fire leaves it. */
+const NOSE = 34;
 
-export function fireEnemyShot(
-    s: AssaultState,
-    from: Vec3,
-    targetX: number,
-    targetY: number,
-    speed: number,
-    kind: EnemyShotKind = 'orb'
-): void {
-    const d = difficultyAt(s.sector);
-    const dx = targetX - from.x;
-    const dy = targetY - from.y;
-    const dz = -from.z;
-    const k = (speed * d.shotSpeed) / (Math.hypot(dx, dy, dz) || 1);
-    s.enemyShots.push({
-        id: s.nextId++,
-        kind,
-        x: from.x,
-        y: from.y,
-        z: from.z,
-        vx: dx * k,
-        vy: dy * k,
-        vz: dz * k,
-        r: kind === 'orb' ? 0.62 : 0.45,
-        damage: (kind === 'orb' ? 14 : 11) * d.damage,
-        grazed: false,
-    });
-}
-
-export function addBeam(s: AssaultState, beam: Omit<Beam, 'id' | 'age'>): void {
-    s.beams.push({ ...beam, id: s.nextId++, age: 0 });
-    s.events.push({ kind: 'beam-warn' });
-}
+/** The boss's entrance, in seconds of the warning. Nothing fires until it is over. */
+export const BOSS_ENTRANCE = {
+    /** It thunders over the ship from behind. */
+    over: 0.75,
+    /** It is as far ahead as it gets, and comes about. */
+    far: 1.8,
+    /** It holds close by on the right, for its name, from here to `leave`. */
+    title: 2.9,
+    leave: 4.3,
+} as const;
 
 export const bossEnemy = (s: AssaultState): Enemy | undefined =>
     s.boss ? s.enemies.find((e) => e.id === s.boss?.enemyId) : undefined;
 
+const restingVoice = (rest: number): BossVoice => ({
+    move: null,
+    source: 0,
+    age: 0,
+    emitted: 0,
+    rest,
+    x: 0,
+    y: 0,
+    angle: 0,
+    turn: 1,
+});
+
 export function spawnBoss(s: AssaultState): void {
-    const boss = spawnEnemy(s, 'boss', { x: -5, y: 25, z: 95 }, null);
+    const boss = spawnEnemy(s, 'boss', BEHIND, null);
     s.boss = {
         enemyId: boss.id,
         age: 0,
-        orbited: 0,
+        phase: 0,
+        yaw: Math.PI,
+        bank: 0,
         exposed: false,
         enraged: false,
-        pattern: 0,
-        patternAge: 0,
-        emitted: 0,
-        rest: 1.2,
+        voices: [restingVoice(1)],
+        turn: 0,
+        trail: [],
+        trailIn: 0,
     };
-    for (let i = 0; i < NODE_COUNT; i++) {
-        const node = spawnEnemy(s, 'node', boss, null);
-        node.orbit = (i / NODE_COUNT) * Math.PI * 2 + Math.PI / 4;
+    // From its second round on it plays a light pattern over its others.
+    if (loopAt(s.sector) > 0) s.boss.voices.push(restingVoice(3.4));
+    sectorAt(s.sector).hardpoints.forEach(({ pattern }, mount) => {
+        const node = spawnEnemy(s, 'node', hardpoint(s, boss, mount), null);
+        node.mount = mount;
+        node.pattern = pattern;
+    });
+}
+
+/** Where the boss's hardpoint `mount` is right now, on its hull as it is turned and leant. */
+export function hardpoint(s: AssaultState, boss: Vec3, mount: number): Vec3 {
+    const { at } = sectorAt(s.sector).hardpoints[mount];
+    const { yaw, bank } = s.boss ?? { yaw: 0, bank: 0 };
+    const x = at.x * Math.cos(bank) - at.y * Math.sin(bank);
+    const y = at.x * Math.sin(bank) + at.y * Math.cos(bank);
+    return {
+        x: boss.x + x * Math.cos(yaw) + at.z * Math.sin(yaw),
+        y: boss.y + y,
+        z: boss.z - x * Math.sin(yaw) + at.z * Math.cos(yaw),
+    };
+}
+
+// --------------------------------------------------------------------------------------- attacks
+
+/** How long a source glows before its move starts, and the boss rests after one. */
+const WIND_UP = 0.5;
+const REST = 0.7;
+const RAGE_REST = 0.35;
+const SECOND_REST = 4.5;
+/** The most the sector's pace quickens the moves, and what rage adds to that. */
+const RATE_MAX = 1.7;
+const RAGE_RATE = 1.25;
+
+/** What the second voice may play over the first: moves that leave the sky open for another. */
+const LIGHT: readonly BossMove[] = ['volley', 'summon'];
+
+/** Hands a rested voice its next move: the living nodes take turns, then the bare core plays its
+ *  own. */
+function startMove(s: AssaultState, b: BossState, boss: Enemy, voice: BossVoice): void {
+    const { hardpoints, core } = sectorAt(s.sector);
+    const second = voice !== b.voices[0];
+    if (second && b.voices[0].move === core[0]) {
+        // A signature is played alone.
+        voice.rest = REST;
+        return;
     }
-}
-
-/** How long each pattern plays, in seconds. */
-const PATTERN_SECONDS: Record<BossPattern, number> = {
-    spiral: 4.5,
-    volley: 3.2,
-    curtain: 4.2,
-    bloom: 3.8,
-    sweep: 4.4,
-    crossfire: 4,
-    summon: 1.2,
-};
-
-/** Runs `emit` for every shot due by now, `every` seconds apart from the pattern's start. */
-function emitEvery(s: AssaultState, every: number, max: number, emit: (i: number) => void) {
-    const b = s.boss;
-    if (!b) return;
-    while (b.emitted < max && b.patternAge >= b.emitted * every) emit(b.emitted++);
-}
-
-function playPattern(s: AssaultState, boss: Enemy, pattern: BossPattern): void {
-    const b = s.boss;
-    if (!b) return;
-    const { player: p } = s;
-    const rate = Math.min(1.7, difficultyAt(s.sector).fireRate) * (b.enraged ? 1.3 : 1);
-    const nose = { x: boss.x, y: boss.y, z: boss.z + 13 };
-    const fromBoss = { x: boss.x, y: boss.y, z: boss.z };
-    switch (pattern) {
-        case 'spiral': {
-            const arms = b.enraged ? 3 : 2;
-            emitEvery(s, 0.1 / rate, Math.floor(42 * rate), (i) => {
-                const reach = 2 + ((i * 0.31) % 12);
-                for (let arm = 0; arm < arms; arm++) {
-                    const a = i * 0.37 + (arm / arms) * Math.PI * 2;
-                    fireEnemyShot(s, nose, Math.cos(a) * reach, Math.sin(a) * reach * 0.62, 44);
-                }
-            });
-            break;
+    const allowed = (move: BossMove | null) => move !== null && (!second || LIGHT.includes(move));
+    if (b.exposed) {
+        voice.source = boss.id;
+        // The second voice leaves the first its turn.
+        voice.move = second ? (core.find(allowed) ?? null) : core[b.turn++ % core.length];
+    } else {
+        const busy = new Set(b.voices.map((other) => other.source));
+        for (let i = 0; i < hardpoints.length && voice.move === null; i++) {
+            const mount = second ? i : b.turn++ % hardpoints.length;
+            const node = s.enemies.find((e) => e.kind === 'node' && e.mount === mount && e.hp > 0);
+            if (!node || busy.has(node.id) || !allowed(node.pattern)) continue;
+            voice.source = node.id;
+            voice.move = node.pattern;
         }
-        case 'volley':
-            emitEvery(s, 0.09 / rate, Math.floor(33 * rate), (i) => {
-                // Nine to a burst, with a breath between bursts.
-                if (i % 12 >= 9) return;
-                const spread = 1.6;
-                fireEnemyShot(
-                    s,
-                    nose,
-                    p.x + (nextRandom(s) - 0.5) * spread,
-                    p.y + (nextRandom(s) - 0.5) * spread,
-                    64,
-                    'needle'
-                );
-            });
-            break;
-        case 'curtain':
-            emitEvery(s, 1.35 / rate, b.enraged ? 4 : 3, () => {
-                // A wall of shots with one hole to fly through.
-                const gapX = (nextRandom(s) * 2 - 1) * (ARENA_X - 3);
-                const gapY = (nextRandom(s) * 2 - 1) * (ARENA_Y - 2);
-                for (let gx = -4; gx <= 4; gx++) {
-                    for (let gy = -2; gy <= 2; gy++) {
-                        const x = gx * 3.7;
-                        const y = gy * 3.7;
-                        if (Math.hypot(x - gapX, y - gapY) < 4) continue;
-                        fireEnemyShot(s, nose, x, y, 40);
-                    }
-                }
-            });
-            break;
-        case 'bloom':
-            emitEvery(s, 0.55 / rate, Math.floor(6 * rate), (i) => {
-                // Rings that close around the ship, then a few shots through the middle.
-                if (i % 2 === 1) {
-                    for (let k = -1; k <= 1; k++) {
-                        fireEnemyShot(s, nose, p.x + k * 1.5, p.y, 56, 'needle');
-                    }
-                    return;
-                }
-                const n = 14;
-                for (let k = 0; k < n; k++) {
-                    const a = (k / n) * Math.PI * 2 + i;
-                    fireEnemyShot(s, nose, p.x + Math.cos(a) * 4.4, p.y + Math.sin(a) * 4.4, 42);
-                }
-            });
-            break;
-        case 'sweep':
-            emitEvery(s, 1.9 / rate, 2, (i) => {
-                const dir = i % 2 === 0 ? 1 : -1;
-                const lines = b.enraged ? [-4.2, 4.2] : [p.y];
-                for (const y of lines) {
-                    addBeam(s, {
-                        from: fromBoss,
-                        x: -dir * (ARENA_X + 2),
-                        y,
-                        vx: dir * 17,
-                        vy: 0,
-                        warn: 1,
-                        burn: 1.9,
-                        r: 1.5,
-                        damage: 22,
-                        fromBoss: true,
-                    });
-                }
-            });
-            break;
-        case 'crossfire':
-            emitEvery(s, 0.42 / rate, Math.floor(8 * rate), (i) => {
-                const a = i * 2.4;
-                const off = i % 2 === 0 ? 0 : 4.5;
-                addBeam(s, {
-                    from: fromBoss,
-                    x: p.x + Math.cos(a) * off,
-                    y: p.y + Math.sin(a) * off,
-                    vx: 0,
-                    vy: 0,
-                    warn: 0.95,
-                    burn: 0.4,
-                    r: 1.35,
-                    damage: 18,
-                    fromBoss: true,
-                });
-            });
-            break;
-        case 'summon':
-            emitEvery(s, 0.2, b.enraged ? 6 : 4, (i) => {
-                const a = i * 1.9;
-                spawnEnemy(
-                    s,
-                    'seeker',
-                    { x: boss.x + Math.cos(a) * 10, y: boss.y + Math.sin(a) * 7, z: boss.z },
-                    null
-                );
-            });
-            break;
     }
+    if (voice.move === null) {
+        voice.rest = REST;
+        return;
+    }
+    if (voice.move === core[0]) {
+        // Nor does another begin that was only winding up.
+        for (const other of b.voices) {
+            if (other !== voice && other.age < 0) Object.assign(other, restingVoice(SECOND_REST));
+        }
+    }
+    voice.age = -WIND_UP;
+    voice.emitted = 0;
+    voice.angle = nextRandom(s) * Math.PI * 2;
+    voice.turn = nextRandom(s) < 0.5 ? -1 : 1;
+}
+
+function stepVoice(s: AssaultState, b: BossState, boss: Enemy, voice: BossVoice, dt: number): void {
+    const { fireRate } = difficultyAt(s.sector);
+    const stop = () => {
+        voice.move = null;
+        voice.source = 0;
+        voice.rest =
+            voice === b.voices[0]
+                ? (b.enraged ? RAGE_REST : REST) / Math.sqrt(fireRate)
+                : SECOND_REST;
+    };
+    if (voice.move === null) {
+        voice.rest -= dt;
+        if (voice.rest <= 0) startMove(s, b, boss, voice);
+        return;
+    }
+    const source = s.enemies.find((e) => e.id === voice.source && e.hp > 0);
+    if (!source) {
+        stop();
+        return;
+    }
+    voice.age += dt;
+    if (voice.age < 0) return;
+    const core = source === boss;
+    const from = {
+        x: source.x + (core ? Math.sin(b.yaw) * NOSE : 0),
+        y: source.y,
+        z: source.z + (core ? Math.cos(b.yaw) * NOSE : source.rz * 0.9),
+    };
+    const rate = Math.min(RATE_MAX, fireRate) * (b.enraged ? RAGE_RATE : 1);
+    const move = MOVES[voice.move];
+    move.play({ s, b, voice, source, from, rate });
+    // Beams still burning belong to this move: the next one never crosses them.
+    const burning = s.beams.some((beam) => beam.owner === source.id);
+    if (voice.age >= move.seconds / rate && !burning) stop();
+}
+
+// ---------------------------------------------------------------------------------------- flight
+
+/** Where its entrance starts, and the far end of its pass over the ship. */
+const BEHIND: Vec3 = { x: -12, y: 42, z: 120 };
+const AHEAD: Vec3 = { x: 12, y: 18, z: -130 };
+
+/** Where it holds for its name: near enough to fill the right of the view, far enough that no hull
+ *  reaches the ship. */
+const CLOSE: Vec3 = { x: 31, y: 8, z: -68 };
+const DRIFTED: Vec3 = { x: 28, y: 7, z: -64 };
+const STATION: Vec3 = { x: 0, y: BOSS_HOVER, z: BOSS_Z };
+
+/** Turns the hull as its entrance has it `t` seconds into the warning, and returns where it is. */
+function enter(b: BossState, t: number): Vec3 {
+    const { over, far, title, leave } = BOSS_ENTRANCE;
+    const span = (from: number, to: number) => Math.min(1, Math.max(0, (t - from) / (to - from)));
+    const between = (from: Vec3, to: Vec3, k: number): Vec3 => ({
+        x: from.x + (to.x - from.x) * k,
+        y: from.y + (to.y - from.y) * k,
+        z: from.z + (to.z - from.z) * k,
+    });
+    // Tail first as it overtakes, then about; it shows its flank while its name is up.
+    const about = smooth(span(over + 0.3, title - 0.2));
+    const posed = smooth(span(far, title)) * (1 - smooth(span(leave, WARNING_SECONDS)));
+    b.yaw = Math.PI * (1 - about) - 0.3 * posed;
+    b.bank = 0.5 * Math.sin(Math.PI * smooth(span(over, title))) - 0.06 * posed;
+    if (t < far) {
+        // Fast over the ship, then slower as it draws ahead; it sinks only once it is past, so its
+        // keel stays clear of the camera.
+        const at = between(BEHIND, AHEAD, 1 - (1 - span(0, far)) ** 2.2);
+        at.y = BEHIND.y + (AHEAD.y - BEHIND.y) * smooth(span(over * 0.6, far - 0.2));
+        return at;
+    }
+    if (t < title) return between(AHEAD, CLOSE, smooth(span(far, title)));
+    if (t < leave) return between(CLOSE, DRIFTED, span(title, leave));
+    return between(DRIFTED, STATION, smooth(span(leave, WARNING_SECONDS)));
+}
+
+/** The boss's figure in the fight: radians a second, and how much nearer rage brings it. */
+const PACE = 0.42;
+const RAGE_PACE = 0.62;
+const RAGE_NEARER = 10;
+
+/** Turns the hull as it weaves about its station, and returns where it is `dt` on. */
+function hover(s: AssaultState, b: BossState, boss: Enemy, dt: number): Vec3 {
+    b.phase += dt * (b.enraged ? RAGE_PACE : PACE);
+    const look = Math.atan2(s.player.x * 0.4 - boss.x, -boss.z);
+    b.yaw += (look + 0.3 * Math.sin(b.phase * 1.07) - b.yaw) * approach(4, dt);
+    b.bank += (-0.1 * Math.cos(b.phase) - b.bank) * approach(2, dt);
+    const x = 10 * Math.sin(b.phase);
+    const y = BOSS_HOVER + 3 * Math.sin(b.phase * 1.45);
+    const z = BOSS_Z + (b.enraged ? RAGE_NEARER : 0);
+    const close = approach(1.5, dt);
+    return {
+        x: boss.x + (x - boss.x) * close,
+        y: boss.y + (y - boss.y) * close,
+        z: boss.z + (z - boss.z) * close,
+    };
+}
+
+/** Moves `e` to `to` and gives it the velocity that took it there. */
+function carry(e: Enemy, to: Vec3, dt: number): void {
+    if (dt > 0) {
+        e.vx = (to.x - e.x) / dt;
+        e.vy = (to.y - e.y) / dt;
+        e.vz = (to.z - e.z) / dt;
+    }
+    e.x = to.x;
+    e.y = to.y;
+    e.z = to.z;
 }
 
 /** Moves the boss and its nodes, and plays its patterns. `dt` is hostile time. */
@@ -207,59 +244,29 @@ export function stepBoss(s: AssaultState, dt: number): void {
     const b = s.boss;
     const boss = bossEnemy(s);
     if (!b || !boss) return;
-    /** The nodes come out of its hull once it has come about. */
-    let spread = 1;
-    if (s.stage === 'warning') {
-        // It thunders over the ship from behind the camera, then comes about to face it.
-        const t = s.stageAge / (WARNING_SECONDS - 0.3);
-        const ahead = 1 - Math.max(0, 1 - t / OVERTAKE) ** 1.5;
-        const back = smooth((t - OVERTAKE) / (1 - OVERTAKE));
-        boss.x = -5 + 17 * ahead - 12 * back;
-        boss.y = 25 - 8 * ahead - 15.5 * back;
-        boss.z = 95 - 300 * ahead + (205 + BOSS_Z) * back;
-        spread = back;
-    } else {
+    if (s.stage === 'warning') carry(boss, enter(b, s.stageAge), dt);
+    else {
         b.age += dt;
-        const t = b.age;
-        const ease = smooth(t / 2);
-        const near = b.enraged ? 10 : 0;
-        boss.x = ease * 9 * Math.sin(t * 0.42);
-        boss.y = 1.5 + ease * 2.6 * Math.sin(t * 0.61);
-        boss.z += (BOSS_Z + near - boss.z) * Math.min(1, dt * 1.5);
+        carry(boss, hover(s, b, boss, dt), dt);
     }
-    b.orbited += dt * 0.55;
     let nodes = 0;
     for (const e of s.enemies) {
-        if (e.kind !== 'node') continue;
+        if (e.kind !== 'node' || e.hp <= 0) continue;
         nodes++;
-        const a = e.orbit + b.orbited;
-        e.x = boss.x + Math.cos(a) * NODE_ORBIT_X * spread;
-        e.y = boss.y + Math.sin(a) * NODE_ORBIT_Y * spread;
-        e.z = boss.z + 11 + Math.sin(a * 2) * 4;
+        carry(e, hardpoint(s, boss, e.mount), dt);
     }
     if (s.stage !== 'boss') return;
+
+    rememberShip(s, b, dt);
     if (nodes === 0 && !b.exposed) {
         b.exposed = true;
+        b.turn = 0;
+        b.voices.forEach((voice, i) => Object.assign(voice, restingVoice(1.4 + i * 3)));
         s.events.push({ kind: 'boss-exposed' });
     }
     if (b.exposed && !b.enraged && boss.hp < boss.maxHp * ENRAGE_AT) {
         b.enraged = true;
         s.events.push({ kind: 'boss-enraged' });
     }
-    if (b.rest > 0) {
-        b.rest -= dt;
-        if (b.rest <= 0) {
-            b.patternAge = 0;
-            b.emitted = 0;
-        }
-        return;
-    }
-    const patterns = sectorAt(s.sector).bossPatterns;
-    const pattern = patterns[b.pattern % patterns.length];
-    playPattern(s, boss, pattern);
-    b.patternAge += dt;
-    if (b.patternAge >= PATTERN_SECONDS[pattern]) {
-        b.pattern++;
-        b.rest = b.enraged ? 0.5 : 1.1;
-    }
+    for (const voice of b.voices) stepVoice(s, b, boss, voice, dt);
 }

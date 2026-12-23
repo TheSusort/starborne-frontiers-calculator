@@ -30,7 +30,7 @@ export class Halos {
             vertexShader: /* glsl */ `
                 uniform float uPixel;
                 attribute vec4 aPlace; attribute vec3 aLight;
-                varying vec2 vP; varying vec3 vLight;
+                centroid varying vec2 vP; flat varying vec3 vLight;
                 void main() {
                     vec4 mv = viewMatrix * vec4(aPlace.xyz, 1.);
                     float least = -mv.z * uPixel * 3.8;
@@ -45,7 +45,7 @@ export class Halos {
                     gl_Position = projectionMatrix * mv;
                 }`,
             fragmentShader: /* glsl */ `
-                varying vec2 vP; varying vec3 vLight;
+                centroid varying vec2 vP; flat varying vec3 vLight;
                 void main() {
                     float d = dot(vP, vP);
                     if (d > 1.) discard;

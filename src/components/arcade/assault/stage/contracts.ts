@@ -15,6 +15,8 @@ export interface StageContext {
     /** The sector's accent colour, 0xrrggbb. */
     accent: number;
     reducedMotion: boolean;
+    /** Keeps large bright changes slow and small, whatever `reducedMotion` says. */
+    reduceFlashes: boolean;
 }
 
 /** One drawn frame. `dt` follows the game's slow motion; `time` is its running sum. */
@@ -31,6 +33,9 @@ export interface Frame {
     playerX: number;
     playerY: number;
     reducedMotion: boolean;
+    /** 0..1: how far the scenery has gone dark while an enraged boss fights. At 1 an environment
+     *  shows a fifth of its light; ships, shots and effects keep theirs. */
+    dim: number;
 }
 
 /** How the rest of the stage is lit and graded while an environment is up. Colours are 0xrrggbb. */

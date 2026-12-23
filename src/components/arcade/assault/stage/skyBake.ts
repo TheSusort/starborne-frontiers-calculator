@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { NOISE_GLSL } from './glsl';
 import type { StageContext } from './contracts';
+import { hdrFormat } from './hdr';
 
 const CUBE_SIZE = { low: 512, medium: 1024, high: 1536 } as const;
 
@@ -20,7 +21,8 @@ export function bakeSky(
     uniforms: Record<string, THREE.IUniform> = {}
 ): BakedSky {
     const target = new THREE.WebGLCubeRenderTarget(CUBE_SIZE[ctx.quality], {
-        type: THREE.HalfFloatType,
+        ...hdrFormat(ctx.renderer),
+        depthBuffer: false,
         generateMipmaps: true,
         minFilter: THREE.LinearMipmapLinearFilter,
     });

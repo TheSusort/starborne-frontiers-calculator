@@ -7,19 +7,25 @@ interface ControlRow {
 }
 
 const MOUSE_CONTROLS: ControlRow[] = [
-    { keys: ['Mouse'], does: 'Steer and aim. Your cannons fire by themselves.' },
-    { keys: ['Left button', 'Space'], does: 'Hold to paint locks, let go to launch missiles.' },
-    { keys: ['Right button', 'Shift'], does: 'Barrel roll. It bounces shots back.' },
+    { keys: ['mouse'], does: 'Steer and aim. Your cannons fire by themselves.' },
+    { keys: ['mouse-left', 'Space'], does: 'Hold to lock on, let go to launch missiles.' },
+    {
+        keys: ['mouse-right', 'Q'],
+        does: 'Barrel roll. It throws shots back; at the last instant, it counters.',
+    },
     { keys: ['E'], does: 'Unleash your ability once it is charged.' },
-    { keys: ['Esc', 'P'], does: 'Pause' },
-    { keys: ['M'], does: 'Sound' },
+    { keys: ['Esc', 'P'], does: 'Pause and resume' },
+    { keys: ['M'], does: 'Sound on and off' },
 ];
 
 const TOUCH_CONTROLS: ControlRow[] = [
     { keys: ['Drag'], does: 'Steer and aim. Your cannons fire by themselves.' },
-    { keys: ['Finger down'], does: 'Paints locks. Lift it to launch missiles.' },
-    { keys: ['Double tap', 'Left corner'], does: 'Barrel roll. It bounces shots back.' },
-    { keys: ['Right corner'], does: 'Unleash your ability once it is charged.' },
+    { keys: ['Finger down'], does: 'Locks on to what you sweep over. Missiles follow.' },
+    {
+        keys: ['Roll', 'Second finger'],
+        does: 'Barrel roll. It throws shots back; at the last instant, it counters.',
+    },
+    { keys: ['Big dial'], does: 'Unleash your ability once it is charged.' },
 ];
 
 /** Every control, for the pause screen. */
@@ -40,21 +46,21 @@ export const ControlsList: React.FC<{ touch: boolean }> = ({ touch }) => (
 
 const HINTS: Record<'mouse' | 'touch', [string, string][]> = {
     mouse: [
-        ['Mouse', 'steer'],
-        ['Hold left', 'lock missiles'],
-        ['Right', 'roll'],
+        ['mouse', 'steer'],
+        ['mouse-left', 'hold to lock, let go'],
+        ['mouse-right', 'roll'],
         ['E', 'ability'],
     ],
     touch: [
         ['Drag', 'steer and lock'],
-        ['Lift', 'launch missiles'],
-        ['Double tap', 'roll'],
+        ['Second finger', 'roll'],
+        ['Big dial', 'ability'],
     ],
 };
 
 /** The controls in one line, for the hangar. */
 export const ControlsHint: React.FC<{ touch: boolean }> = ({ touch }) => (
-    <ul className="assault-hints">
+    <ul className="assault-hints" aria-label="Controls">
         {HINTS[touch ? 'touch' : 'mouse'].map(([key, does]) => (
             <li key={key}>
                 <KeyCap>{key}</KeyCap> {does}

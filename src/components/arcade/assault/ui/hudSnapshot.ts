@@ -6,16 +6,26 @@ import type {
     AbilityKind,
     AssaultStage,
     AssaultState,
+    BossPattern,
+    ContractKind,
 } from '../../../../utils/arcade/assault/types';
+
+/** A weapon of the boss as `BossSnapshot.parts` spells it: the pattern, then + or -. */
+type PartCode = `${BossPattern}${'+' | '-'}`;
 
 export interface BossSnapshot {
     name: string;
-    title: string;
     /** Hull left, 0..1. */
     hp: number;
-    /** Nodes still shielding it. */
-    nodes: number;
+    /** Its weapons, `+` for one that still stands and `-` for one that is gone, separated by
+     *  spaces. One string, so a boss bar whose weapons have not changed does not render. */
+    parts: string;
     enraged: boolean;
+}
+
+export interface BossPart {
+    pattern: BossPattern;
+    standing: boolean;
 }
 
 /** What the HUD shows of a run. Shares are 0..1 and rounded to steps too small to see, so a
@@ -35,6 +45,8 @@ export interface HudSnapshot {
     abilityLeft: number;
     /** 1 when a barrel roll is available. */
     rollReady: number;
+    /** Counters landed so far. */
+    counters: number;
     painted: number;
     lockSlots: number;
     stage: AssaultStage;
@@ -43,6 +55,9 @@ export interface HudSnapshot {
     /** Waves sent in so far, of `waves`. */
     wave: number;
     waves: number;
+    contract: ContractKind | null;
+    /** The scenery has gone dark around an enraged boss. */
+    blackout: boolean;
     /** Null outside the boss fight itself. */
     boss: BossSnapshot | null;
 }
@@ -53,22 +68,40 @@ function share(value: number, steps: number): number {
     return value >= 1 ? 1 : Math.floor(value * steps) / steps;
 }
 
+/** The boss's weapons in the order of its hardpoints, each standing while its node does. */
+function partCodes(state: AssaultState): string {
+    const standing = new Set<BossPattern | null>();
+    for (const e of state.enemies) if (e.kind === 'node' && e.hp > 0) standing.add(e.pattern);
+    return sectorAt(state.sector)
+        .hardpoints.map(({ pattern: p }): PartCode => `${p}${standing.has(p) ? '+' : '-'}`)
+        .join(' ');
+}
+
+/** `BossSnapshot.parts`, taken apart. */
+export const bossParts = (parts: string): BossPart[] =>
+    parts
+        .split(' ')
+        .filter(Boolean)
+        .map((code) => ({
+            pattern: code.slice(0, -1) as BossPattern,
+            standing: code.endsWith('+'),
+        }));
+
 function bossSnapshot(state: AssaultState): BossSnapshot | null {
     if (state.stage !== 'boss' || !state.boss) return null;
     const enemy = bossEnemy(state);
     if (!enemy) return null;
-    const sector = sectorAt(state.sector);
     return {
-        name: sector.cast.boss.name,
-        title: sector.bossTitle,
+        name: sectorAt(state.sector).cast.boss.name,
         hp: Math.ceil(Math.max(0, enemy.hp / enemy.maxHp) * 200) / 200,
-        nodes: state.enemies.filter((e) => e.kind === 'node' && e.hp > 0).length,
+        parts: partCodes(state),
         enraged: state.boss.enraged,
     };
 }
 
 export function hudSnapshot(state: AssaultState): HudSnapshot {
     const { player, loadout } = state;
+    const boss = bossSnapshot(state);
     return {
         score: Math.floor(state.score),
         multiplier: state.multiplier,
@@ -82,12 +115,15 @@ export function hudSnapshot(state: AssaultState): HudSnapshot {
         charge: share(player.charge, 100),
         abilityLeft: share(player.abilityTime / ABILITIES[state.ability].seconds, 60),
         rollReady: share(1 - player.rollCooldown / (ROLL_COOLDOWN * loadout.rollCooldown), 20),
+        counters: state.stats.counters,
         painted: state.painted.length,
         lockSlots: loadout.lockSlots,
         stage: state.stage,
         sector: state.sector,
         wave: state.wave,
         waves: sectorAt(state.sector).waves,
-        boss: bossSnapshot(state),
+        contract: state.contract,
+        blackout: boss?.enraged ?? false,
+        boss,
     };
 }

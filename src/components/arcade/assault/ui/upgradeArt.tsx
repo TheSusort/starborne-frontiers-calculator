@@ -150,6 +150,39 @@ export const UPGRADE_EMBLEMS: Record<string, Emblem> = {
             </>
         ),
     },
+    revenge: {
+        family: 'rare',
+        art: (
+            <>
+                <path d="M32 58C14 46 6 36 6 24 6 15 13 9 20 9c5 0 9 3 12 8" opacity="0.75" />
+                <path
+                    d="M32 58l6-13-9-8 8-9-6-7 13-12c8 0 14 6 14 15 0 12-8 22-26 34z"
+                    {...solid}
+                />
+                <path d="M14 26h8l4-7 4 12 3-5" opacity="0.6" />
+            </>
+        ),
+    },
+    ward: {
+        family: 'rare',
+        art: (
+            <>
+                <path d="M32 4l24 9v18c0 14-10 24-24 29C18 55 8 45 8 31V13z" />
+                <path d="M32 17l5 11 11 3-11 4-5 13-5-13-11-4 11-3z" {...solid} />
+                <path d="M32 4v6M8 24h6M50 24h6M32 60v-6" opacity="0.6" />
+            </>
+        ),
+    },
+    overhaul: {
+        family: 'survival',
+        art: (
+            <>
+                <path d="M51 13l-9 9-6-1-1-6 9-9a15 15 0 0 0-20 18L7 41a7 7 0 0 0 10 10l17-17a15 15 0 0 0 17-21z" />
+                <circle cx="13" cy="46" r="2.5" {...solid} />
+                <path d="M44 44v14M37 51h14" />
+            </>
+        ),
+    },
     omnicore: {
         family: 'rare',
         art: (
@@ -174,3 +207,13 @@ const FALLBACK: Emblem = {
 };
 
 export const emblemOf = (id: string): Emblem => UPGRADE_EMBLEMS[id] ?? FALLBACK;
+
+const FAMILY_COLORS: Record<UpgradeFamily, number> = {
+    weapon: 0xff7a45,
+    system: 0x5fe3ff,
+    survival: 0x5df2a6,
+    rare: 0xffd76a,
+};
+
+/** The colour of an upgrade's card, 0xrrggbb, for its light on the ship as well. */
+export const upgradeColor = (id: string): number => FAMILY_COLORS[emblemOf(id).family];

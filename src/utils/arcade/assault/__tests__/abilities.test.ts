@@ -1,9 +1,28 @@
 import { describe, expect, it } from 'vitest';
-import { ABILITIES, abilityOfRole, STASIS_DAMAGE, STASIS_SCALE, SWARM_HEAL } from '../abilities';
-import { spawnBoss } from '../boss';
+import {
+    ABILITIES,
+    abilityOfRole,
+    LANCE_DPS,
+    STASIS_DAMAGE,
+    STASIS_SCALE,
+    SWARM_HEAL,
+} from '../abilities';
 import { ASSAULT_STEP } from '../constants';
+import { chaseAim } from '../sim';
 import type { AbilityKind } from '../types';
-import { AWAY, bullet, kill, ofKind, orb, quiet, run, still, tick } from './helpers';
+import {
+    AWAY,
+    bullet,
+    fight,
+    kill,
+    nodesOf,
+    ofKind,
+    orb,
+    quiet,
+    run,
+    still,
+    tick,
+} from './helpers';
 
 const KINDS = Object.keys(ABILITIES) as AbilityKind[];
 
@@ -28,8 +47,8 @@ describe('role mapping', () => {
             ['lance', 'bastion', 'stasis', 'swarm'] as const
         ).map((ability) => quiet({ ability }));
         expect(lance.loadout.damage).toBeGreaterThan(bastion.loadout.damage);
-        expect(bastion.player.maxHull).toBe(lance.player.maxHull + 30);
-        expect(stasis.loadout.lockSlots).toBe(lance.loadout.lockSlots + 2);
+        expect(bastion.player.maxHull).toBe(lance.player.maxHull + 20);
+        expect(stasis.loadout.lockSlots).toBe(lance.loadout.lockSlots + 3);
         expect(swarm.loadout.shieldRegen).toBeGreaterThan(lance.loadout.shieldRegen);
     });
 });
@@ -113,21 +132,56 @@ describe('ability effects', () => {
         expect(e.maxHp - e.hp).toBe(10 * STASIS_DAMAGE);
     });
 
-    it('Stasis slows the boss nodes on their orbit', () => {
-        const swept = (ability: boolean) => {
-            const s = quiet({ ability: 'stasis' });
-            spawnBoss(s);
-            s.stage = 'boss';
-            if (ability) s.player.abilityTime = 3;
-            const node = s.enemies.find((e) => e.kind === 'node')!;
-            const boss = s.enemies.find((e) => e.kind === 'boss')!;
-            const angle = () => Math.atan2((node.y - boss.y) / 8, (node.x - boss.x) / 13);
-            tick(s);
-            const from = angle();
-            run(s, 1);
-            return Math.abs(angle() - from);
+    it('Stasis slows the boss, its nodes and its attacks', () => {
+        const flown = (stasis: boolean) => {
+            const s = fight(0, { loud: true });
+            s.ability = 'stasis';
+            if (stasis) s.player.abilityTime = 3;
+            const { phase, age } = s.boss!;
+            const node = { ...nodesOf(s)[0] };
+            run(s, 1, { at: AWAY });
+            const moved = Math.hypot(nodesOf(s)[0].x - node.x, nodesOf(s)[0].y - node.y);
+            return [s.boss!.phase - phase, s.boss!.age - age, moved];
         };
-        expect(swept(true)).toBeLessThan(swept(false) * 0.5);
+        const [fast, slow] = [flown(false), flown(true)];
+        slow.forEach((v, i) => expect(v).toBeLessThan(fast[i] * 0.4));
+    });
+
+    it('Lance bends to the target under the pointer, and stays where it is pointed without one', () => {
+        const burnt = (at: { x: number; y: number; z: number }) => {
+            const s = quiet();
+            s.player.abilityTime = 3;
+            const e = still(s, 'drone', 6, 2, -60, 1e6);
+            const input = { eye: chaseAim(s, 0, 0).eye, aim: at };
+            s.lanceAt = { ...at };
+            run(s, 0.8, input);
+            return [e.maxHp - e.hp, s.lanceAt.x];
+        };
+        const target = { x: 6, y: 2, z: -60 };
+        // The pointer's ray runs through the drone, but the ship's own line to that point misses it.
+        const { eye } = chaseAim(quiet(), 0, 0);
+        const k = (-70 - eye.z) / (target.z - eye.z);
+        const onRay = {
+            x: eye.x + (target.x - eye.x) * k,
+            y: eye.y + (target.y - eye.y) * k,
+            z: -70,
+        };
+        const [damage] = burnt(onRay);
+        expect(damage).toBeGreaterThan(LANCE_DPS * 0.8 * 0.8);
+        const [none, x] = burnt({ x: -30, y: 10, z: -70 });
+        expect(none).toBe(0);
+        expect(x).toBe(-30);
+    });
+
+    it('counts its uses and the seconds it waits', () => {
+        const s = quiet();
+        s.player.charge = 1;
+        run(s, 1.5, { at: AWAY });
+        expect(s.stats.readySince).toBeCloseTo(1.5, 1);
+        tick(s, { at: AWAY, ability: true });
+        run(s, 0.5, { at: AWAY });
+        expect(s.stats).toMatchObject({ abilities: 1, readySince: 0 });
+        expect(s.stats.readySeconds).toBeCloseTo(1.5, 1);
     });
 
     it('Swarm repairs the hull and launches missiles at targets on its own', () => {

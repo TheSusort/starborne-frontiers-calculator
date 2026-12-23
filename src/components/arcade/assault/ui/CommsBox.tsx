@@ -59,7 +59,7 @@ export const CommsBox: React.FC<{ line: CommsLine | null }> = ({ line }) => {
 
     if (!shown) return null;
     return (
-        <div className="assault-ui" role="status">
+        <div className="assault-ui assault-over" role="status">
             <div
                 key={shown.speaker}
                 className="assault-comms"

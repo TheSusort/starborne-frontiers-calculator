@@ -15,7 +15,7 @@ import {
 
 const CAPACITY = 72;
 /** How much larger than its geometry a drone is drawn. */
-const SIZE = 1.32;
+const SIZE = 2.1;
 
 type P2 = readonly [number, number];
 type P3 = readonly [number, number, number];
@@ -189,9 +189,8 @@ export function createDrones(props: PropKit): PropPart {
         glow: /* glsl */ `
             float run = vPart.z < 0. ? 1. : .72 + .5 * smoothstep(.75, 1., sin(vPart.z * 5. - uTime * 7. + vFx.y * 6.28));
             vec3 hue = mix(uAccent, vec3(1.), vPart.w);
-            glow = hue * vPart.x * run * (.85 + .3 * uBeat);
-            gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(1.25), vFx.x * .8);
-            glow *= 1. + vFx.x;`,
+            glow = hue * vPart.x * run * (.85 + .3 * uBeat) * (1. + vFx.x);`,
+        hit: 'vFx.x',
     });
     const batch = new Batch(droneGeometry(), material, CAPACITY);
     const pool = new SlotPool(CAPACITY);
@@ -240,10 +239,10 @@ export function createDrones(props: PropKit): PropPart {
                     e.y - forward.y * tail,
                     e.z - forward.z * tail,
                     accent,
-                    1.9,
-                    0.26
+                    1.7,
+                    0.36
                 );
-                props.halos.add(e.x, e.y, e.z + 0.6, 1.9, accent, 0.75 + e.flash * 1.2);
+                props.halos.add(e.x, e.y, e.z + 0.9, 2.8, accent, 0.65 + e.flash * 1.2);
             }
             for (let i = 0; i < CAPACITY; i++) if (pool.stale(i)) pool.release(i);
             batch.end();

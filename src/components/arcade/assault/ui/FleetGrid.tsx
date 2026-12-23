@@ -50,10 +50,21 @@ interface FleetGridProps {
     selectedId: string | null;
     onSelect: (ship: Ship) => void;
     visualOf: (ship: Ship) => ShipVisual;
+    /** Counts the keys that have moved the selection; the focus follows each of them. */
+    browsed: number;
+    /** Kept at the number of tiles in a row, for a step up or down. */
+    columnsRef: React.MutableRefObject<number>;
 }
 
-/** The fleet's portraits, of which only those near the view are rendered. */
-export const FleetGrid: React.FC<FleetGridProps> = ({ ships, selectedId, onSelect, visualOf }) => {
+/** The fleet's portraits, of which only those near the view, and the selected one, are rendered. */
+export const FleetGrid: React.FC<FleetGridProps> = ({
+    ships,
+    selectedId,
+    onSelect,
+    visualOf,
+    browsed,
+    columnsRef,
+}) => {
     const box = useRef<HTMLDivElement>(null);
     const reduced = useReducedMotion();
     const [size, setSize] = useState(UNMEASURED);
@@ -63,6 +74,7 @@ export const FleetGrid: React.FC<FleetGridProps> = ({ ships, selectedId, onSelec
         [size, ships.length]
     );
     const { strip, columns, tileWidth, tileHeight, pitch, lines } = layout;
+    columnsRef.current = columns;
 
     useLayoutEffect(() => {
         const el = box.current;
@@ -95,9 +107,19 @@ export const FleetGrid: React.FC<FleetGridProps> = ({ ships, selectedId, onSelec
             behavior: reduced || far ? 'instant' : 'smooth',
         });
     }, [selectedIndex, strip, columns, pitch, view, reduced]);
+    useEffect(() => {
+        if (browsed === 0) return;
+        box.current
+            ?.querySelector<HTMLElement>('[aria-pressed=true]')
+            ?.focus({ preventScroll: true });
+    }, [browsed]);
 
     const from = Math.max(0, firstLine - OVERSCAN) * columns;
-    const to = (firstLine + Math.ceil(view / pitch) + OVERSCAN) * columns;
+    const to = Math.min(ships.length, (firstLine + Math.ceil(view / pitch) + OVERSCAN) * columns);
+    const shown = Array.from({ length: Math.max(0, to - from) }, (_, i) => from + i);
+    if (selectedIndex >= 0 && (selectedIndex < from || selectedIndex >= to)) {
+        shown.push(selectedIndex);
+    }
     const total = lines * pitch - GAP;
     return (
         <div
@@ -113,15 +135,15 @@ export const FleetGrid: React.FC<FleetGridProps> = ({ ships, selectedId, onSelec
                 className="assault-fleet-run"
                 style={strip ? { width: total, height: '100%' } : { height: total }}
             >
-                {ships.slice(from, to).map((ship, i) => {
-                    const index = from + i;
+                {shown.map((index) => {
+                    const ship = ships[index];
                     const line = Math.floor(index / columns);
                     return (
                         <Tile
                             key={ship.id}
                             ship={ship}
                             portraitUrl={visualOf(ship).portraitUrl}
-                            selected={ship.id === selectedId}
+                            selected={index === selectedIndex}
                             left={strip ? index * pitch : (index % columns) * (tileWidth + GAP)}
                             top={strip ? 0 : line * pitch}
                             width={tileWidth}

@@ -1,53 +1,83 @@
 /**
- * Frontier Assault's sound effects, all synthesised with the Web Audio API (no files).
- *
- * Signal path: every voice feeds a `world` bus (which a lowpass closes while Stasis runs) or goes
- * straight to the mix, big sounds also send to a generated reverb, and the mix passes a
- * compressor and a soft clipper that keeps the output below full scale. The levels sit under the
- * game's soundtrack.
+ * Frontier Assault's sound: every effect is synthesised (`assaultSounds.ts`) into one graph
+ * (`assaultVoice.ts`) that the soundtrack plays in as well (`assaultMusic.ts`). While it does,
+ * the battle plays along: an effect's physical attack is instant, and its note lands on the
+ * track's next sixteenth, in its key.
  *
  * All timing, including rate limits, reads the audio context's clock, so an `OfflineAudioContext`
  * renders exactly what a player hears. Nothing throws where Web Audio is missing or suspended.
  */
 import { ABILITIES } from '../../../utils/arcade/assault/abilities';
+import type { AbilityKind, AssaultEvent } from '../../../utils/arcade/assault/types';
+import { BEATS_PER_BAR, noteHz } from '../../../utils/music/beats';
 import {
-    DEATH_SECONDS,
-    SALVO_STAGGER,
-    WARNING_SECONDS,
-} from '../../../utils/arcade/assault/constants';
-import type {
-    AbilityKind,
-    AssaultEvent,
-    EnemyKind,
-    PickupKind,
-} from '../../../utils/arcade/assault/types';
+    createAssaultMusic,
+    LOW_HULL,
+    type AssaultMusic,
+    type MusicDeps,
+    type MusicMood,
+} from './assaultMusic';
+import * as sounds from './assaultSounds';
+import type { AssaultUiSound, Band } from './assaultSounds';
+import {
+    buildGraph,
+    FX_DELAY_SECONDS,
+    jitter,
+    LEAD_SECONDS,
+    startHum,
+    Voice,
+    type Graph,
+    type Hum,
+    type VoiceOptions,
+} from './assaultVoice';
 
-export type AssaultUiSound = 'hover' | 'select' | 'launch' | 'draft' | 'back';
+export type { AssaultMusic, AssaultUiSound, MusicMood };
+export { DEATH_BLAST_SECONDS, WARNING_HIT_SECONDS } from './assaultSounds';
 
 export interface AssaultAudio {
-    /** Creates/unlocks the context; call from a user gesture. */
+    /** Creates/unlocks the context; call from every user gesture. */
     prime(): void;
     /** Plays the sound for a simulation event; `pan` -1..1, `near` 0..1 loudness by distance. */
     event(e: AssaultEvent, pan?: number, near?: number): void;
+    /** Interface sounds are heard over a pause. 'draft' is the draft opening, 'cleared' the
+     *  sector's title, 'best' a debrief with a new record, instead of 'debrief'. */
     ui(sound: AssaultUiSound): void;
     /** A rising roar, a whoosh and a boom that lands after `seconds`. */
     warp(seconds: number): void;
-    /** Every frame: engine hum pitch by speed, filter down in stasis, low hull heartbeat. */
+    /** Every frame, in every phase: engine hum pitch by speed, filter down in stasis, low hull
+     *  heartbeat, and the music's clock. `playing: false` mutes the game. */
     update(p: { speed: number; stasis: boolean; hullShare: number; playing: boolean }): void;
+    /** 0..1: the heartbeat of a low hull as it is heard now, for the view to beat with. It beats
+     *  without sound too. */
+    readonly heartbeat: number;
+    /** Volumes 0..1. The defaults of `ui/settings.ts` are the measured mix. */
+    setVolumes(volumes: { music: number; effects: number }): void;
+    /** A pause: the game falls silent where it is, a running ability with it, and the music goes
+     *  under. `resume`, or an update with `playing: true`, carries on. A hidden page silences
+     *  everything by itself. */
+    suspend(): void;
+    resume(): void;
     setEnabled(on: boolean): void;
+    readonly music: AssaultMusic;
     dispose(): void;
 }
 
 type ContextFactory = () => BaseAudioContext | null;
 
-const MIX_VOLUME = 0.5;
-const LEAD_SECONDS = 0.005;
-const HUM_LEVEL = 0.6;
-const SILENT = 0.0001;
-/** Below this share of hull the heartbeat starts. */
-const HEARTBEAT_HULL = 0.3;
 /** Pickups closer together than this keep climbing the shard scale. */
 const SHARD_CHAIN_SECONDS = 0.4;
+/** Kills closer together than this keep the tune going. */
+const KILL_CHAIN_SECONDS = 1.4;
+/** The tune of a run of kills, as steps of the scale. */
+const KILL_TUNE = [0, 2, 1, 3, 2, 4, 3, 5, 4, 6, 5, 3];
+/** The engine's pitch at cruising speed, which is brought to a note of the key. */
+const CRUISE_HZ = 57.8;
+
+/** Seconds between two heartbeats at a share of the hull below `LOW_HULL`. With music each waits
+ *  for the next beat; read `AssaultAudio.heartbeat` to follow them. */
+export function heartbeatPeriod(hullShare: number): number {
+    return 0.55 + 1.5 * clamp(hullShare, 0, LOW_HULL, LOW_HULL);
+}
 
 /** Concurrent voices and the shortest gap between two starts, per sound family. */
 const LIMITS = {
@@ -56,39 +86,51 @@ const LIMITS = {
     hit: [3, 0.045],
     crit: [3, 0.07],
     deflect: [2, 0.09],
-    lock: [6, 0.03],
+    lock: [8, 0.03],
     salvo: [2, 0.2],
     missile: [4, 0.045],
     explosion: [6, 0.035],
     bigExplosion: [3, 0.08],
+    note: [8, 0],
     rock: [3, 0.06],
     hurt: [2, 0.15],
+    shieldGone: [1, 0.5],
+    shieldBack: [1, 0.5],
     graze: [2, 0.12],
     roll: [2, 0.2],
+    rollReady: [1, 0.3],
     reflect: [3, 0.06],
+    counter: [1, 0.3],
     shard: [4, 0.045],
     pickup: [2, 0.12],
     ring: [5, 0.08],
+    ringEnd: [2, 0.2],
     ability: [2, 0.2],
     release: [1, 0.2],
     ready: [1, 0.5],
     multiplier: [1, 0.3],
+    multiplierLost: [1, 0.3],
     beamWarn: [3, 0.12],
     beamFire: [3, 0.12],
+    beamOver: [2, 0.12],
     stinger: [3, 0.25],
+    fork: [2, 0.05],
+    part: [2, 0.1],
     boss: [2, 1],
+    blast: [1, 1],
     death: [1, 1],
     heart: [2, 0.3],
     ui: [3, 0.04],
+    cue: [3, 0.1],
     warp: [1, 0.5],
 } as const;
 type Family = keyof typeof LIMITS;
 
-/** Mix trim for families whose short sounds would otherwise vanish under the soundtrack. */
+/** Mix trim per family, so that each stands out from the soundtrack in its own band. */
 const LEVELS: Partial<Record<Family, number>> = {
-    shot: 4.4,
-    enemyShot: 4,
-    hit: 4.2,
+    shot: 2.5,
+    enemyShot: 3,
+    hit: 3.8,
     crit: 2.2,
     deflect: 3,
     lock: 1.8,
@@ -99,12 +141,17 @@ const LEVELS: Partial<Record<Family, number>> = {
     rock: 1.9,
     hurt: 1.7,
     graze: 3.2,
-    roll: 1.4,
+    roll: 1.8,
+    rollReady: 1.3,
     reflect: 2,
     shard: 1.6,
-    pickup: 1.2,
+    pickup: 1.3,
+    release: 1.5,
+    multiplierLost: 1.8,
     beamWarn: 1.8,
-    heart: 0.95,
+    beamOver: 1.6,
+    fork: 1.6,
+    heart: 1.1,
 };
 
 /** The sustained roar of the Lance has to leave room for what it destroys. */
@@ -123,821 +170,60 @@ const browserContext: ContextFactory = () => {
     return Ctor ? new Ctor({ latencyHint: 'interactive' }) : null;
 };
 
-const midi = (note: number): number => 440 * Math.pow(2, (note - 69) / 12);
-const PENTATONIC = [0, 2, 4, 7, 9];
-/** The `step`th note of a major pentatonic scale from `root`, topping out three octaves up. */
-const penta = (root: number, step: number): number => {
-    const s = Math.max(0, Math.min(14, Math.floor(step)));
-    return midi(root + 12 * Math.floor(s / 5) + PENTATONIC[s % 5]);
-};
 const clamp = (v: number, lo: number, hi: number, fallback: number): number =>
     Number.isFinite(v) ? Math.max(lo, Math.min(hi, v)) : fallback;
-const jitter = (amount: number): number => 1 + (Math.random() * 2 - 1) * amount;
-
-interface Buffers {
-    white: AudioBuffer;
-    /** Sparse decaying clicks: debris and fire crackle. */
-    crackle: AudioBuffer;
-}
-
-function makeBuffers(ctx: BaseAudioContext): Buffers {
-    const rate = ctx.sampleRate;
-    const white = ctx.createBuffer(1, rate * 2, rate);
-    const w = white.getChannelData(0);
-    for (let i = 0; i < w.length; i++) w[i] = Math.random() * 2 - 1;
-    const crackle = ctx.createBuffer(1, rate * 2, rate);
-    const c = crackle.getChannelData(0);
-    let level = 0;
-    const decay = Math.exp(-1 / (rate * 0.0016));
-    for (let i = 0; i < c.length; i++) {
-        if (Math.random() < 55 / rate) level = 0.35 + Math.random() * 0.65;
-        c[i] = (Math.random() * 2 - 1) * level;
-        level *= decay;
-    }
-    return { white, crackle };
-}
-
-/** A stereo tail of darkening noise. */
-function makeImpulse(ctx: BaseAudioContext, seconds: number): AudioBuffer {
-    const rate = ctx.sampleRate;
-    const length = Math.floor(rate * seconds);
-    const impulse = ctx.createBuffer(2, length, rate);
-    for (let channel = 0; channel < 2; channel++) {
-        const data = impulse.getChannelData(channel);
-        let low = 0;
-        for (let i = 0; i < length; i++) {
-            const t = i / length;
-            const open = 0.6 * (1 - t) + 0.05;
-            low += (Math.random() * 2 - 1 - low) * open;
-            data[i] = low * Math.pow(1 - t, 2.6) * Math.min(1, i / (rate * 0.012));
-        }
-    }
-    return impulse;
-}
-
-/** Linear up to the knee, then bending so the output never passes 0.94. */
-function clipCurve(): Float32Array<ArrayBuffer> {
-    const knee = 0.7;
-    const room = 0.24;
-    const curve = new Float32Array(2049);
-    for (let i = 0; i < curve.length; i++) {
-        const x = (i / 1024 - 1) * 2;
-        const a = Math.abs(x);
-        const y = a <= knee ? a : knee + room * Math.tanh((a - knee) / room);
-        curve[i] = Math.sign(x) * y;
-    }
-    return curve;
-}
-
-interface VoiceOptions {
-    pan?: number;
-    gain?: number;
-    /** Reverb send, 0..1. */
-    wet?: number;
-    /** Skips the Stasis lowpass. */
-    dry?: boolean;
-}
-
-interface Graph {
-    ctx: BaseAudioContext;
-    buffers: Buffers;
-    mix: GainNode;
-    world: GainNode;
-    worldFilter: BiquadFilterNode;
-    reverb: AudioNode;
-    all: AudioNode[];
-}
-
-function buildGraph(ctx: BaseAudioContext): Graph {
-    const mix = ctx.createGain();
-    mix.gain.value = MIX_VOLUME;
-    const comp = ctx.createDynamicsCompressor();
-    comp.threshold.value = -12;
-    comp.knee.value = 8;
-    comp.ratio.value = 6;
-    comp.attack.value = 0.003;
-    comp.release.value = 0.22;
-    // The compressor adds its own make-up gain; the trim takes it back.
-    const trim = ctx.createGain();
-    trim.gain.value = 0.5 * 0.85;
-    // The shaper's curve spans -2..2, so it is fed at half level.
-    const shaper = ctx.createWaveShaper();
-    shaper.curve = clipCurve();
-    mix.connect(comp);
-    comp.connect(trim);
-    trim.connect(shaper);
-    shaper.connect(ctx.destination);
-
-    const worldFilter = ctx.createBiquadFilter();
-    worldFilter.type = 'lowpass';
-    worldFilter.frequency.value = 18000;
-    worldFilter.Q.value = 0.5;
-    const world = ctx.createGain();
-    world.connect(worldFilter);
-    worldFilter.connect(mix);
-
-    const reverb = ctx.createConvolver();
-    reverb.buffer = makeImpulse(ctx, 2.4);
-    const wetLevel = ctx.createGain();
-    wetLevel.gain.value = 0.7;
-    reverb.connect(wetLevel);
-    wetLevel.connect(worldFilter);
-
-    return {
-        ctx,
-        buffers: makeBuffers(ctx),
-        mix,
-        world,
-        worldFilter,
-        reverb,
-        all: [mix, comp, trim, shaper, worldFilter, world, reverb, wetLevel],
-    };
-}
-
-interface ToneOptions {
-    type?: OscillatorType;
-    f: number;
-    /** The pitch at the end of the sweep. */
-    to?: number;
-    at: number;
-    dur: number;
-    peak: number;
-    attack?: number;
-    /** Holds the peak until this long before the end. */
-    release?: number;
-    cents?: number;
-    out?: AudioNode;
-}
-
-interface NoiseOptions {
-    at: number;
-    dur: number;
-    peak: number;
-    attack?: number;
-    release?: number;
-    type?: BiquadFilterType;
-    f: number;
-    to?: number;
-    q?: number;
-    crackle?: boolean;
-    /** Playback rate, which also pitches the crackle. */
-    rate?: number;
-    out?: AudioNode;
-}
-
-/** One sound: its nodes and sources, disconnected together once every source has ended. */
-class Voice {
-    readonly input: GainNode;
-    private readonly nodes: AudioNode[] = [];
-    private readonly sources: AudioScheduledSourceNode[] = [];
-    private live = 0;
-    end: number;
-
-    constructor(
-        private readonly graph: Graph,
-        options: VoiceOptions,
-        private readonly done: (voice: Voice) => void
-    ) {
-        const { ctx } = graph;
-        this.end = ctx.currentTime;
-        this.input = this.keep(ctx.createGain());
-        this.input.gain.value = options.gain ?? 1;
-        let tail: AudioNode = this.input;
-        if (options.pan && typeof ctx.createStereoPanner === 'function') {
-            const panner = this.keep(ctx.createStereoPanner());
-            panner.pan.value = options.pan;
-            tail.connect(panner);
-            tail = panner;
-        }
-        tail.connect(options.dry ? graph.mix : graph.world);
-        if (options.wet) {
-            const send = this.keep(ctx.createGain());
-            send.gain.value = options.wet;
-            tail.connect(send);
-            send.connect(graph.reverb);
-        }
-    }
-
-    private keep<T extends AudioNode>(node: T): T {
-        this.nodes.push(node);
-        return node;
-    }
-
-    private run(source: AudioScheduledSourceNode, at: number, dur: number, offset?: number): void {
-        this.sources.push(source);
-        this.live++;
-        source.onended = () => {
-            if (--this.live > 0) return;
-            this.disconnect();
-        };
-        if (offset === undefined) source.start(at);
-        else (source as AudioBufferSourceNode).start(at, offset);
-        source.stop(at + dur + 0.02);
-        this.end = Math.max(this.end, at + dur);
-    }
-
-    private disconnect(): void {
-        for (const node of this.nodes) node.disconnect();
-        for (const source of this.sources) source.disconnect();
-        this.done(this);
-    }
-
-    /** Fades out over `seconds` and stops every source. */
-    stop(seconds: number): void {
-        const now = this.graph.ctx.currentTime;
-        this.input.gain.cancelScheduledValues(now);
-        this.input.gain.setTargetAtTime(0, now, seconds / 5);
-        for (const source of this.sources) source.stop(now + seconds);
-        this.end = Math.min(this.end, now + seconds);
-    }
-
-    /** A gain shaped as attack, optional hold, and exponential decay to silence. */
-    envelope(
-        at: number,
-        dur: number,
-        peak: number,
-        attack: number,
-        release: number | undefined,
-        out: AudioNode = this.input
-    ): GainNode {
-        const gain = this.keep(this.graph.ctx.createGain());
-        gain.gain.value = 0;
-        gain.gain.setValueAtTime(0, at);
-        const top = at + Math.min(attack, dur * 0.9);
-        gain.gain.linearRampToValueAtTime(peak, top);
-        if (release !== undefined) {
-            gain.gain.setValueAtTime(peak, Math.max(top, at + dur - release));
-        }
-        gain.gain.exponentialRampToValueAtTime(SILENT, at + dur);
-        gain.gain.setValueAtTime(0, at + dur);
-        gain.connect(out);
-        return gain;
-    }
-
-    filter(
-        type: BiquadFilterType,
-        f: number,
-        q: number,
-        out: AudioNode = this.input
-    ): BiquadFilterNode {
-        const filter = this.keep(this.graph.ctx.createBiquadFilter());
-        filter.type = type;
-        filter.frequency.value = f;
-        filter.Q.value = q;
-        filter.connect(out);
-        return filter;
-    }
-
-    tone(o: ToneOptions): OscillatorNode {
-        const osc = this.graph.ctx.createOscillator();
-        osc.type = o.type ?? 'sine';
-        osc.frequency.value = o.f;
-        osc.frequency.setValueAtTime(o.f, o.at);
-        if (o.to !== undefined) osc.frequency.exponentialRampToValueAtTime(o.to, o.at + o.dur);
-        if (o.cents) osc.detune.value = o.cents;
-        osc.connect(this.envelope(o.at, o.dur, o.peak, o.attack ?? 0.004, o.release, o.out));
-        this.run(osc, o.at, o.dur);
-        return osc;
-    }
-
-    noise(o: NoiseOptions): BiquadFilterNode {
-        const { ctx, buffers } = this.graph;
-        const source = ctx.createBufferSource();
-        source.buffer = o.crackle ? buffers.crackle : buffers.white;
-        source.loop = true;
-        if (o.rate) source.playbackRate.value = o.rate;
-        const env = this.envelope(o.at, o.dur, o.peak, o.attack ?? 0.003, o.release, o.out);
-        const filter = this.filter(o.type ?? 'lowpass', o.f, o.q ?? 0.7, env);
-        filter.frequency.setValueAtTime(o.f, o.at);
-        if (o.to !== undefined) {
-            filter.frequency.exponentialRampToValueAtTime(o.to, o.at + o.dur);
-        }
-        source.connect(filter);
-        this.run(source, o.at, o.dur, Math.random() * 1.5);
-        return filter;
-    }
-
-    /** An oscillator that wobbles `target` by up to `depth`, sweeping its rate to `to`. */
-    lfo(
-        target: AudioParam,
-        at: number,
-        dur: number,
-        rate: number,
-        depth: number,
-        to?: number,
-        type: OscillatorType = 'sine'
-    ): void {
-        const { ctx } = this.graph;
-        const osc = ctx.createOscillator();
-        osc.type = type;
-        osc.frequency.value = rate;
-        osc.frequency.setValueAtTime(rate, at);
-        if (to !== undefined) osc.frequency.exponentialRampToValueAtTime(to, at + dur);
-        const amount = this.keep(ctx.createGain());
-        amount.gain.value = depth;
-        osc.connect(amount);
-        amount.connect(target);
-        this.run(osc, at, dur);
-    }
-
-    /** A gain to route layers through, for tremolo and the like. */
-    group(level: number, out: AudioNode = this.input): GainNode {
-        const gain = this.keep(this.graph.ctx.createGain());
-        gain.gain.value = level;
-        gain.connect(out);
-        return gain;
-    }
-}
-
-// ---------------------------------------------------------------------------------------- sounds
 
 type Make = (family: Family, options?: VoiceOptions) => Voice | null;
 
-/** A blast: a crack, noise through a falling lowpass, a sub sine drop and crackle. */
-function blast(v: Voice, t: number, size: number, level: number, open = 1): void {
-    const dur = 0.22 + size * 1.05;
-    v.noise({ at: t, dur: 0.035, peak: 0.5 * level, type: 'highpass', f: 1800 });
-    v.noise({
-        at: t,
-        dur,
-        peak: (0.55 + size * 0.2) * level,
-        f: (2600 + 4200 * (1 - Math.min(1, size))) * open,
-        to: 70,
-        q: 1,
-    });
-    v.tone({
-        f: (190 - Math.min(1.2, size) * 80) * jitter(0.05),
-        to: 30,
-        at: t,
-        dur: 0.18 + size * 0.75,
-        peak: (0.4 + size * 0.45) * level,
-    });
-    v.noise({
-        at: t + 0.04,
-        dur: dur * 1.15,
-        peak: 0.34 * level,
-        crackle: true,
-        type: 'highpass',
-        f: 900,
-        rate: 1.25 - Math.min(1, size) * 0.6,
-    });
+/** Notes of one kind that share the grid: when the last of them sounds, by the context's clock. */
+interface Lane {
+    last: number;
 }
 
-const EXPLOSIONS: Record<Exclude<EnemyKind, 'boss'>, { size: number; level: number }> = {
-    drone: { size: 0.18, level: 0.45 },
-    seeker: { size: 0.26, level: 0.52 },
-    fighter: { size: 0.5, level: 0.65 },
-    node: { size: 0.85, level: 0.75 },
-    heavy: { size: 1.2, level: 0.85 },
-};
-
-/** The boss: a chain of bursts, a held breath, then one enormous blast. */
-function bossDetonation(v: Voice, t: number): void {
-    blast(v, t, 0.8, 0.7);
-    const pops = [0.32, 0.6, 0.83, 1.02, 1.2, 1.36, 1.5];
-    pops.forEach((at, i) => blast(v, t + at * jitter(0.03), 0.25 + i * 0.07, 0.34 + i * 0.03));
-    v.tone({ type: 'sawtooth', f: 60, to: 900, at: t + 0.9, dur: 1.05, peak: 0.09, attack: 1 });
-    v.noise({ at: t + 1, dur: 0.95, peak: 0.3, attack: 0.93, type: 'bandpass', f: 300, to: 6000 });
-    const boom = t + 2.05;
-    blast(v, boom, 2.6, 1);
-    v.tone({ f: 95, to: 22, at: boom, dur: 3, peak: 0.9 });
-    v.tone({ type: 'triangle', f: 160, to: 34, at: boom, dur: 1.8, peak: 0.35 });
-    v.noise({ at: boom, dur: 3.4, peak: 0.32, f: 500, to: 45, q: 2 });
-    for (const [i, note] of [50, 57, 62, 66, 69].entries()) {
-        v.tone({
-            type: 'triangle',
-            f: midi(note),
-            at: boom + 0.45 + i * 0.09,
-            dur: 2.4,
-            peak: 0.05,
-            attack: 0.25,
-        });
-    }
-}
-
-/** A detuned saw stack behind a swelling lowpass. */
-function braam(v: Voice, t: number, note: number, dur: number, level: number): void {
-    const lp = v.filter('lowpass', 160, 3);
-    lp.frequency.setValueAtTime(160, t);
-    lp.frequency.exponentialRampToValueAtTime(2400, t + dur * 0.3);
-    lp.frequency.exponentialRampToValueAtTime(180, t + dur);
-    for (const [n, cents] of [
-        [note, -14],
-        [note, 12],
-        [note + 7, -6],
-        [note + 12, 8],
-        [note - 12, 0],
-    ]) {
-        v.tone({
-            type: 'sawtooth',
-            f: midi(n),
-            cents,
-            at: t,
-            dur,
-            peak: level,
-            attack: 0.07,
-            release: dur * 0.6,
-            out: lp,
-        });
-    }
-    v.tone({ f: midi(note - 12), at: t, dur, peak: level * 2.2, attack: 0.03 });
-}
-
-/** A bell: a sine with two inharmonic partials that die sooner. */
-function bell(v: Voice, t: number, f: number, dur: number, peak: number): void {
-    v.tone({ f, at: t, dur, peak });
-    v.tone({ f: f * 2.01, at: t, dur: dur * 0.6, peak: peak * 0.35 });
-    v.tone({ f: f * 3.93, at: t, dur: dur * 0.28, peak: peak * 0.18 });
-}
-
-function playerDeath(v: Voice, t: number): void {
-    const dur = DEATH_SECONDS;
-    blast(v, t, 1.5, 0.9);
-    const lp = v.filter('lowpass', 3000, 4);
-    lp.frequency.setValueAtTime(3000, t);
-    lp.frequency.exponentialRampToValueAtTime(120, t + dur);
-    const shudder = v.group(0.7, lp);
-    v.lfo(shudder.gain, t, dur, 19, 0.3, 3, 'square');
-    for (const cents of [-12, 12]) {
-        v.tone({
-            type: 'sawtooth',
-            f: 460,
-            to: 28,
-            cents,
-            at: t + 0.08,
-            dur: dur - 0.1,
-            peak: 0.13,
-            attack: 0.03,
-            release: dur * 0.55,
-            out: shudder,
-        });
-    }
-    v.tone({ f: 62, to: 24, at: t + 0.2, dur: dur - 0.2, peak: 0.34, release: dur * 0.55 });
-    for (const at of [0.7, 1.25, 1.95]) blast(v, t + at * jitter(0.05), 0.2, 0.35, 0.5);
-}
-
-function abilityVoice(v: Voice, ability: AbilityKind, t: number, hold: number): void {
-    switch (ability) {
-        case 'lance': {
-            // Charging for a third of a second, then the roar.
-            v.tone({
-                type: 'sawtooth',
-                f: 90,
-                to: 1300,
-                at: t,
-                dur: 0.36,
-                peak: 0.16,
-                attack: 0.3,
-            });
-            v.noise({
-                at: t,
-                dur: 0.36,
-                peak: 0.3,
-                attack: 0.33,
-                type: 'bandpass',
-                f: 500,
-                to: 5000,
-                q: 3,
-            });
-            const fire = t + 0.34;
-            blast(v, fire, 0.55, 0.55);
-            const len = hold - 0.34;
-            const roar = v.group(0.8);
-            v.lfo(roar.gain, fire, len, 31, 0.2);
-            const lp = v.filter('lowpass', 1700, 5, roar);
-            v.lfo(lp.frequency, fire, len, 7.3, 500);
-            for (const [f, cents] of [
-                [73.4, -11],
-                [73.4, 13],
-                [146.8, 6],
-                [220.2, -8],
-            ]) {
-                v.tone({
-                    type: 'sawtooth',
-                    f,
-                    cents,
-                    at: fire,
-                    dur: len,
-                    peak: 0.11,
-                    attack: 0.03,
-                    release: 0.3,
-                    out: lp,
-                });
-            }
-            v.noise({
-                at: fire,
-                dur: len,
-                peak: 0.2,
-                attack: 0.03,
-                release: 0.3,
-                type: 'bandpass',
-                f: 2600,
-                q: 0.8,
-                out: roar,
-            });
-            v.tone({ f: 48, at: fire, dur: len, peak: 0.26, release: 0.4 });
-            break;
-        }
-        case 'bastion': {
-            v.tone({ f: 110, to: 36, at: t, dur: 1.2, peak: 0.6 });
-            v.noise({ at: t, dur: 0.9, peak: 0.22, attack: 0.25, f: 200, to: 2400 });
-            const lp = v.filter('lowpass', 300, 2);
-            lp.frequency.setValueAtTime(300, t);
-            lp.frequency.exponentialRampToValueAtTime(1900, t + 0.7);
-            lp.frequency.exponentialRampToValueAtTime(500, t + hold);
-            const glow = v.group(0.85, lp);
-            v.lfo(glow.gain, t, hold, 2.2, 0.15);
-            for (const [i, note] of [38, 45, 50, 54, 57].entries()) {
-                v.tone({
-                    type: 'sawtooth',
-                    f: midi(note),
-                    cents: i % 2 ? 9 : -9,
-                    at: t,
-                    dur: hold,
-                    peak: 0.065,
-                    attack: 0.5,
-                    release: hold * 0.5,
-                    out: glow,
-                });
-            }
-            bell(v, t + 0.06, midi(74), 1.4, 0.09);
-            break;
-        }
-        case 'stasis': {
-            // Time winding down: a long fall under ticks that drift apart.
-            v.tone({ type: 'triangle', f: 1400, to: 90, at: t, dur: 1.5, peak: 0.2 });
-            v.tone({ f: 700, to: 45, at: t, dur: 1.7, peak: 0.24 });
-            v.noise({ at: t, dur: 1.4, peak: 0.2, type: 'bandpass', f: 7000, to: 150, q: 5 });
-            let at = 0.05;
-            let gap = 0.07;
-            while (at < Math.min(2.2, hold)) {
-                v.tone({ f: 2100 - at * 500, at: t + at, dur: 0.035, peak: 0.1 * (1 - at / 3) });
-                at += gap;
-                gap *= 1.24;
-            }
-            const pad = v.group(0.8);
-            v.lfo(pad.gain, t, hold, 1.1, 0.2);
-            for (const [note, cents] of [
-                [45, -7],
-                [52, 5],
-                [59, -4],
-            ]) {
-                v.tone({
-                    type: 'triangle',
-                    f: midi(note),
-                    cents,
-                    at: t + 0.3,
-                    dur: hold - 0.3,
-                    peak: 0.055,
-                    attack: 0.9,
-                    release: 0.8,
-                    out: pad,
-                });
-            }
-            break;
-        }
-        case 'swarm': {
-            v.noise({ at: t, dur: 0.6, peak: 0.16, attack: 0.3, type: 'highpass', f: 3000 });
-            v.tone({ f: 130, to: 65, at: t, dur: 0.6, peak: 0.3 });
-            const notes = [69, 73, 76, 81, 85, 88, 85, 81, 76, 73];
-            const step = 0.085;
-            for (let i = 0; i * step < hold - 0.3; i++) {
-                const note = notes[i % notes.length];
-                const fade = i < 12 ? 1 : 0.55;
-                v.tone({
-                    type: 'triangle',
-                    f: midi(note),
-                    cents: (i % 3) * 6 - 6,
-                    at: t + i * step,
-                    dur: 0.28,
-                    peak: 0.085 * fade,
-                });
-                if (i % 2 === 0) {
-                    v.tone({ f: midi(note + 12), at: t + i * step, dur: 0.16, peak: 0.03 * fade });
-                }
-            }
-            break;
-        }
-        default: {
-            const unknown: never = ability;
-            void unknown;
-        }
-    }
-}
-
-function pickupSound(make: Make, kind: PickupKind, t: number, pan: number, step: number): void {
-    const v = make(kind === 'shard' ? 'shard' : 'pickup', { pan, wet: 0.14 });
-    if (!v) return;
-    switch (kind) {
-        case 'shard': {
-            const f = penta(81, step);
-            v.tone({ f, at: t, dur: 0.14, peak: 0.12 });
-            v.tone({ f: f * 2, at: t + 0.022, dur: 0.11, peak: 0.07 });
-            v.tone({ type: 'triangle', f: f * 3, at: t + 0.04, dur: 0.07, peak: 0.03 });
-            break;
-        }
-        case 'repair':
-            [64, 68, 71, 76].forEach((note, i) =>
-                v.tone({
-                    type: 'triangle',
-                    f: midi(note),
-                    at: t + i * 0.055,
-                    dur: 0.36,
-                    peak: 0.17,
-                    attack: 0.015,
-                })
-            );
-            break;
-        case 'charge':
-            v.tone({ type: 'sawtooth', f: 220, to: 1760, at: t, dur: 0.24, peak: 0.1 });
-            v.tone({ f: 440, to: 3520, at: t, dur: 0.28, peak: 0.12 });
-            bell(v, t + 0.22, midi(93), 0.3, 0.1);
-            break;
-        default: {
-            const unknown: never = kind;
-            void unknown;
-        }
-    }
-}
-
-function uiSound(v: Voice, sound: AssaultUiSound, t: number): void {
-    switch (sound) {
-        case 'hover':
-            v.tone({ f: 1760, to: 2100, at: t, dur: 0.045, peak: 0.07 });
-            break;
-        case 'select':
-            v.tone({ type: 'triangle', f: midi(76), at: t, dur: 0.09, peak: 0.22 });
-            bell(v, t + 0.06, midi(83), 0.28, 0.16);
-            break;
-        case 'back':
-            v.tone({ type: 'triangle', f: midi(76), at: t, dur: 0.08, peak: 0.18 });
-            v.tone({ type: 'triangle', f: midi(69), at: t + 0.06, dur: 0.16, peak: 0.18 });
-            break;
-        case 'launch':
-            v.noise({
-                at: t,
-                dur: 0.8,
-                peak: 0.45,
-                attack: 0.45,
-                type: 'bandpass',
-                f: 300,
-                to: 5000,
-                q: 1.4,
-            });
-            v.tone({ type: 'sawtooth', f: 80, to: 640, at: t, dur: 0.6, peak: 0.1, attack: 0.4 });
-            v.tone({ f: 130, to: 34, at: t + 0.45, dur: 0.65, peak: 0.6 });
-            [62, 69, 74, 81].forEach((note, i) =>
-                bell(v, t + 0.42 + i * 0.045, midi(note), 0.7, 0.09)
-            );
-            break;
-        case 'draft':
-            [74, 78, 81, 86].forEach((note, i) => bell(v, t + i * 0.07, midi(note), 0.75, 0.12));
-            v.noise({ at: t, dur: 0.6, peak: 0.07, attack: 0.25, type: 'highpass', f: 6000 });
-            break;
-        default: {
-            const unknown: never = sound;
-            void unknown;
-        }
-    }
-}
-
-function warpSound(v: Voice, t: number, seconds: number): void {
-    const lp = v.filter('lowpass', 200, 6);
-    lp.frequency.setValueAtTime(200, t);
-    lp.frequency.exponentialRampToValueAtTime(5000, t + seconds);
-    for (const [f, cents] of [
-        [41, -10],
-        [41, 14],
-        [82, 5],
-    ]) {
-        v.tone({
-            type: 'sawtooth',
-            f,
-            to: f * 6,
-            cents,
-            at: t,
-            dur: seconds,
-            peak: 0.11,
-            attack: seconds * 0.85,
-            release: 0.05,
-            out: lp,
-        });
-    }
-    const roar = v.group(0.75);
-    v.lfo(roar.gain, t, seconds, 4, 0.25, 26);
-    v.noise({
-        at: t,
-        dur: seconds,
-        peak: 0.42,
-        attack: seconds * 0.9,
-        release: 0.04,
-        type: 'bandpass',
-        f: 160,
-        to: 4200,
-        q: 1.1,
-        out: roar,
-    });
-    const whoosh = Math.max(0, seconds - 0.35);
-    v.noise({
-        at: t + whoosh,
-        dur: 0.7,
-        peak: 0.5,
-        attack: 0.34,
-        type: 'bandpass',
-        f: 900,
-        to: 9000,
-        q: 0.8,
-    });
-    blast(v, t + seconds, 1.6, 0.85);
-    v.tone({ f: 70, to: 26, at: t + seconds, dur: 1.6, peak: 0.55 });
-}
-
-// ---------------------------------------------------------------------------------------- engine
-
-interface Hum {
-    level: GainNode;
-    filter: BiquadFilterNode;
-    oscs: { osc: OscillatorNode; ratio: number }[];
-    air: BiquadFilterNode;
-    sources: AudioScheduledSourceNode[];
-    nodes: AudioNode[];
-    pitch: number;
-    stasis: boolean;
-}
-
-function startHum(graph: Graph): Hum {
-    const { ctx } = graph;
-    const level = ctx.createGain();
-    level.gain.value = 0;
-    level.gain.setTargetAtTime(HUM_LEVEL, ctx.currentTime, 0.25);
-    level.connect(graph.world);
-    const filter = ctx.createBiquadFilter();
-    filter.type = 'lowpass';
-    filter.frequency.value = 240;
-    filter.Q.value = 3;
-    filter.connect(level);
-    const nodes: AudioNode[] = [level, filter];
-    const sources: AudioScheduledSourceNode[] = [];
-    const layer = (type: OscillatorType, ratio: number, gain: number, out: AudioNode) => {
-        const osc = ctx.createOscillator();
-        osc.type = type;
-        osc.frequency.value = 58 * ratio;
-        const amp = ctx.createGain();
-        amp.gain.value = gain;
-        osc.connect(amp);
-        amp.connect(out);
-        osc.start();
-        nodes.push(amp);
-        sources.push(osc);
-        return { osc, ratio };
-    };
-    const oscs = [
-        layer('sawtooth', 1, 0.045, filter),
-        layer('sawtooth', 1.009, 0.045, filter),
-        layer('sine', 0.5, 0.06, level),
-    ];
-    const air = ctx.createBiquadFilter();
-    air.type = 'bandpass';
-    air.frequency.value = 700;
-    air.Q.value = 0.6;
-    const airGain = ctx.createGain();
-    airGain.gain.value = 0.02;
-    air.connect(airGain);
-    airGain.connect(level);
-    const noise = ctx.createBufferSource();
-    noise.buffer = graph.buffers.white;
-    noise.loop = true;
-    noise.connect(air);
-    noise.start();
-    nodes.push(air, airGain);
-    sources.push(noise);
-    return { level, filter, oscs, air, sources, nodes, pitch: 58, stasis: false };
-}
-
-function stopHum(graph: Graph, hum: Hum): void {
-    const now = graph.ctx.currentTime;
-    hum.level.gain.cancelScheduledValues(now);
-    hum.level.gain.setTargetAtTime(0, now, 0.06);
-    let live = hum.sources.length;
-    for (const source of hum.sources) {
-        source.onended = () => {
-            source.disconnect();
-            if (--live === 0) for (const node of hum.nodes) node.disconnect();
-        };
-        source.stop(now + 0.35);
-    }
-}
-
-export function createAssaultAudio(makeContext: ContextFactory = browserContext): AssaultAudio {
+export function createAssaultAudio(
+    makeContext: ContextFactory = browserContext,
+    musicDeps?: MusicDeps
+): AssaultAudio {
+    const music = createAssaultMusic(musicDeps);
     let graph: Graph | null = null;
     let failed = false;
     let disposed = false;
     let enabled = true;
+    /** The page is hidden, and the whole graph sleeps. */
+    let asleep = false;
+    let sleeping: ReturnType<typeof setTimeout> | undefined;
+    /** The game is mute: `held` by a pause, or not being played. */
+    let held = false;
+    let frozen = false;
+    let effects = 1;
+
     let hum: Hum | null = null;
-    let sustain: { ability: AbilityKind; voice: Voice } | null = null;
+    let stasis = false;
+    /** The running ability. Its voice is gone while the game is mute; `spent` is how long it has
+     *  sounded. */
+    let sustain: {
+        ability: AbilityKind;
+        voice: Voice | null;
+        since: number;
+        spent: number;
+    } | null = null;
+    let burn: Voice | null = null;
+
     let nextBeat = 0;
+    let beatAt = -Infinity;
+    let beatClock: 'context' | 'page' = 'page';
     let shardStep = 0;
     let lastShard = -Infinity;
+    let killStep = 0;
+    let lastKill = -Infinity;
+    let missileStep = 0;
+    const lanes = {
+        lock: { last: -Infinity },
+        kill: { last: -Infinity },
+        missile: { last: -Infinity },
+        ring: { last: -Infinity },
+    };
+
     const voices = new Map<Family, Voice[]>();
     const lastStart = new Map<Family, number>();
     const all = new Set<Voice>();
@@ -948,6 +234,19 @@ export function createAssaultAudio(makeContext: ContextFactory = browserContext)
         } catch {
             // Sound is decoration: the game carries on without it.
         }
+    };
+
+    /** When to play an effect so that it leaves the graph on the music's first grid line at or
+     *  after `t`; null without a beat. */
+    const onLine = (t: number, perBeat: number): number | null => {
+        const line = music.nextLine(t + FX_DELAY_SECONDS, perBeat);
+        return line === null ? null : line - FX_DELAY_SECONDS;
+    };
+
+    const band: Band = {
+        hz: (step, around) => noteHz(music.key, step, around),
+        line: (t, perBeat) => onLine(t, perBeat) ?? t,
+        gap: (perBeat, fallback) => (music.beat === null ? fallback : music.beat / perBeat),
     };
 
     const make: Make = (family, options = {}) => {
@@ -966,515 +265,374 @@ export function createAssaultAudio(makeContext: ContextFactory = browserContext)
         return voice;
     };
 
+    /** When the next note of `lane` sounds. Each sixteenth takes one; a crowd either rolls on in
+     *  thirty-seconds or is let go (null). */
+    const slot = (lane: Lane, t: number, crowd: 'roll' | 'skip'): number | null => {
+        const line = onLine(t, 4);
+        if (line === null) {
+            if (crowd === 'skip' && t - lane.last < 0.05) return null;
+            lane.last = t;
+            return t;
+        }
+        let at: number | null = line;
+        if (line <= lane.last + 0.004) {
+            at = crowd === 'roll' ? onLine(lane.last + 0.004, 8) : null;
+            if (at !== null && at - t > 0.3) at = null;
+        }
+        if (at !== null) lane.last = at;
+        return at;
+    };
+
+    const master = () => {
+        if (!graph) return;
+        const { gain } = graph.master;
+        const now = graph.ctx.currentTime;
+        gain.cancelScheduledValues(now);
+        gain.setTargetAtTime(enabled && !asleep ? 1 : 0, now, 0.012);
+    };
+
+    // ----------------------------------------------------------------------- mute and carry on
+
     const releaseSustain = (seconds: number) => {
-        sustain?.voice.stop(seconds);
+        sustain?.voice?.stop(seconds);
         sustain = null;
     };
 
-    const silence = () => {
-        if (!graph) return;
-        if (hum) {
-            stopHum(graph, hum);
-            graph.worldFilter.frequency.setTargetAtTime(18000, graph.ctx.currentTime, 0.05);
+    const playSustain = (g: Graph, resumed: boolean) => {
+        if (!sustain) return;
+        const { ability } = sustain;
+        // Slowed time stretches an ability; `ability-end` releases the voice.
+        const left = ABILITIES[ability].seconds + 1.5 - sustain.spent;
+        const voice =
+            left > 0.5
+                ? make('ability', { wet: 0.25, dry: true, gain: ABILITY_LEVELS[ability] })
+                : null;
+        if (voice) {
+            const t = g.ctx.currentTime + LEAD_SECONDS;
+            sounds.ability(voice, ability, t, left, band, resumed);
         }
-        hum = null;
-        releaseSustain(0.15);
+        sustain.voice = voice;
+        sustain.since = g.ctx.currentTime;
     };
+
+    const freeze = (g: Graph, tau: number) => {
+        if (frozen) return;
+        frozen = true;
+        const now = g.ctx.currentTime;
+        g.game.gain.cancelScheduledValues(now);
+        g.game.gain.setTargetAtTime(0, now, tau);
+        hum?.stop();
+        hum = null;
+        if (sustain?.voice) {
+            sustain.spent += now - sustain.since;
+            sustain.voice.stop(tau * 5);
+            sustain.voice = null;
+        }
+    };
+
+    const thaw = (g: Graph) => {
+        if (!frozen) return;
+        frozen = false;
+        const now = g.ctx.currentTime;
+        g.game.gain.cancelScheduledValues(now);
+        g.game.gain.setTargetAtTime(1, now, 0.02);
+        lastStart.delete('ability');
+        if (sustain && !sustain.voice) playSustain(g, true);
+    };
+
+    const wake = () => {
+        const ctx = graph?.ctx as AudioContext | undefined;
+        // An offline context also reads as suspended, and must not be resumed here.
+        if (!ctx || asleep || typeof ctx.close !== 'function') return;
+        if (ctx.state !== 'running' && ctx.state !== 'closed') {
+            void ctx.resume().catch(() => undefined);
+        }
+    };
+
+    const setAsleep = (on: boolean) => {
+        if (on === asleep) return;
+        asleep = on;
+        clearTimeout(sleeping);
+        attempt(() => {
+            master();
+            if (on) {
+                const ctx = graph?.ctx as AudioContext | undefined;
+                sleeping = setTimeout(() => void ctx?.suspend().catch(() => undefined), 60);
+            } else wake();
+            music.setAsleep(on);
+        });
+    };
+    const onVisibility = () => setAsleep(document.hidden);
+
+    const prime = () => {
+        if (disposed) return;
+        attempt(() => {
+            if (!graph && !failed) {
+                failed = true;
+                const ctx = makeContext();
+                if (!ctx) return;
+                graph = buildGraph(ctx);
+                graph.master.gain.value = enabled ? 1 : 0;
+                graph.fxLevel.gain.value = effects;
+                music.attach(ctx, graph.master);
+                if (typeof document !== 'undefined') {
+                    document.addEventListener('visibilitychange', onVisibility);
+                }
+                failed = false;
+            }
+            wake();
+            music.prime();
+        });
+    };
+
+    // ------------------------------------------------------------------------------- the events
 
     function handle(g: Graph, e: AssaultEvent, pan: number, near: number): void {
         const t = g.ctx.currentTime + LEAD_SECONDS;
         const loud = 0.2 + 0.8 * near;
         const at = (family: Family, options: VoiceOptions = {}) =>
             make(family, { pan, ...options, gain: (options.gain ?? 1) * loud });
+        /** A sound with neither place nor distance, past the Stasis lowpass. */
+        const cue = (family: Family, wet: number, play: (v: Voice) => void) => {
+            const v = make(family, { dry: true, wet });
+            if (v) play(v);
+        };
 
         switch (e.kind) {
             case 'shot': {
                 const v = make('shot');
-                if (!v) return;
-                const pitch = jitter(0.05);
-                const lp = v.filter('lowpass', 3400, 1);
-                v.tone({
-                    type: 'square',
-                    f: 1250 * pitch,
-                    to: 260 * pitch,
-                    at: t,
-                    dur: 0.075,
-                    peak: 0.042,
-                    out: lp,
-                });
-                v.tone({ type: 'triangle', f: 620 * pitch, to: 120, at: t, dur: 0.09, peak: 0.07 });
-                v.noise({ at: t, dur: 0.022, peak: 0.035, type: 'highpass', f: 4000 });
+                if (v) sounds.shot(v, t);
                 return;
             }
             case 'enemy-shot': {
                 const v = at('enemyShot');
-                if (!v) return;
-                v.tone({ f: 520 * jitter(0.08), to: 150, at: t, dur: 0.13, peak: 0.085 });
-                v.tone({ type: 'sawtooth', f: 260, to: 90, at: t, dur: 0.1, peak: 0.025 });
+                if (v) sounds.enemyShot(v, t);
                 return;
             }
             case 'hit': {
                 const v = at('hit');
-                if (v) {
-                    const pitch = jitter(0.12);
-                    v.noise({
-                        at: t,
-                        dur: 0.04,
-                        peak: 0.22,
-                        type: 'bandpass',
-                        f: 3200 * pitch,
-                        q: 2,
-                    });
-                    v.tone({
-                        type: 'triangle',
-                        f: 420 * pitch,
-                        to: 130,
-                        at: t,
-                        dur: 0.055,
-                        peak: 0.13,
-                    });
-                }
+                if (v) sounds.hit(v, t);
                 const ping = e.crit ? at('crit', { wet: 0.18 }) : null;
-                if (ping) bell(ping, t, 2350 * jitter(0.02), 0.22, 0.15);
+                if (ping) sounds.crit(ping, t, band);
                 return;
             }
             case 'deflect': {
                 const v = at('deflect', { wet: 0.12 });
-                if (!v) return;
-                v.tone({ f: 1480, at: t, dur: 0.2, peak: 0.11 });
-                v.tone({ f: 2217, at: t, dur: 0.13, peak: 0.07 });
-                v.noise({ at: t, dur: 0.02, peak: 0.12, type: 'highpass', f: 5000 });
+                if (v) sounds.deflect(v, t, band);
                 return;
             }
             case 'kill': {
-                // `boss-dead` carries the boss's detonation.
+                // `boss-dead` and `boss-blast` carry the boss's end.
                 if (e.enemy === 'boss') return;
-                const { size, level } = EXPLOSIONS[e.enemy];
+                const { size, level } = sounds.EXPLOSIONS[e.enemy];
                 const big = size > 0.7;
                 const v = at(big ? 'bigExplosion' : 'explosion', { wet: big ? 0.4 : 0.12 });
-                if (v) blast(v, t, size * jitter(0.08), level, 0.4 + 0.6 * near);
-                return;
-            }
-            case 'boss-dead': {
-                releaseSustain(0.3);
-                const v = make('boss', { pan: pan * 0.4, wet: 0.55, dry: true });
-                if (v) bossDetonation(v, t);
+                if (v) sounds.blast(v, t, size * jitter(0.08), level, 0.4 + 0.6 * near);
+                if (big) music.duck(0.5, 0.4);
+                killStep = t - lastKill < KILL_CHAIN_SECONDS ? killStep + 1 : 0;
+                lastKill = t;
+                const when = slot(lanes.kill, t, big || e.salvo > 0 ? 'roll' : 'skip');
+                const n =
+                    when === null
+                        ? null
+                        : make('note', { pan: pan * 0.6, gain: 0.6 + 0.4 * near, wet: 0.22 });
+                if (n && when !== null) {
+                    // A salvo's kills climb; others walk around the tune.
+                    const step =
+                        e.salvo > 0 ? Math.min(9, e.salvo) : KILL_TUNE[killStep % KILL_TUNE.length];
+                    sounds.killNote(n, when, band, e.enemy, step);
+                }
                 return;
             }
             case 'rock-broken': {
                 const v = at('rock', { wet: 0.12 });
-                if (!v) return;
-                const size = clamp(e.r / 5, 0.15, 1, 0.4);
-                v.noise({
-                    at: t,
-                    dur: 0.2 + size * 0.35,
-                    peak: 0.5,
-                    f: 1500 - size * 700,
-                    to: 110,
-                    q: 2,
-                });
-                v.noise({
-                    at: t,
-                    dur: 0.3 + size * 0.4,
-                    peak: 0.5,
-                    crackle: true,
-                    type: 'bandpass',
-                    f: 1100,
-                    rate: 0.55,
-                });
-                v.tone({ f: 130 - size * 50, to: 40, at: t, dur: 0.22, peak: 0.32 });
+                if (v) sounds.rockBroken(v, t, clamp(e.r / 5, 0.15, 1, 0.4));
                 return;
             }
             case 'player-hit': {
+                if (!e.shielded) music.duck(0.6, 0.25);
                 const v = make('hurt', { dry: true });
                 if (!v) return;
-                if (e.shielded) {
-                    const arc = v.group(0.6);
-                    v.lfo(arc.gain, t, 0.3, 57, 0.4, 23, 'square');
-                    const zap = v.tone({
-                        type: 'sawtooth',
-                        f: 880,
-                        to: 110,
-                        at: t,
-                        dur: 0.28,
-                        peak: 0.3,
-                        out: arc,
-                    });
-                    v.lfo(zap.frequency, t, 0.3, 137, 420, 61, 'square');
-                    v.noise({
-                        at: t,
-                        dur: 0.24,
-                        peak: 0.4,
-                        type: 'bandpass',
-                        f: 5200,
-                        to: 1400,
-                        q: 1.5,
-                        out: arc,
-                    });
-                    v.tone({ f: 190, to: 70, at: t, dur: 0.18, peak: 0.34 });
-                } else {
-                    v.tone({ f: 165, to: 34, at: t, dur: 0.42, peak: 0.8 });
-                    v.noise({ at: t, dur: 0.3, peak: 0.6, f: 2400, to: 130 });
-                    v.noise({
-                        at: t,
-                        dur: 0.45,
-                        peak: 0.34,
-                        crackle: true,
-                        type: 'highpass',
-                        f: 700,
-                    });
-                    for (const [i, f] of [987, 740].entries()) {
-                        v.tone({
-                            type: 'square',
-                            f,
-                            at: t + 0.13 + i * 0.11,
-                            dur: 0.085,
-                            peak: 0.08,
-                            release: 0.02,
-                        });
-                    }
-                }
+                if (e.shielded) sounds.shieldHit(v, t);
+                else sounds.hullHit(v, t, band);
                 return;
             }
+            case 'shield-down':
+                cue('shieldGone', 0.2, (v) => sounds.shieldDown(v, t));
+                return;
+            case 'shield-up':
+                cue('shieldBack', 0.2, (v) => sounds.shieldUp(v, t, band));
+                return;
             case 'player-dead': {
                 releaseSustain(0.1);
-                const v = make('death', { wet: 0.4, dry: true });
-                if (v) playerDeath(v, t);
+                burn?.stop(0.1);
+                music.tapeStop();
+                cue('death', 0.4, (v) => sounds.playerDeath(v, t));
                 return;
             }
             case 'graze': {
-                const v = make('graze', {
-                    pan: clamp((e.x / 14) * 0.6, -1, 1, 0),
-                    wet: 0.2,
-                });
-                if (!v) return;
-                v.noise({
-                    at: t,
-                    dur: 0.22,
-                    peak: 0.15,
-                    attack: 0.05,
-                    type: 'bandpass',
-                    f: 4000,
-                    to: 9500,
-                    q: 3,
-                });
-                v.tone({ f: 3136, at: t, dur: 0.18, peak: 0.035, attack: 0.04 });
-                v.tone({ f: 4186, at: t + 0.03, dur: 0.18, peak: 0.028, attack: 0.04 });
+                const v = make('graze', { pan: clamp((e.x / 14) * 0.6, -1, 1, 0), wet: 0.2 });
+                if (v) sounds.graze(v, t, band);
                 return;
             }
             case 'roll': {
                 const v = make('roll', { pan: e.dir * 0.45 });
-                if (!v) return;
-                v.noise({
-                    at: t,
-                    dur: 0.4,
-                    peak: 0.4,
-                    attack: 0.16,
-                    type: 'bandpass',
-                    f: 420,
-                    to: 2800,
-                    q: 1.6,
-                });
-                v.tone({ f: 170, to: 340, at: t, dur: 0.36, peak: 0.09, attack: 0.14 });
+                if (v) sounds.roll(v, t);
                 return;
             }
+            case 'roll-ready':
+                cue('rollReady', 0, (v) => sounds.rollReady(v, t, band));
+                return;
             case 'reflect': {
                 const v = at('reflect', { wet: 0.3 });
-                if (!v) return;
-                const pitch = jitter(0.06);
-                for (const [f, dur, peak] of [
-                    [523, 0.34, 0.13],
-                    [1187, 0.26, 0.1],
-                    [1919, 0.19, 0.08],
-                    [2751, 0.12, 0.06],
-                ]) {
-                    v.tone({
-                        type: 'triangle',
-                        f: f * pitch,
-                        to: f * pitch * 0.97,
-                        at: t,
-                        dur,
-                        peak,
-                    });
-                }
-                v.noise({ at: t, dur: 0.03, peak: 0.25, type: 'highpass', f: 3000 });
+                if (v) sounds.reflect(v, t);
+                return;
+            }
+            case 'counter': {
+                const strike = onLine(t + 0.4, 4) ?? t + 0.45;
+                music.duck(0.3, strike - t);
+                cue('counter', 0.4, (v) => sounds.counter(v, t, band, strike));
                 return;
             }
             case 'lock': {
                 const v = make('lock', { pan: pan * 0.5, dry: true });
                 if (!v) return;
-                const f = penta(76, e.count - 1);
-                v.tone({ type: 'square', f, at: t, dur: 0.045, peak: 0.055 });
-                v.tone({ f: f * 2, at: t + 0.035, dur: 0.09, peak: 0.11 });
+                sounds.lockTick(v, t);
+                const when = slot(lanes.lock, t, 'roll');
+                if (when !== null) sounds.lockNote(v, when, band, e.count);
                 return;
             }
             case 'salvo': {
+                missileStep = 0;
                 const v = make('salvo', { wet: 0.2 });
-                if (!v) return;
-                const n = Math.floor(clamp(e.count, 1, 8, 1));
-                for (let i = 0; i < n; i++) {
-                    const when = t + i * SALVO_STAGGER;
-                    v.noise({
-                        at: when,
-                        dur: 0.34,
-                        peak: 0.24,
-                        attack: 0.035,
-                        type: 'bandpass',
-                        f: 700 * jitter(0.15),
-                        to: 4200,
-                        q: 1.8,
-                    });
-                    v.tone({
-                        type: 'sawtooth',
-                        f: 170 * jitter(0.1),
-                        to: 620,
-                        at: when,
-                        dur: 0.2,
-                        peak: 0.04,
-                    });
-                }
-                v.tone({ f: 140, to: 48, at: t, dur: 0.24, peak: 0.34 });
+                const count = Math.floor(clamp(e.count, 1, 8, 1));
+                if (v) sounds.salvo(v, t, count, band.gap(8, 0.05));
                 return;
             }
             case 'missile-hit': {
                 const v = at('missile', { wet: 0.14 });
-                if (!v) return;
-                v.noise({ at: t, dur: 0.24, peak: 0.42, f: 4200 * jitter(0.15), to: 160 });
-                v.tone({ f: 185 * jitter(0.1), to: 46, at: t, dur: 0.18, peak: 0.34 });
-                v.noise({
-                    at: t,
-                    dur: 0.2,
-                    peak: 0.22,
-                    crackle: true,
-                    type: 'highpass',
-                    f: 2000,
-                    rate: 1.5,
-                });
+                if (v) sounds.missileHit(v, t);
+                const when = slot(lanes.missile, t, 'skip');
+                const n =
+                    when === null
+                        ? null
+                        : make('note', { pan: pan * 0.6, gain: 0.6 + 0.4 * near, wet: 0.15 });
+                if (n && when !== null) sounds.missileNote(n, when, band, missileStep++ % 10);
                 return;
             }
             case 'ability': {
                 releaseSustain(0.1);
-                const gain = ABILITY_LEVELS[e.ability];
-                const v = make('ability', { wet: 0.25, dry: true, gain });
-                if (!v) return;
-                const { seconds } = ABILITIES[e.ability];
-                // Slowed time stretches an ability; `ability-end` releases the voice.
-                abilityVoice(v, e.ability, t, seconds + 1.5);
-                sustain = { ability: e.ability, voice: v };
+                sustain = { ability: e.ability, voice: null, since: t, spent: 0 };
+                playSustain(g, false);
                 return;
             }
             case 'ability-end': {
                 if (sustain?.ability === e.ability) releaseSustain(0.35);
-                const v = make('release', { dry: true });
-                if (!v) return;
-                v.tone({ f: 520, to: 110, at: t, dur: 0.3, peak: 0.1 });
-                v.noise({ at: t, dur: 0.3, peak: 0.09, type: 'bandpass', f: 3000, to: 300 });
+                cue('release', 0, (v) => sounds.abilityEnd(v, t));
                 return;
             }
-            case 'ability-ready': {
-                const v = make('ready', { dry: true, wet: 0.25 });
-                if (!v) return;
-                [69, 76, 81, 85, 88].forEach((note, i) =>
-                    bell(v, t + i * 0.065, midi(note), i === 4 ? 0.7 : 0.3, 0.14)
-                );
+            case 'ability-ready':
+                cue('ready', 0.25, (v) => sounds.abilityReady(v, t, band));
                 return;
-            }
             case 'pickup': {
-                if (e.pickup === 'shard') {
-                    const now = g.ctx.currentTime;
-                    shardStep = now - lastShard < SHARD_CHAIN_SECONDS ? shardStep + 1 : 0;
-                    lastShard = now;
+                const { pickup } = e;
+                if (pickup === 'shard') {
+                    shardStep = t - lastShard < SHARD_CHAIN_SECONDS ? shardStep + 1 : 0;
+                    lastShard = t;
                 }
-                pickupSound(make, e.pickup, t, pan * 0.6, shardStep);
+                const v = make(pickup === 'shard' ? 'shard' : 'pickup', {
+                    pan: pan * 0.6,
+                    wet: 0.14,
+                });
+                if (v) sounds.pickup(v, pickup, t, band, shardStep);
                 return;
             }
             case 'ring': {
                 const v = make('ring', { wet: 0.35 });
-                if (!v) return;
-                const f = penta(72, e.chain - 1);
-                bell(v, t, f, 0.6, 0.18);
-                bell(v, t + 0.07, f * 1.5, 0.55, 0.11);
-                v.noise({
-                    at: t,
-                    dur: 0.35,
-                    peak: 0.14,
-                    attack: 0.1,
-                    type: 'bandpass',
-                    f: 900,
-                    to: 5000,
-                    q: 1.5,
-                });
+                if (v) sounds.ring(v, t, slot(lanes.ring, t, 'roll') ?? t, band, e.chain);
                 return;
             }
+            case 'ring-chain':
+                cue('ringEnd', 0.4, (v) => sounds.ringChain(v, t, band));
+                return;
+            case 'ring-missed':
+                cue('ringEnd', 0.15, (v) => sounds.ringMissed(v, t, band));
+                return;
             case 'beam-warn': {
                 const v = at('beamWarn', { wet: 0.2 });
-                if (!v) return;
-                const gate = v.group(0.65);
-                v.lfo(gate.gain, t, 0.95, 9, 0.35, 34, 'square');
-                for (const cents of [-10, 10]) {
-                    v.tone({
-                        type: 'triangle',
-                        f: 620,
-                        to: 2100,
-                        cents,
-                        at: t,
-                        dur: 0.95,
-                        peak: 0.09,
-                        attack: 0.6,
-                        release: 0.04,
-                        out: gate,
-                    });
-                }
+                if (v) sounds.beamWarn(v, t, band);
                 return;
             }
             case 'beam-fire': {
                 const v = at('beamFire', { wet: 0.25 });
-                if (!v) return;
-                v.noise({ at: t, dur: 0.06, peak: 0.6, type: 'highpass', f: 1500 });
-                const lp = v.filter('lowpass', 2600, 2);
-                lp.frequency.setValueAtTime(5200, t);
-                lp.frequency.exponentialRampToValueAtTime(300, t + 0.75);
-                for (const [f, cents] of [
-                    [98, -15],
-                    [98, 15],
-                    [196, 0],
-                ]) {
-                    v.tone({
-                        type: 'sawtooth',
-                        f,
-                        cents,
-                        at: t,
-                        dur: 0.75,
-                        peak: 0.17,
-                        release: 0.3,
-                        out: lp,
-                    });
+                if (v) sounds.beamFire(v, t, band);
+                return;
+            }
+            case 'beam-over': {
+                const v = at('beamOver', { wet: 0.15 });
+                if (v) sounds.beamOver(v, t);
+                return;
+            }
+            case 'wave':
+                cue('stinger', 0.2, (v) => sounds.wave(v, t, band));
+                return;
+            case 'fork':
+                for (const side of [-1, 1] as const) {
+                    lastStart.delete('fork');
+                    const v = make('fork', { pan: side * 0.7, dry: true, wet: 0.35 });
+                    const when = band.line(t, 4) + (side < 0 ? 0 : band.gap(2, 0.22));
+                    if (v) sounds.forkGate(v, when, band, side);
                 }
-                v.noise({ at: t, dur: 0.6, peak: 0.34, type: 'bandpass', f: 3000, to: 500 });
-                v.tone({ f: 120, to: 36, at: t, dur: 0.4, peak: 0.45 });
                 return;
-            }
-            case 'wave': {
-                const v = make('stinger', { dry: true, wet: 0.2 });
-                if (!v) return;
-                v.tone({ type: 'square', f: midi(69), at: t, dur: 0.09, peak: 0.055 });
-                v.tone({ type: 'square', f: midi(76), at: t + 0.11, dur: 0.16, peak: 0.055 });
-                v.tone({ f: midi(88), at: t + 0.11, dur: 0.3, peak: 0.08 });
+            case 'fork-taken':
+                cue('stinger', 0.3, (v) =>
+                    e.contract === null
+                        ? sounds.plainTaken(v, t, band)
+                        : sounds.contractTaken(v, t, band)
+                );
                 return;
-            }
-            case 'boss-warning': {
-                const v = make('boss', { dry: true, wet: 0.3 });
-                if (!v) return;
-                const lp = v.filter('lowpass', 2200, 2);
-                const beats = WARNING_SECONDS * 0.11;
-                for (let i = 0; i < 4; i++) {
-                    const when = t + i * beats;
-                    for (const [f, cents] of [
-                        [466, -8],
-                        [622, 8],
-                    ]) {
-                        v.tone({
-                            type: 'sawtooth',
-                            f: f * 0.8,
-                            to: f,
-                            cents,
-                            at: when,
-                            dur: beats * 0.7,
-                            peak: 0.2,
-                            attack: 0.02,
-                            release: 0.06,
-                            out: lp,
-                        });
-                    }
-                }
-                const hit = t + WARNING_SECONDS * 0.48;
-                braam(v, hit, 38, WARNING_SECONDS * 0.5, 0.1);
-                blast(v, hit, 0.9, 0.45, 0.4);
+            case 'boss-warning':
+                cue('boss', 0.3, (v) => sounds.bossWarning(v, t, band));
                 return;
-            }
-            case 'boss-start': {
-                const v = make('stinger', { dry: true, wet: 0.35 });
-                if (!v) return;
-                braam(v, t, 33, 1.1, 0.09);
-                blast(v, t, 0.6, 0.4);
+            case 'boss-start':
+                cue('stinger', 0.35, (v) => sounds.bossStart(v, t, band));
                 return;
-            }
-            case 'boss-exposed': {
-                const v = make('stinger', { dry: true, wet: 0.5 });
-                if (!v) return;
-                v.noise({ at: t, dur: 0.4, peak: 0.55, type: 'highpass', f: 2500 });
-                for (let i = 0; i < 16; i++) {
-                    v.tone({
-                        f: 1800 + Math.random() * 5200,
-                        at: t + Math.random() * Math.random() * 0.45,
-                        dur: 0.08 + Math.random() * 0.25,
-                        peak: 0.07,
-                    });
-                }
-                v.noise({
-                    at: t + 0.05,
-                    dur: 0.9,
-                    peak: 0.4,
-                    crackle: true,
-                    type: 'highpass',
-                    f: 3000,
-                    rate: 1.8,
-                });
-                v.tone({ f: 130, to: 32, at: t, dur: 0.7, peak: 0.6 });
+            case 'boss-part':
+                music.duck(0.5, 0.4);
+                cue('part', 0.45, (v) => sounds.bossPart(v, t, band, clamp(3 - e.left, 0, 3, 0)));
                 return;
-            }
+            case 'boss-exposed':
+                cue('stinger', 0.5, (v) => sounds.bossExposed(v, t));
+                return;
             case 'boss-enraged': {
-                const v = make('stinger', { dry: true, wet: 0.35 });
-                if (!v) return;
-                const throat = v.group(0.65);
-                v.lfo(throat.gain, t, 1.5, 34, 0.35, 19);
-                const formant = v.filter('lowpass', 260, 9, throat);
-                formant.frequency.setValueAtTime(220, t);
-                formant.frequency.exponentialRampToValueAtTime(950, t + 0.5);
-                formant.frequency.exponentialRampToValueAtTime(200, t + 1.5);
-                for (const cents of [-30, 0, 35]) {
-                    const osc = v.tone({
-                        type: 'sawtooth',
-                        f: 58,
-                        to: 46,
-                        cents,
-                        at: t,
-                        dur: 1.5,
-                        peak: 0.24,
-                        attack: 0.15,
-                        release: 0.5,
-                        out: formant,
-                    });
-                    v.lfo(osc.frequency, t, 1.5, 47, 9);
-                }
-                v.noise({
-                    at: t,
-                    dur: 1.4,
-                    peak: 0.2,
-                    attack: 0.3,
-                    type: 'bandpass',
-                    f: 500,
-                    to: 250,
-                    out: throat,
-                });
-                v.tone({ f: 46, to: 30, at: t, dur: 1.4, peak: 0.4, attack: 0.05 });
+                // The music goes down with the lights and comes back on the bar.
+                const back = music.nextLine(t + 0.9, 0.25);
+                music.duck(0.22, back === null ? 1.2 : back - t);
+                cue('stinger', 0.35, (v) => sounds.blackout(v, t, band));
                 return;
             }
-            case 'multiplier': {
-                const v = make('multiplier', { dry: true, wet: 0.2 });
-                if (!v) return;
-                const step = e.value - 2;
-                v.tone({ type: 'square', f: penta(64, step), at: t, dur: 0.08, peak: 0.06 });
-                v.tone({
-                    type: 'square',
-                    f: penta(64, step + 3),
-                    at: t + 0.07,
-                    dur: 0.2,
-                    peak: 0.06,
-                });
-                bell(v, t + 0.07, penta(76, step + 3), 0.4, 0.11);
+            case 'boss-dead': {
+                releaseSustain(0.3);
+                music.holdBreath();
+                burn = make('boss', { pan: pan * 0.4, wet: 0.45, dry: true });
+                if (burn) sounds.bossBurn(burn, t, band);
                 return;
             }
+            case 'boss-blast': {
+                burn?.stop(0.03);
+                burn = null;
+                music.release();
+                music.duck(0.15, 1.2);
+                const v = make('blast', { pan: pan * 0.4, wet: 0.55, dry: true });
+                if (v) sounds.bossBlast(v, t, band);
+                return;
+            }
+            case 'multiplier':
+                cue('multiplier', 0.2, (v) => sounds.multiplierUp(v, t, band, e.value));
+                return;
+            case 'multiplier-lost':
+                cue('multiplierLost', 0.15, (v) => sounds.multiplierLost(v, t, band));
+                return;
             default: {
                 const unknown: never = e;
                 void unknown;
@@ -1482,149 +640,195 @@ export function createAssaultAudio(makeContext: ContextFactory = browserContext)
         }
     }
 
-    function heartbeat(t: number, share: number): void {
-        const v = make('heart', { dry: true });
-        if (!v) return;
-        const level = 0.34 + 0.2 * (1 - share / HEARTBEAT_HULL);
-        for (const [offset, scale] of [
-            [0, 1],
-            [0.17, 0.7],
-        ]) {
-            v.tone({ f: 82, to: 40, at: t + offset, dur: 0.15, peak: level * scale });
-            v.tone({
-                type: 'triangle',
-                f: 164,
-                to: 70,
-                at: t + offset,
-                dur: 0.08,
-                peak: level * scale * 0.3,
-            });
-            // The knock that small speakers, which lose the bass, still play.
-            v.tone({
-                type: 'triangle',
-                f: 430,
-                to: 310,
-                at: t + offset,
-                dur: 0.07,
-                peak: level * scale * 0.4,
-            });
-            v.noise({
-                at: t + offset,
-                dur: 0.05,
-                peak: level * scale * 0.35,
-                type: 'bandpass',
-                f: 650,
-                q: 1.2,
-            });
-        }
+    /** Beats while the hull is low, on the music's beat when there is one. */
+    function beat(share: number, audible: boolean): void {
+        if (!(share > 0 && share < LOW_HULL)) return;
+        const now = pulseClock();
+        if (now < nextBeat) return;
+        const period = heartbeatPeriod(share);
+        const line = audible ? onLine(now + LEAD_SECONDS, 1) : null;
+        beatAt = line ?? now + LEAD_SECONDS;
+        // With music the next beat after most of a period is close enough to it.
+        nextBeat = beatAt + period * (line === null ? 1 : 0.7);
+        const v = audible ? make('heart', { dry: true }) : null;
+        if (v) sounds.heartbeat(v, beatAt, 0.34 + 0.2 * (1 - share / LOW_HULL));
     }
 
+    const pulseClock = (): number => {
+        const running = graph !== null && (graph.ctx.state ?? 'running') === 'running';
+        const kind = running ? 'context' : 'page';
+        if (kind !== beatClock) {
+            beatClock = kind;
+            nextBeat = 0;
+            beatAt = -Infinity;
+        }
+        return graph && running ? graph.ctx.currentTime : performance.now() / 1000;
+    };
+
+    // ------------------------------------------------------------------------------------ the api
+
+    const hold = (on: boolean) => {
+        if (on === held) return;
+        held = on;
+        attempt(() => {
+            music.setHeld(on);
+            if (graph && on) freeze(graph, 0.012);
+        });
+    };
+
     return {
-        prime() {
-            if (disposed) return;
-            attempt(() => {
-                if (!graph && !failed) {
-                    failed = true;
-                    const ctx = makeContext();
-                    if (!ctx) return;
-                    graph = buildGraph(ctx);
-                    graph.mix.gain.value = enabled ? MIX_VOLUME : 0;
-                    failed = false;
-                }
-                const ctx = graph?.ctx as AudioContext | undefined;
-                // An offline context also reads as suspended, and must not be resumed here.
-                if (ctx?.state === 'suspended' && typeof ctx.close === 'function') {
-                    void ctx.resume().catch(() => undefined);
-                }
-            });
-        },
+        prime,
 
         event(e, pan = 0, near = 1) {
             const g = graph;
-            if (!g || !enabled) return;
+            if (!g) return;
+            if (!enabled) {
+                // An ability started or over while the sound is off is still known when it is on.
+                if (e.kind === 'ability') {
+                    sustain = { ability: e.ability, voice: null, since: 0, spent: 0 };
+                } else if (e.kind === 'ability-end' || e.kind === 'player-dead') sustain = null;
+                return;
+            }
             attempt(() => handle(g, e, clamp(pan, -1, 1, 0), clamp(near, 0, 1, 1)));
         },
 
         ui(sound) {
-            if (!graph || !enabled) return;
-            const t = graph.ctx.currentTime + LEAD_SECONDS;
             attempt(() => {
-                const hover = sound === 'hover';
-                const options = { dry: true, wet: hover ? 0 : 0.2, gain: hover ? 4 : 1.2 };
-                const v = make('ui', options);
-                if (v) uiSound(v, sound, t);
+                if (sound === 'launch') {
+                    // A new run: nothing of the last one carries over.
+                    releaseSustain(0.05);
+                    burn?.stop(0.05);
+                    burn = null;
+                }
+                if (sound === 'launch' || sound === 'cleared') music.release();
+                if (sound === 'launch' || sound === 'debrief' || sound === 'best') music.revive();
+                if (!graph || !enabled || asleep) return;
+                const t = graph.ctx.currentTime + LEAD_SECONDS;
+                const short = sound === 'hover' || sound === 'select' || sound === 'back';
+                const v = make(short ? 'ui' : 'cue', {
+                    ui: true,
+                    wet: sound === 'hover' ? 0 : 0.2,
+                });
+                if (v) sounds.interfaceSound(v, sound, t, band);
             });
         },
 
         warp(seconds) {
-            if (!graph || !enabled) return;
-            const t = graph.ctx.currentTime + LEAD_SECONDS;
             attempt(() => {
+                music.release();
+                music.revive();
+                if (!graph || !enabled) return;
+                hold(false);
+                thaw(graph);
                 const v = make('warp', { dry: true, wet: 0.35 });
-                if (v) warpSound(v, t, clamp(seconds, 0.4, 8, 2));
+                const t = graph.ctx.currentTime + LEAD_SECONDS;
+                if (v) sounds.warp(v, t, clamp(seconds, 0.4, 8, 2), band);
             });
         },
 
-        update({ speed, stasis, hullShare, playing }) {
-            const g = graph;
-            if (!g) return;
+        update({ speed, stasis: slowed, hullShare, playing }) {
             attempt(() => {
+                const g = graph;
+                if (playing) hold(false);
+                music.tick();
+                if (playing) beat(hullShare, g !== null && enabled);
+                if (!g) return;
                 if (!enabled || !playing) {
-                    silence();
+                    freeze(g, 0.12);
                     return;
                 }
-                const now = g.ctx.currentTime;
-                if (!hum) {
-                    hum = startHum(g);
+                thaw(g);
+                hum ??= startHum(g);
+                const root = band.hz(0, 34);
+                // The nearest of the key's root and fifth to the engine's own pitch.
+                let tuned = root;
+                for (const f of [root * 0.75, root * 1.5]) {
+                    const away = (x: number) => Math.abs(Math.log(x / CRUISE_HZ));
+                    if (away(f) < away(tuned)) tuned = f;
                 }
-                const pitch = 34 + clamp(speed, 0, 400, 70) * 0.34;
-                if (Math.abs(pitch - hum.pitch) > 0.25) {
-                    hum.pitch = pitch;
-                    for (const { osc, ratio } of hum.oscs) {
-                        osc.frequency.setTargetAtTime(pitch * ratio, now, 0.12);
-                    }
-                    hum.air.frequency.setTargetAtTime(pitch * 12, now, 0.12);
-                }
-                if (stasis !== hum.stasis) {
-                    hum.stasis = stasis;
-                    g.worldFilter.frequency.setTargetAtTime(stasis ? 900 : 18000, now, 0.15);
-                    hum.filter.frequency.setTargetAtTime(stasis ? 110 : 240, now, 0.2);
-                }
-                if (hullShare > 0 && hullShare < HEARTBEAT_HULL && now >= nextBeat) {
-                    heartbeat(now + LEAD_SECONDS, hullShare);
-                    nextBeat = now + 0.55 + 1.5 * hullShare;
+                hum.set((34 + clamp(speed, 0, 400, 70) * 0.34) * (tuned / CRUISE_HZ), slowed);
+                if (slowed !== stasis) {
+                    stasis = slowed;
+                    g.setStasis(stasis);
                 }
             });
+        },
+
+        get heartbeat() {
+            const since = pulseClock() - beatAt;
+            if (!(since >= 0)) return 0;
+            const thump = (s: number) => (s < 0 ? 0 : Math.exp(-7 * s));
+            return Math.max(thump(since), 0.7 * thump(since - 0.17));
+        },
+
+        setVolumes(volumes) {
+            // Squared, so the slider moves evenly by ear.
+            effects = Math.pow(clamp(volumes.effects, 0, 1, 1), 2);
+            attempt(() => {
+                music.setVolume(volumes.music);
+                graph?.fxLevel.gain.setTargetAtTime(effects, graph.ctx.currentTime, 0.02);
+            });
+        },
+
+        suspend: () => hold(true),
+        resume: () => {
+            hold(false);
+            attempt(wake);
         },
 
         setEnabled(on) {
             if (on === enabled) return;
             enabled = on;
-            const g = graph;
-            if (!g) return;
             attempt(() => {
-                const now = g.ctx.currentTime;
-                g.mix.gain.cancelScheduledValues(now);
-                g.mix.gain.setTargetAtTime(on ? MIX_VOLUME : 0, now, 0.02);
+                music.setEnabled(on);
+                const g = graph;
+                if (!g) return;
+                master();
                 if (on) return;
-                silence();
+                freeze(g, 0.02);
                 for (const v of all) v.stop(0.1);
                 voices.clear();
                 lastStart.clear();
             });
         },
 
+        music: {
+            start() {
+                prime();
+                attempt(() => music.start());
+            },
+            stop: () => attempt(() => music.stop()),
+            next: () => attempt(() => music.next()),
+            clock: (out) => music.clock(out),
+            get title() {
+                return music.title;
+            },
+            setMood: (mood) => attempt(() => music.setMood(mood)),
+            untilBar() {
+                if (!graph) return music.untilBar();
+                // An event's sound starts LEAD_SECONDS after it.
+                const now = graph.ctx.currentTime + LEAD_SECONDS;
+                const line = onLine(now, 1 / BEATS_PER_BAR);
+                return line === null ? music.untilBar() : line - now;
+            },
+        },
+
         dispose() {
             if (disposed) return;
             disposed = true;
+            clearTimeout(sleeping);
+            if (typeof document !== 'undefined') {
+                document.removeEventListener('visibilitychange', onVisibility);
+            }
+            attempt(() => music.dispose());
             const g = graph;
             if (!g) return;
             attempt(() => {
-                silence();
+                freeze(g, 0.01);
                 for (const v of all) v.stop(0.02);
                 all.clear();
                 voices.clear();
-                for (const node of g.all) node.disconnect();
+                g.disconnect();
                 const ctx = g.ctx as AudioContext;
                 if (typeof ctx.close === 'function') void ctx.close().catch(() => undefined);
             });

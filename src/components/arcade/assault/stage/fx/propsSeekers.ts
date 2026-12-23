@@ -14,6 +14,8 @@ import {
 } from './propsShared';
 
 const CAPACITY = 40;
+/** How much larger than its geometry a seeker is drawn. */
+const SIZE = 1.55;
 
 /** A mine: armour plates and long spikes round a molten core, about four units across. */
 function mineGeometry(low: boolean): THREE.BufferGeometry {
@@ -96,8 +98,8 @@ export function createSeekers(props: PropKit): PropPart {
             glow = hot * vPart.x * (.9 + 4.2 * pulse) * churn;
             // Light leaking out over the insides of the plates and the roots of the spikes.
             float inner = 1. - smoothstep(.78, 1.3, length(vObj));
-            glow += uHot * inner * step(vPart.x, 0.) * (.25 + 1.3 * pulse);
-            gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(1.25), vFx.x * .8);`,
+            glow += uHot * inner * step(vPart.x, 0.) * (.25 + 1.3 * pulse);`,
+        hit: 'vFx.x',
     });
     const batch = new Batch(mineGeometry(props.low), material, CAPACITY);
     const pool = new SlotPool(CAPACITY);
@@ -123,12 +125,12 @@ export function createSeekers(props: PropKit): PropPart {
                     seed * 6 + time * (reducedMotion ? 0.8 : 2.2 + 1.6 * seed)
                 );
                 at.set(e.x, e.y, e.z);
-                batch.place(at, turn, 1.12, e.flash, pulse);
+                batch.place(at, turn, SIZE, e.flash, pulse);
                 props.halos.add(
                     e.x,
                     e.y,
                     e.z,
-                    3 + near,
+                    4 + 1.4 * near,
                     RED_HOT,
                     0.3 + 1.3 * pulse + e.flash * 0.6
                 );

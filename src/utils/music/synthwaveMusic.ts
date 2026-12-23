@@ -62,6 +62,8 @@ export function createMusicController(
     const tracks = shuffled(SYNTHWAVE_TRACKS, random);
     let index = 0;
     let audio: AudioLike | null = null;
+    /** Where the current track starts when it is first loaded. */
+    let startAt = 0;
     let snapshot: MusicSnapshot = { isPlaying: false, trackTitle: trackTitleOf(tracks[0]) };
     const listeners = new Set<() => void>();
 
@@ -80,6 +82,7 @@ export function createMusicController(
 
     const advance = () => {
         index = (index + 1) % tracks.length;
+        startAt = 0;
         if (audio) audio.src = tracks[index];
         publish({ trackTitle: trackTitleOf(tracks[index]) });
     };
@@ -95,6 +98,7 @@ export function createMusicController(
             audio.preload = 'none';
             audio.src = tracks[index];
             audio.volume = VOLUME;
+            if (startAt > 0) audio.currentTime = startAt;
             audio.addEventListener('ended', onEnded);
         }
         return audio;
@@ -134,6 +138,29 @@ export function createMusicController(
         next() {
             advance();
             if (snapshot.isPlaying && audio) start(audio);
+        },
+        /** The order the tracks play in. */
+        playlist: tracks as readonly SynthwaveTrack[],
+        /** Pauses, and says what was playing and where, for another player to carry on from.
+         *  `playing` is the requested state. */
+        takeOver(): MusicClock {
+            const playing = snapshot.isPlaying;
+            this.pause();
+            return { track: tracks[index], time: audio ? audio.currentTime : startAt, playing };
+        },
+        /** Carries on from where another player got to. */
+        handBack({ track, time, playing }: MusicClock) {
+            const at = tracks.indexOf(track);
+            if (at < 0) return;
+            if (at !== index) {
+                index = at;
+                if (audio) audio.src = track;
+                publish({ trackTitle: trackTitleOf(track) });
+            }
+            if (audio) {
+                if (audio.currentTime !== time) audio.currentTime = time;
+            } else startAt = time;
+            if (playing) this.play();
         },
     };
 }

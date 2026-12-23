@@ -14,11 +14,20 @@ export interface BeltDust {
     dispose(): void;
 }
 
+/** What the dust is lit by: shared uniforms and a direction that may move. */
+export interface DustLight {
+    sun: THREE.Vector3;
+    /** See `Blackout.light`. */
+    level: { value: number };
+    /** 0..1: how much of the sun is gone. */
+    eclipse: { value: number };
+}
+
 /** Grains streaking past the ship, drawn as thin quads that lengthen with speed. `cold` is their
  *  linear colour away from the sun and `warm` towards it. */
 export function createStreaks(
     ctx: StageContext,
-    sun: THREE.Vector3,
+    light: DustLight,
     cold = new THREE.Vector3(0.3, 0.42, 0.46),
     warm = new THREE.Vector3(1, 0.74, 0.42)
 ) {
@@ -42,7 +51,9 @@ export function createStreaks(
     const uniforms = {
         uScroll: { value: 0 },
         uStretch: { value: 1 },
-        uSun: { value: sun },
+        uSun: { value: light.sun },
+        uLevel: light.level,
+        uEclipse: light.eclipse,
         uCold: { value: cold },
         uWarm: { value: warm },
     };
@@ -55,7 +66,7 @@ export function createStreaks(
         toneMapped: false,
         vertexShader: /* glsl */ `
             attribute vec4 seat;
-            uniform float uScroll, uStretch;
+            uniform float uScroll, uStretch, uLevel, uEclipse;
             uniform vec3 uSun, uCold, uWarm;
             varying vec2 vQuad;
             varying vec3 vTint;
@@ -65,21 +76,23 @@ export function createStreaks(
                 float len = uStretch * (.6 + seat.w);
                 vec3 at = head - vec3(0., 0., len) * position.y;
                 vec3 view = at - cameraPosition;
-                vec3 wide = normalize(cross(vec3(0., 0., 1.), view));
+                vec3 wide = cross(vec3(0., 0., 1.), view);
+                wide /= max(length(wide), 1e-4);
                 float width = max(.012 + .02 * seat.w, length(view) * .001);
                 at += wide * width * position.x;
                 vQuad = position.xy;
                 float far = smoothstep(${(-STREAK_LENGTH + 14).toFixed(1)}, -120., z);
-                float toSun = pow(max(dot(normalize(view), uSun), 0.), 3.);
-                vTint = mix(uCold, uWarm, toSun) * far * (.25 + .6 * seat.w) * (.55 + toSun);
+                float toSun = pow(max(dot(normalize(view), uSun), 0.), 3.) * (1. - .8 * uEclipse);
+                vTint = mix(uCold, uWarm, toSun) * far * (.25 + .6 * seat.w) * (.55 + toSun) * uLevel;
                 gl_Position = projectionMatrix * viewMatrix * vec4(at, 1.);
             }`,
         fragmentShader: /* glsl */ `
             varying vec2 vQuad;
             varying vec3 vTint;
             void main() {
-                float a = (1. - vQuad.x * vQuad.x) * smoothstep(0., .08, vQuad.y) * (1. - vQuad.y);
-                gl_FragColor = vec4(vTint * a, 1.);
+                // Multisampling reads a little past a sliver's edge, hence the clamps.
+                float a = max(1. - vQuad.x * vQuad.x, 0.) * smoothstep(0., .08, vQuad.y) * max(1. - vQuad.y, 0.);
+                gl_FragColor = vec4(max(vTint * a, 0.), 1.);
             }`,
     });
     const mesh = new THREE.Mesh(geometry, material);
@@ -97,14 +110,16 @@ export function createStreaks(
 }
 
 /** A lit bank of dust lying in the belt's plane, deep below the ship. */
-function createSheet(ctx: StageContext, sun: THREE.Vector3, y: number, strength: number) {
+function createSheet(ctx: StageContext, light: DustLight, y: number, strength: number) {
     const geometry = new THREE.PlaneGeometry(2600, 1700);
     geometry.rotateX(-Math.PI / 2);
     geometry.translate(0, y, -760);
     const uniforms = {
         uScroll: { value: 0 },
         uTime: { value: 0 },
-        uSun: { value: sun },
+        uSun: { value: light.sun },
+        uLevel: light.level,
+        uEclipse: light.eclipse,
         uStrength: { value: strength },
     };
     const material = new THREE.ShaderMaterial({
@@ -119,7 +134,7 @@ function createSheet(ctx: StageContext, sun: THREE.Vector3, y: number, strength:
             varying vec3 vWorld;
             void main() { vWorld = position; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.); }`,
         fragmentShader: /* glsl */ `
-            uniform float uScroll, uTime, uStrength;
+            uniform float uScroll, uTime, uStrength, uLevel, uEclipse;
             uniform vec3 uSun;
             varying vec3 vWorld;
             ${NOISE_GLSL}
@@ -146,10 +161,13 @@ function createSheet(ctx: StageContext, sun: THREE.Vector3, y: number, strength:
                 float a = smoothstep(.36, .82, n);
                 float graze = abs(dir.y);
                 a *= smoothstep(20., 170., dist) * (1. - smoothstep(700., 1500., dist)) * smoothstep(.02, .16, graze);
-                float toSun = pow(max(dot(dir, uSun), 0.), 4.);
-                vec3 c = mix(vec3(.05, .13, .16), vec3(.95, .42, .15), toSun * .7);
-                a *= uStrength;
-                gl_FragColor = vec4(c * a * (.5 + n), a * .62);
+                float toSun = pow(max(dot(dir, uSun), 0.), 4.) * (1. - .75 * uEclipse);
+                vec3 c = mix(vec3(.05, .13, .16), vec3(.95, .42, .15), toSun * .7) * uLevel;
+                // An eclipsed sun leaves the bank glowing like coals under the limb.
+                float under = max(dot(dir, uSun), 0.);
+                c += vec3(.30, .078, .020) * under * under * uEclipse;
+                a = clamp(a * uStrength, 0., 1.);
+                gl_FragColor = vec4(max(c * a * (.5 + n), 0.), a * .62);
             }`,
     });
     const mesh = new THREE.Mesh(geometry, material);
@@ -158,13 +176,13 @@ function createSheet(ctx: StageContext, sun: THREE.Vector3, y: number, strength:
     return { mesh, uniforms, geometry, material };
 }
 
-export function createBeltDust(ctx: StageContext, sun: THREE.Vector3): BeltDust {
+export function createBeltDust(ctx: StageContext, light: DustLight): BeltDust {
     const group = new THREE.Group();
-    const streaks = createStreaks(ctx, sun);
+    const streaks = createStreaks(ctx, light);
     const sheets =
         ctx.quality === 'low'
-            ? [createSheet(ctx, sun, -90, 0.75)]
-            : [createSheet(ctx, sun, -76, 0.34), createSheet(ctx, sun, -140, 0.6)];
+            ? [createSheet(ctx, light, -90, 0.75)]
+            : [createSheet(ctx, light, -76, 0.34), createSheet(ctx, light, -140, 0.6)];
     for (const part of [...sheets, streaks]) group.add(part.mesh);
     return {
         group,

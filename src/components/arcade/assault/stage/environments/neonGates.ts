@@ -1,8 +1,10 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { QualityTier } from '../contracts';
-import { NEON_LIGHT_GLSL } from './neonSky';
-import { GROUND_Y, POST_HEIGHT, POST_SPACING, POST_X } from './neonTerrain';
+import type { BeatWaves } from './beatWaves';
+import type { Blackout } from './blackout';
+import { NEON_LIGHT_GLSL, NEON_POWER_GLSL, neonPower } from './neonSky';
+import { BEAT_GLSL, GROUND_Y, POST_HEIGHT, POST_SPACING, POST_X } from './neonTerrain';
 
 /** Every n-th pair of posts carries a gate over the runway. */
 const GATE_EVERY = 5;
@@ -70,13 +72,23 @@ function gateGeometry(): THREE.BufferGeometry {
 
 export interface NeonGates {
     group: THREE.Group;
-    update(distance: number, beat: number, reducedMotion: boolean): void;
+    update(distance: number, time: number): void;
     dispose(): void;
 }
 
-/** Light posts along the runway, and tall gates the ship flies through. */
-export function createNeonGates(quality: QualityTier): NeonGates {
-    const uniforms = { uDistance: { value: 0 }, uBeat: { value: 0 } };
+/** Light posts along the runway, and tall gates the ship flies through. Each flares as a front of
+ *  the beat passes it. */
+export function createNeonGates(
+    quality: QualityTier,
+    blackout: Blackout,
+    beat: BeatWaves
+): NeonGates {
+    const uniforms = {
+        ...neonPower(blackout),
+        uDistance: { value: 0 },
+        uTime: { value: 0 },
+        uPulses: beat.fronts,
+    };
     const material = new THREE.ShaderMaterial({
         uniforms,
         toneMapped: false,
@@ -87,25 +99,35 @@ export function createNeonGates(quality: QualityTier): NeonGates {
             uniform float uDistance;
             varying vec3 vWorld;
             varying float vGlow, vTint;
+            varying vec2 vAt;
             void main() {
                 vGlow = glow; vTint = post.y;
                 vWorld = position;
+                vAt = vec2(fract(post.x * .0137 + post.y * .31), mod(post.x + uDistance, ${LOOP}.) - ${LOOP - POST_SPACING / 2}.);
                 vWorld.z += mod(post.x + uDistance, ${LOOP}.) - ${LOOP - POST_SPACING / 2}.;
                 gl_Position = projectionMatrix * viewMatrix * vec4(vWorld, 1.);
             }`,
         fragmentShader: /* glsl */ `
-            uniform float uBeat;
+            uniform float uTime;
             varying vec3 vWorld;
             varying float vGlow, vTint;
+            /** The post's seed and depth. */
+            varying vec2 vAt;
             ${NEON_LIGHT_GLSL}
+            ${NEON_POWER_GLSL}
+            ${BEAT_GLSL}
             void main() {
                 float dist = length(vWorld - cameraPosition);
                 float h = clamp((vWorld.y - ${GROUND_Y}.) / ${POST_HEIGHT}., 0., 1.);
-                vec3 light = mix(vec3(.10, 1.1, 1.9), vec3(1.9, .14, .85), h * vTint) * (1. + .25 * uBeat);
-                vec3 col = mix(vec3(.010, .007, .028), light, vGlow);
+                float pulse = pulseAt(vAt.y, 34.);
+                float left = uSet > 0. ? power(vAt.x, 1. + vAt.y / 640.) : 1.;
+                vec3 light = mix(vec3(.10, 1.1, 1.9), vec3(1.9, .14, .85), h * vTint) * (.92 + 1.1 * pulse);
+                // A dead tube still glimmers from inside, and a beat runs through it.
+                light = mix(vec3(.62, .030, .012) * (.28 + 1.1 * pulse), light * uLight, left);
+                vec3 col = mix(vec3(.010, .007, .028) * uLight, light, clamp(vGlow, 0., 1.));
                 float depth = dist * .0030;
                 float air = 1. - exp(-depth * depth);
-                gl_FragColor = vec4(mix(col, hazeColor(normalize(vWorld - cameraPosition)), air), 1.);
+                gl_FragColor = vec4(max(mix(col, hazeColor(normalize(vWorld - cameraPosition)) * uLight, air), 0.), 1.);
             }`,
     });
     const instanced = (source: THREE.BufferGeometry, places: number[], tint: number) => {
@@ -133,9 +155,9 @@ export function createNeonGates(quality: QualityTier): NeonGates {
     group.add(...meshes);
     return {
         group,
-        update(distance, beat, reducedMotion) {
+        update(distance, time) {
             uniforms.uDistance.value = distance % LOOP;
-            uniforms.uBeat.value = reducedMotion ? 0 : beat;
+            uniforms.uTime.value = time % 1000;
         },
         dispose() {
             post.dispose();

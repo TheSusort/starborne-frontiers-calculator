@@ -136,6 +136,65 @@ describe('synthwave music controller', () => {
         expect(l).not.toHaveBeenCalled();
     });
 
+    describe('lending the music to another player', () => {
+        it('pauses, says where it was, and carries on from where the other got to', () => {
+            const { c, audio } = make();
+            c.play();
+            audio.currentTime = 40;
+            const track = c.playlist[0];
+            expect(c.takeOver()).toEqual({ track, time: 40, playing: true });
+            expect(audio.pause).toHaveBeenCalledTimes(1);
+            expect(c.getSnapshot().isPlaying).toBe(false);
+            c.handBack({ track: c.playlist[2], time: 12, playing: true });
+            expect(audio.src).toBe(c.playlist[2]);
+            expect(audio.currentTime).toBe(12);
+            expect(c.getSnapshot()).toEqual({
+                isPlaying: true,
+                trackTitle: trackTitleOf(c.playlist[2]),
+            });
+            c.next();
+            expect(audio.src).toBe(c.playlist[3]);
+        });
+
+        it('does not reload or seek a track it still has at that position', () => {
+            const { c, audio } = make();
+            c.play();
+            audio.currentTime = 40;
+            const at = c.takeOver();
+            const src = vi.fn();
+            const seek = vi.fn();
+            Object.defineProperty(audio, 'src', { get: () => at.track, set: src });
+            Object.defineProperty(audio, 'currentTime', { get: () => 40, set: seek });
+            c.handBack(at);
+            expect(src).not.toHaveBeenCalled();
+            expect(seek).not.toHaveBeenCalled();
+            expect(c.getSnapshot().isPlaying).toBe(true);
+        });
+
+        it('remembers the place without building an Audio, until it is played', () => {
+            const f = fakeAudio();
+            const makeAudio = vi.fn(() => f.audio);
+            const c = createMusicController(makeAudio, inOrder);
+            expect(c.takeOver()).toEqual({ track: c.playlist[0], time: 0, playing: false });
+            c.handBack({ track: c.playlist[1], time: 33, playing: false });
+            expect(makeAudio).not.toHaveBeenCalled();
+            expect(c.takeOver()).toEqual({ track: c.playlist[1], time: 33, playing: false });
+            c.play();
+            expect(f.audio.src).toBe(c.playlist[1]);
+            expect(f.audio.currentTime).toBe(33);
+        });
+
+        it('starts the next track from its top', () => {
+            const f = fakeAudio();
+            const c = createMusicController(() => f.audio, inOrder);
+            c.handBack({ track: c.playlist[1], time: 33, playing: false });
+            c.next();
+            c.play();
+            expect(f.audio.src).toBe(c.playlist[2]);
+            expect(f.audio.currentTime).toBe(0);
+        });
+    });
+
     it('two consumers of the shared instance see one player', () => {
         expect(getSynthwaveMusic()).toBe(getSynthwaveMusic());
     });

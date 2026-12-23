@@ -16,8 +16,12 @@ interface BossWarningProps {
 /** The game stores a quote with its quotation marks and stray whitespace. */
 const bareQuote = (quote: string) => quote.trim().replace(/^["“”]+|["“”]+$/g, '');
 
-/** Announces a boss: letterbox, alarm, name. It plays once in 4.5 s and ends invisible; give it a
- *  new `key` to play it again. */
+/**
+ * Announces a boss: letterbox and alarm at once, and at 0.9 s, as the boss passes overhead, its
+ * name. The name keeps to the bottom left corner, clear of the player's ship in the middle and of
+ * the boss on the right third. It plays once in 4.5 s and ends invisible; give it a new `key` to
+ * play it again.
+ */
 export const BossWarning: React.FC<BossWarningProps> = ({
     name,
     title,
@@ -41,13 +45,14 @@ export const BossWarning: React.FC<BossWarningProps> = ({
                 ))}
             </div>
         </div>
-        <div className="assault-boss-card">
-            <span className="assault-boss-echo assault-display" aria-hidden="true">
-                {name}
-            </span>
+        <div
+            className="assault-boss-card"
+            style={cssVars({ '--letters': Math.max(5, name.length) })}
+        >
+            <span className="assault-boss-strike" aria-hidden="true" />
             <div className="assault-boss-faction">{faction}</div>
             <div className="assault-boss-big assault-display">
-                <RevealText text={name} from={1.25} step={0.045} />
+                <RevealText text={name} from={0.9} step={0.012} />
             </div>
             <div className="assault-boss-epithet">{title}</div>
             {quote && (

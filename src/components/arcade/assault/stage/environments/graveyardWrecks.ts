@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { loadShipModelLoader, shipModelsEnabled } from '../../../ships/arcadeFlags';
 import { createPinSet } from '../../../ships/modelPins';
 import type { Frame, StageContext } from '../contracts';
+import type { Blackout } from './blackout';
 
 interface Wreck {
     key: string;
@@ -44,7 +45,8 @@ export interface Wrecks {
 export function createWrecks(
     ctx: StageContext,
     sky: THREE.CubeTexture,
-    key: THREE.Vector3
+    key: THREE.Vector3,
+    blackout: Blackout
 ): Wrecks {
     const group = new THREE.Group();
     const materials: THREE.Material[] = [];
@@ -60,6 +62,8 @@ export function createWrecks(
                 uMap: { value: source.map ?? null },
                 uLights: { value: source.emissiveMap ?? null },
                 uHaze: { value: wreck.haze },
+                uLevel: blackout.light,
+                uDark: blackout.event,
             },
             toneMapped: false,
             vertexShader: /* glsl */ `
@@ -76,7 +80,7 @@ export function createWrecks(
                 uniform samplerCube uSky;
                 uniform sampler2D uMap, uLights;
                 uniform vec3 uKey;
-                uniform float uHaze;
+                uniform float uHaze, uLevel, uDark;
                 varying vec3 vWorld, vNormal2;
                 varying vec2 vUv;
                 void main() {
@@ -85,15 +89,21 @@ export function createWrecks(
                     float tone = dot(texture2D(uMap, vUv).rgb, vec3(.3, .6, .1));
                     vec3 c = (tone * .5 + .03) * (textureLod(uSky, n, 6.).rgb * 1.2 + vec3(.01, .026, .03));
                     c += (tone * .6 + .06) * vec3(.42, .9, .86) * 1.9 * pow(max(dot(n, uKey), 0.), 1.4);
-                    float edge = pow(1. - max(dot(n, -d), 0.), 3.5);
+                    float edge = pow(clamp(1. - dot(n, -d), 0., 1.), 3.5);
                     c += vec3(.3, .75, .7) * edge * smoothstep(-.2, .7, dot(n, uKey)) * .5;
-                    // A handful of its lights still burn.
+                    c *= uLevel;
+                    // A handful of its lights still burn, while there is power.
                     float lamps = dot(texture2D(uLights, vUv).rgb, vec3(.33));
                     float some = step(.6, fract(sin(dot(floor(vUv * 24.), vec2(12.99, 78.23))) * 43758.5));
-                    c += vec3(1., .6, .3) * lamps * some * .35;
+                    float fails = fract(sin(dot(floor(vUv * 8.), vec2(41.3, 17.9))) * 9731.7);
+                    c += vec3(1., .6, .3) * lamps * some * .35 * step(uDark, .1 + .8 * fails) * uLevel;
                     // The haze is deepest at its feet.
                     float haze = clamp(uHaze + .4 * smoothstep(90., -30., vWorld.y), 0., 1.);
-                    gl_FragColor = vec4(mix(c, min(textureLod(uSky, d, 5.5).rgb, vec3(.4)) * .85, haze), 1.);
+                    // Then only the fires below it still find its belly.
+                    c += tone * vec3(.55, .10, .018) * max(-n.y, 0.) * uDark;
+                    vec3 air = min(textureLod(uSky, d, 5.5).rgb, vec3(.4)) * .85 * uLevel;
+                    air += vec3(.12, .020, .003) * exp(-abs(d.y) * 6.5) * uDark;
+                    gl_FragColor = vec4(max(mix(c, air, haze), 0.), 1.);
                 }`,
         });
         materials.push(material);

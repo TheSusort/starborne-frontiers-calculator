@@ -1,9 +1,11 @@
 import * as THREE from 'three';
 import { bakeSky } from '../skyBake';
 import type { EnvironmentFactory } from '../contracts';
+import { createBeatWaves } from './beatWaves';
 import { createBeltDust } from './beltDust';
 import { createBeltRocks } from './beltRocks';
 import { BELT_SUN, createBeltVista } from './beltVista';
+import { createBlackout } from './blackout';
 
 /** Teal-to-amber nebula: warm towards the sun, cold behind the planet, dark ahead of the ship. */
 const SKY = /* glsl */ `
@@ -31,13 +33,29 @@ vec3 sky(vec3 d) {
     return col;
 }`;
 
-/** Sector 2: the debris belt of a ringed gas giant under a hard golden sun. */
+/** Seconds the planet takes to swallow the sun. */
+const ECLIPSE_SECONDS = 1.6;
+
+/** Sector 2: the debris belt of a ringed gas giant under a hard golden sun. In a blackout the
+ *  planet eclipses it, and only the limb still burns. */
 export const shatteredBelt: EnvironmentFactory = (ctx) => {
-    const sun = BELT_SUN.clone();
-    const sky = bakeSky(ctx, SKY, { uSun: { value: sun } });
-    const vista = createBeltVista(ctx);
-    const rocks = createBeltRocks(ctx, sky.texture, sun, vista.planet);
-    const dust = createBeltDust(ctx, sun);
+    const sky = bakeSky(ctx, SKY, { uSun: { value: BELT_SUN.clone() } });
+    const blackout = createBlackout(ECLIPSE_SECONDS);
+    // Distances are the vista's, in planet radii: from the cloud tops to the rings' outer edge.
+    const waves = createBeatWaves({
+        count: 4,
+        from: 1.15,
+        reach: 2.8,
+        pace: () => 1.25,
+        fade: 0.7,
+    });
+    const vista = createBeltVista(ctx, blackout, waves);
+    const rocks = createBeltRocks(ctx, sky.texture, vista, blackout, waves);
+    const dust = createBeltDust(ctx, {
+        sun: vista.sun,
+        level: blackout.light,
+        eclipse: vista.eclipse,
+    });
     // Hulls take the sun from beside rather than beyond them, so the faces turned to the ship
     // are lit.
     const key = new THREE.Vector3(0.7, 0.58, 0.5).normalize();
@@ -65,6 +83,8 @@ export const shatteredBelt: EnvironmentFactory = (ctx) => {
             },
         },
         update(frame) {
+            blackout.update(frame);
+            waves.update(frame, ctx.reducedMotion || ctx.reduceFlashes || frame.reducedMotion);
             vista.update(frame);
             rocks.update(frame);
             dust.update(frame);

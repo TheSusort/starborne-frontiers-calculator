@@ -25,22 +25,22 @@ export const ABILITIES: Record<AbilityKind, Ability> = {
         role: 'Defenders',
         name: 'Bastion',
         description: 'Nothing hurts you, every shot bounces back and you can ram.',
-        perk: '+30 hull',
+        perk: '+20 hull',
         seconds: 5,
     },
     stasis: {
         kind: 'stasis',
         role: 'Debuffers',
         name: 'Stasis Field',
-        description: 'Enemies and their fire slow to a crawl and take more damage.',
-        perk: '+2 missile locks',
-        seconds: 5.5,
+        description: 'Enemies and their fire slow to a crawl, and all you do hurts them far more.',
+        perk: '+3 missile locks',
+        seconds: 8.5,
     },
     swarm: {
         kind: 'swarm',
         role: 'Supporters',
         name: 'Repair Swarm',
-        description: 'Restores your hull and lets loose a storm of homing drones.',
+        description: 'Mends your hull and lets loose a storm of homing drones.',
         perk: 'Faster shield recharge',
         seconds: 5,
     },
@@ -48,12 +48,16 @@ export const ABILITIES: Record<AbilityKind, Ability> = {
 
 /** How far Stasis slows hostile time, and what it adds to the damage they take. */
 export const STASIS_SCALE = 0.16;
-export const STASIS_DAMAGE = 1.5;
-export const LANCE_DPS = 620;
+export const STASIS_DAMAGE = 2.8;
+export const LANCE_DPS = 760;
 export const LANCE_RADIUS = 2.4;
+/** How fast the beam swings to the target under the pointer, per second. */
+export const LANCE_TRACKING = 12;
 export const BASTION_RADIUS = 4.4;
-export const SWARM_HEAL = 45;
+export const SWARM_HEAL = 24;
 export const SWARM_INTERVAL = 0.11;
+/** What one of the swarm's drones carries of a missile's damage. */
+export const SWARM_MISSILE = 0.6;
 
 /** A ship's role family decides its ability; sub-roles such as `DEBUFFER_BOMBER` follow their
  *  family, and an unknown role flies as an attacker. */

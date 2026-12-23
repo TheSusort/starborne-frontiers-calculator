@@ -1,0 +1,83 @@
+/* ---------------------------------------------------------------------------- reduced motion */
+
+/* Entrances become plain fades. Whatever ends by animation still does, so nothing outstays its
+   time. */
+@media (prefers-reduced-motion: reduce) {
+    .assault-letter,
+    .assault-boss-big .assault-letter,
+    .assault-boss,
+    .assault-boss-epithet,
+    .assault-boss-quote,
+    .assault-ui .assault-boss-strike,
+    .assault-cleared-bonus,
+    .assault-cleared-contract,
+    .assault-cleared-flare,
+    .assault-contract,
+    .assault-fact,
+    .assault-hangar,
+    .assault-pilot,
+    .assault-resume,
+    .assault-comms,
+    .assault-insight,
+    .assault-coach-tag:not([data-done]),
+    .assault-draft-reward,
+    .assault-draft-card,
+    .assault-debrief-best[data-best],
+    .assault-ui .assault-panel.card,
+    .assault-ui .assault-panel.card:hover {
+        animation-name: assault-appear;
+        animation-duration: 0.4s;
+        animation-timing-function: ease-out;
+    }
+
+    .assault-popup-text,
+    .assault-burst,
+    .assault-drop,
+    .assault-ping,
+    .assault-counter,
+    .assault-comms[data-closing],
+    .assault-part-plate i.assault-part-flash,
+    .assault-eruption i {
+        animation-name: assault-fade;
+    }
+
+    .assault-alarm-run,
+    .assault-comms-static,
+    .assault-comms-voice[data-on] i,
+    .assault-pop,
+    .assault-hull-hit,
+    .assault-boss-bar,
+    .assault-boss[data-enraged] .assault-boss-head,
+    .assault-boss[data-enraged] .assault-boss-bar::before,
+    .assault-vitals[data-state='critical'] .assault-bar-hull,
+    .assault-ability.assault-is-ready .assault-ability-icon,
+    .assault-ability.assault-is-ready .assault-dial::before,
+    .assault-hud [data-hinted]::after,
+    .assault-coach-tick path,
+    .assault-draft-route i::after,
+    .assault-draft-card[data-active] .assault-pips i[data-next],
+    .assault-draft-card[data-picked] .assault-draft-inner {
+        animation: none;
+    }
+
+    .assault-eruption i:nth-child(3),
+    .assault-draft-foil::after,
+    .assault-sparks,
+    .assault-comms-static {
+        display: none;
+    }
+
+    .assault-ability.assault-is-ready .assault-dial::before {
+        opacity: 0.45;
+    }
+
+    /* The plate stays put instead of coming and going. */
+    .assault-ready-call {
+        animation: assault-appear 0.4s ease-out both;
+    }
+
+    .assault-coach-at,
+    .assault-fork-label {
+        transition: none;
+    }
+}

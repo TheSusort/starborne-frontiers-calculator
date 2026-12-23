@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { SectorTheme } from '../../../../../utils/arcade/assault/sectors';
 import type { AssaultState } from '../../../../../utils/arcade/assault/types';
-import type { Frame } from '../contracts';
+import type { Frame, StageContext } from '../contracts';
 import type { Halos } from './propsHalos';
 import type { Trails } from './propsTrails';
 
@@ -19,13 +19,14 @@ export interface PropUniforms {
     uTime: THREE.IUniform<number>;
     uBeat: THREE.IUniform<number>;
     uAccent: THREE.IUniform<THREE.Color>;
-    uPlayer: THREE.IUniform<THREE.Color>;
     /** World units one pixel covers at distance 1 from the camera. */
     uPixel: THREE.IUniform<number>;
 }
 
 /** What the parts are built from. */
 export interface PropKit {
+    /** Its flags may change while the props live: read them where they are used. */
+    ctx: StageContext;
     uniforms: PropUniforms;
     halos: Halos;
     trails: Trails;
@@ -34,7 +35,6 @@ export interface PropKit {
 
 export const RED_HOT = new THREE.Color(0xff2408);
 export const HAZARD = new THREE.Color(0xff5410);
-export const GOLD = new THREE.Color(0xffb52e);
 
 export const clamp01 = (n: number) => Math.max(0, Math.min(1, n));
 /** Share of the way to a target that a spring of `rate` covers in `dt`. */
@@ -107,20 +107,30 @@ const va = new THREE.Vector3();
 const vb = new THREE.Vector3();
 const vc = new THREE.Vector3();
 
-/** Collects flat-shaded triangles into one geometry with an `aPart` attribute. */
+/** How a moving part moves; what the four numbers mean is its shader's business. */
+export type Move = readonly [number, number, number, number];
+
+/** Collects flat-shaded triangles into one geometry with an `aPart` attribute, constant over
+ *  every triangle, and on request an `aMove` one. */
 export class GeometryKit {
     private readonly positions: number[] = [];
     private readonly normals: number[] = [];
     private readonly parts: number[] = [];
+    private readonly moves: number[] = [];
+    /** Given to every triangle added from now on. */
+    move: Move = [0, 0, 0, 0];
 
-    tri(a: P3, b: P3, c: P3, part: Part, partB = part, partC = part): this {
+    tri(a: P3, b: P3, c: P3, part: Part): this {
         va.fromArray(a);
         vb.fromArray(b).sub(va);
         vc.fromArray(c).sub(va);
         vb.cross(vc).normalize();
         this.positions.push(...a, ...b, ...c);
-        for (let i = 0; i < 3; i++) this.normals.push(vb.x, vb.y, vb.z);
-        this.parts.push(...part, ...partB, ...partC);
+        for (let i = 0; i < 3; i++) {
+            this.normals.push(vb.x, vb.y, vb.z);
+            this.parts.push(...part);
+            this.moves.push(...this.move);
+        }
         return this;
     }
 
@@ -137,6 +147,7 @@ export class GeometryKit {
             this.positions.push(position.getX(i), position.getY(i), position.getZ(i));
             this.normals.push(normal.getX(i), normal.getY(i), normal.getZ(i));
             this.parts.push(...part);
+            this.moves.push(...this.move);
         }
         g.dispose();
         source.dispose();
@@ -215,11 +226,13 @@ export class GeometryKit {
         );
     }
 
-    build(): THREE.BufferGeometry {
+    /** `moving` adds the `aMove` attribute, for a material whose shader reads it. */
+    build(moving = false): THREE.BufferGeometry {
         const g = new THREE.BufferGeometry();
         g.setAttribute('position', new THREE.Float32BufferAttribute(this.positions, 3));
         g.setAttribute('normal', new THREE.Float32BufferAttribute(this.normals, 3));
         g.setAttribute('aPart', new THREE.Float32BufferAttribute(this.parts, 4));
+        if (moving) g.setAttribute('aMove', new THREE.Float32BufferAttribute(this.moves, 4));
         return g;
     }
 }
@@ -237,15 +250,25 @@ export interface SolidOptions {
     pars?: string;
     /** Edits `transformed`; reads `aPart`, `aFx`. */
     vertex?: string;
+    /** Edits `objectNormal` the way `vertex` turns `transformed`. */
+    normal?: string;
     /** Edits `diffuseColor`, `roughnessFactor` and `normal`; reads `vPart`, `vFx`, `vObj`. */
     surface?: string;
-    /** Sets `glow`, linear HDR light the fog only half hides. */
+    /** Sets `glow`, linear HDR light the fog only half hides; reads `facing`, 1 where the surface
+     *  looks straight at the eye. */
     glow: string;
+    /** 0..1 how hard the prop was just hit. Only its edges light up: the spark where the shot
+     *  landed tells the rest, and the prop never turns to a white cut-out. */
+    hit?: string;
 }
 
 /**
  * A PBR material for instanced props: scene lights, environment and fog apply, and `glow` is added
  * on top. The geometry carries `aPart` (see `Part`), the instances a vec4 `aFx`.
+ *
+ * What is constant over a triangle is `flat` and the rest `centroid`: multisampling carries a
+ * plain varying outside a sliver of a triangle, to values large and negative enough that one such
+ * pixel turns the bloom, and with it the picture, black.
  */
 export function solidMaterial(kit: PropKit, options: SolidOptions): THREE.MeshStandardMaterial {
     const material = new THREE.MeshStandardMaterial({
@@ -257,8 +280,8 @@ export function solidMaterial(kit: PropKit, options: SolidOptions): THREE.MeshSt
     });
     const shared = `
         uniform float uTime, uBeat;
-        uniform vec3 uAccent, uPlayer;
-        varying vec4 vPart; varying vec4 vFx; varying vec3 vObj;
+        uniform vec3 uAccent;
+        flat varying vec4 vPart; flat varying vec4 vFx; centroid varying vec3 vObj;
         ${options.pars ?? ''}`;
     material.onBeforeCompile = (shader) => {
         Object.assign(shader.uniforms, kit.uniforms, options.uniforms);
@@ -268,6 +291,11 @@ export function solidMaterial(kit: PropKit, options: SolidOptions): THREE.MeshSt
                 `#include <common>
                 attribute vec4 aPart; attribute vec4 aFx;
                 ${shared}`
+            )
+            .replace(
+                '#include <beginnormal_vertex>',
+                `#include <beginnormal_vertex>
+                ${options.normal ?? ''}`
             )
             .replace(
                 '#include <begin_vertex>',
@@ -287,13 +315,15 @@ export function solidMaterial(kit: PropKit, options: SolidOptions): THREE.MeshSt
                 '#include <fog_fragment>',
                 `#include <fog_fragment>
                 // A light's mirror image on bare metal must not outshine the glowing parts.
-                gl_FragColor.rgb = min(gl_FragColor.rgb, vec3(1.5));
+                gl_FragColor.rgb = clamp(gl_FragColor.rgb, 0., 1.1);
                 vec3 glow = vec3(0.);
+                float facing = clamp(dot(normal, normalize(vViewPosition)), 0., 1.);
                 ${options.glow}
+                glow += vec3(1., .94, .86) * (${options.hit ?? '0.'}) * pow(1. - facing, 1.5) * 1.6;
                 #ifdef USE_FOG
                     glow *= 1. - .5 * (1. - exp(-fogDensity * fogDensity * vFogDepth * vFogDepth));
                 #endif
-                gl_FragColor.rgb += glow;`
+                gl_FragColor.rgb += clamp(glow, 0., 30.);`
             );
     };
     material.customProgramCacheKey = () => `props-${options.key}`;
@@ -303,7 +333,6 @@ export function solidMaterial(kit: PropKit, options: SolidOptions): THREE.MeshSt
 const matrix = new THREE.Matrix4();
 const one = new THREE.Vector3(1, 1, 1);
 const scaleVector = new THREE.Vector3();
-const ZERO = new THREE.Vector3();
 
 /** An instanced mesh that is refilled every frame, with a free vec4 `aFx` per instance. */
 export class Batch {
@@ -375,5 +404,3 @@ export class Batch {
         this.material.dispose();
     }
 }
-
-export { ZERO };

@@ -147,12 +147,11 @@ export function createRocks(props: PropKit): PropPart {
             roughnessFactor -= .45 * bed;`,
         glow: /* glsl */ `
             float heat = vFx.x, wear = vFx.y;
-            float facing = clamp(dot(normal, normalize(vViewPosition)), 0., 1.);
             float rim = pow(1. - facing, 3.);
             glow = uAccent * (seam * .7 + bed * .05) * (.75 + .5 * sin(uTime * 1.6 + vFx.w * 30. + vObj.x * 3.));
             glow += mix(uHot, uAccent, .35) * rim * .55;
             // Hits open glowing cracks, and heat the face while they land.
-            float crack = smoothstep(.05 * (heat + wear), 0., abs(vnoise(q * 3.1 + big * 2.6) + .3 * (fine - .5) - .5) - .012 * wear);
+            float crack = smoothstep(.05 * (heat + wear) + 1e-4, 0., abs(vnoise(q * 3.1 + big * 2.6) + .3 * (fine - .5) - .5) - .012 * wear);
             vec3 ember = mix(uHot, vec3(1., .6, .22), heat * .8);
             glow += ember * crack * (wear * 1.1 + heat * 1.8);
             glow += ember * heat * (.05 + .7 * rim + .14 * dust);`,

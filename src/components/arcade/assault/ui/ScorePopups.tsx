@@ -2,7 +2,7 @@ import React, { memo } from 'react';
 import { cssVars } from './overlay';
 import './assault.css';
 
-export type PopupTone = 'score' | 'big' | 'salvo' | 'graze' | 'ring' | 'warning';
+export type PopupTone = 'score' | 'big' | 'salvo' | 'counter' | 'graze' | 'ring' | 'warning';
 
 export interface ScorePopup {
     id: number;
@@ -40,7 +40,7 @@ interface ScorePopupsProps {
 
 /** Floats points and call-outs off the spot they were earned. */
 export const ScorePopups: React.FC<ScorePopupsProps> = ({ popups, onDone }) => (
-    <div className="assault-ui" aria-hidden="true">
+    <div className="assault-ui assault-over" aria-hidden="true">
         {popups.slice(-MAX_POPUPS).map((p) => (
             <Popup key={p.id} popup={p} onDone={onDone} />
         ))}

@@ -67,7 +67,9 @@ export class Trails {
                 uniform float uPixel, uSince; uniform int uColumn;
                 uniform highp sampler2D uHistory;
                 attribute vec4 aHead, aLook;
-                varying float vAge, vSide; varying vec3 vLight;
+                // Centroid: a thread is thinner than a pixel, and multisampling would carry these
+                // far outside it, to light so negative that the bloom turned the picture black.
+                centroid varying float vAge, vSide; centroid varying vec3 vLight;
                 vec3 at(int k) {
                     if (k <= 0) return aHead.xyz;
                     int c = (uColumn - min(k, SAMPLES) + 1 + SAMPLES) % SAMPLES;
@@ -88,20 +90,20 @@ export class Trails {
                     if (l > 1e-5) mv.xyz += side / l * drawn * position.y;
                     vSide = position.y;
                     float tail = 1. - vAge;
-                    float near = smoothstep(6., 60., -mv.z);
-                    near = near * .9 + .1 * smoothstep(3., 12., -mv.z);
+                    float near = smoothstep(12., 70., -mv.z);
                     vLight = aLook.rgb * aHead.w * tail * sqrt(sqrt(tail)) * near * min(1., sqrt(width / drawn));
                     gl_Position = projectionMatrix * mv;
                     if (aHead.w <= 0.) gl_Position = vec4(2., 2., 2., 1.);
                 }`,
             fragmentShader: /* glsl */ `
-                varying float vAge, vSide; varying vec3 vLight;
+                centroid varying float vAge, vSide; centroid varying vec3 vLight;
                 void main() {
-                    float s = 1. - vSide * vSide;
+                    float s = clamp(1. - vSide * vSide, 0., 1.);
                     float core = s * s * s;
-                    float hot = exp(-vAge * 16.);
-                    vec3 c = vLight * (s * .3 + core) * (1. + hot * 1.4);
-                    c += vec3(1.) * dot(vLight, vec3(.33)) * core * hot * 1.2;
+                    float hot = exp(-max(vAge, 0.) * 16.);
+                    vec3 light = clamp(vLight, 0., 8.);
+                    vec3 c = light * (s * .3 + core) * (1. + hot * 1.4);
+                    c += vec3(1.) * dot(light, vec3(.33)) * core * hot * .8;
                     gl_FragColor = vec4(c, 1.);
                 }`,
         });

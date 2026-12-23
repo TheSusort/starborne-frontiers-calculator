@@ -14,7 +14,7 @@ const STAR_RADIUS = 0.105;
 
 const TIERS = {
     low: { noise: 48, scale: 0.2, steps: 20, shafts: 6, detail: 0 },
-    medium: { noise: 64, scale: 0.28, steps: 30, shafts: 10, detail: 1 },
+    medium: { noise: 64, scale: 0.22, steps: 24, shafts: 8, detail: 1 },
     high: { noise: 96, scale: 0.42, steps: 38, shafts: 14, detail: 1 },
 } as const;
 
@@ -109,8 +109,18 @@ export interface StormClouds {
     /** Draws the clouds behind everything else. */
     mesh: THREE.Mesh;
     readonly strikes: readonly Strike[];
-    update(camera: THREE.PerspectiveCamera, distance: number, time: number, beat: number): void;
+    update(camera: THREE.PerspectiveCamera, distance: number, time: number): void;
     dispose(): void;
+}
+
+/** Uniforms the storm's materials share. */
+export interface StormMood {
+    /** See `Blackout`: light left, and how dead the star is. */
+    readonly light: { value: number };
+    readonly event: { value: number };
+    /** See `BeatWaves`: x of a front is its angle from the star in radians. */
+    readonly fronts: { value: THREE.Vector2[] };
+    readonly bar: { value: number };
 }
 
 /**
@@ -120,7 +130,8 @@ export interface StormClouds {
  */
 export function createStormClouds(
     renderer: THREE.WebGLRenderer,
-    quality: QualityTier
+    quality: QualityTier,
+    mood: StormMood
 ): StormClouds {
     const tier = TIERS[quality];
     const noise = bakeNoise(renderer, tier.noise);
@@ -142,6 +153,9 @@ export function createStormClouds(
         uUnproject: { value: new THREE.Matrix4() },
         uEye: { value: new THREE.Vector3() },
         uStar: { value: STAR_DIRECTION },
+        uLight: mood.light,
+        uEvent: mood.event,
+        uBar: mood.bar,
     };
     const march = new THREE.ShaderMaterial({
         uniforms: {
@@ -151,20 +165,26 @@ export function createStormClouds(
             uTime: { value: 0 },
             uStrikes: { value: strikes.map((s) => s.at) },
             uGlow: { value: strikes.map(() => 0) },
+            uFronts: mood.fronts,
         },
         depthTest: false,
         depthWrite: false,
         toneMapped: false,
-        defines: { STEPS: tier.steps, DETAIL: tier.detail },
+        defines: {
+            STEPS: tier.steps,
+            DETAIL: tier.detail,
+            FRONTS: mood.fronts.value.length,
+        },
         vertexShader: SCREEN_VERTEX,
         fragmentShader: /* glsl */ `
             precision highp sampler3D;
             uniform sampler3D uNoise;
             uniform mat4 uUnproject;
             uniform vec3 uEye, uStar;
-            uniform float uScroll, uTime;
+            uniform float uScroll, uTime, uLight, uEvent;
             uniform vec4 uStrikes[${STRIKES}];
             uniform float uGlow[${STRIKES}];
+            uniform vec2 uFronts[FRONTS];
             varying vec2 vUv;
 
             ${SHADOW_GLSL}
@@ -206,6 +226,19 @@ export function createStormClouds(
                 // Crimson out at the sides, fire around the star.
                 vec3 ember = mix(vec3(.62, .012, .050), vec3(1.0, .165, .040), smoothstep(.70, .97, toStar));
                 float shine = .34 + 1.7 * pow(toStar, 9.);
+                // A pulse of the star's runs outwards over the edges of the clouds.
+                float angle = acos(clamp(dot(dir, uStar), -1., 1.));
+                float front = 0.;
+                for (int i = 0; i < FRONTS; i++) {
+                    float a = (angle - uFronts[i].x) * 7.;
+                    front += uFronts[i].y * exp(-a * a);
+                }
+                shine *= 1. + 1.5 * front;
+                // Dead, it leaves the clouds to the lightning.
+                float last = uEvent * (1. - uEvent) * 4.;
+                shine *= mix(uLight * (1. + last * .8), .16, uEvent);
+                ember = mix(ember, vec3(.8, .035, .040), uEvent);
+                float dull = mix(uLight, 1.35, uEvent);
                 float calm = shadow(dir);
                 for (int i = 0; i < STEPS; i++) {
                     float len = t * (ratio - 1.);
@@ -220,10 +253,10 @@ export function createStormClouds(
                         vec3 q = p + uStar * 13.;
                         float shade = max(density(q, wall(q), 999.) - window, 0.);
                         float rim = exp(-shade * 7.) * (.35 + .65 * exp(-d * 1.4));
-                        vec3 light = vec3(.0085, .0009, .0022);
+                        vec3 light = vec3(.0085, .0009, .0022) * dull;
                         light += ember * rim * shine * exp(-t * .0014);
                         // Deep in the walls the storm smoulders.
-                        light += vec3(.36, .010, .022) * smoothstep(.45, 1.1, depth) * (1. - rim) * .06;
+                        light += vec3(.36, .010, .022) * smoothstep(.45, 1.1, depth) * (1. - rim) * .06 * dull;
                         light *= calm;
                         for (int k = 0; k < ${STRIKES}; k++) {
                             vec3 to = p - uStrikes[k].xyz;
@@ -238,7 +271,7 @@ export function createStormClouds(
                     }
                     t *= ratio;
                 }
-                gl_FragColor = vec4(sum, clear);
+                gl_FragColor = vec4(max(sum, 0.), clear);
             }`,
     });
 
@@ -249,6 +282,9 @@ export function createStormClouds(
             uSpot: { value: new THREE.Vector3() },
             uAspect: { value: 1 },
             uDisc: { value: 0.1 },
+            uLight: mood.light,
+            uEvent: mood.event,
+            uBar: mood.bar,
         },
         depthTest: false,
         depthWrite: false,
@@ -259,7 +295,7 @@ export function createStormClouds(
             uniform sampler2D tClouds;
             uniform vec2 uTexel;
             uniform vec3 uSpot;
-            uniform float uAspect, uDisc;
+            uniform float uAspect, uDisc, uLight, uEvent, uBar;
             varying vec2 vUv;
             void main() {
                 // A tent filter takes the dither out of the march.
@@ -268,6 +304,10 @@ export function createStormClouds(
                       texture2D(tClouds, vUv + uTexel * vec2(0., 1.)) + texture2D(tClouds, vUv - uTexel * vec2(0., 1.))) * .125;
                 c += (texture2D(tClouds, vUv + uTexel) + texture2D(tClouds, vUv - uTexel) +
                       texture2D(tClouds, vUv + uTexel * vec2(1., -1.)) + texture2D(tClouds, vUv - uTexel * vec2(1., -1.))) * .0625;
+                if (uEvent >= 1.) {
+                    gl_FragColor = c;
+                    return;
+                }
                 // Shafts: how much of the star shows through along the way to it.
                 float beam = 0., weight = 1., total = 0.;
                 float dither = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715))));
@@ -283,6 +323,7 @@ export function createStormClouds(
                 vec2 away = (vUv - uSpot.xy) * vec2(uAspect, 1.);
                 // They start at the corona and leave the core black.
                 beam = beam / total * exp(-dot(away, away) * 6.) * uSpot.z * smoothstep(.55, 1.25, length(away) / uDisc);
+                beam *= uLight * (1. - uEvent) * (1. + .5 * uBar);
                 gl_FragColor = vec4(c.rgb + vec3(1., .105, .038) * beam, c.a);
             }`,
     });
@@ -293,7 +334,6 @@ export function createStormClouds(
             tClouds: { value: lit.texture },
             uNoise: { value: noise.texture },
             uTime: { value: 0 },
-            uBeat: { value: 0 },
         },
         depthWrite: false,
         toneMapped: false,
@@ -306,7 +346,7 @@ export function createStormClouds(
             uniform sampler2D tClouds;
             uniform mat4 uUnproject;
             uniform vec3 uEye, uStar;
-            uniform float uTime, uBeat;
+            uniform float uTime, uLight, uEvent, uBar;
             varying vec2 vUv;
             ${NOISE_GLSL}
             ${SHADOW_GLSL}
@@ -314,20 +354,29 @@ export function createStormClouds(
                 vec3 side = normalize(cross(uStar, vec3(0., 1., 0.)));
                 vec3 up = cross(side, uStar);
                 float front = dot(dir, uStar);
-                vec3 back = vec3(.016, .0022, .0045);
+                vec3 back = vec3(.016, .0022, .0045) * uLight;
                 if (front < .2) return back;
                 vec2 p = vec2(dot(dir, side), dot(dir, up)) / front / ${STAR_RADIUS};
                 float r = length(p);
                 vec2 n = p / max(r, 1e-3);
-                vec3 col = back + vec3(.30, .022, .014) * exp(-r * .62) + vec3(.9, .10, .03) * exp(-max(r - 1., 0.) * 2.3) * .55;
+                // It flares once more while its fire falls back onto it, then goes out.
+                float last = uEvent * (1. - uEvent) * 4.;
+                float live = uLight * (1. - smoothstep(.55, 1., uEvent)) * (1. + 1.3 * last);
+                float fall = 1. + 6. * uEvent * uEvent;
+                float out0 = max(r - 1., 0.) * fall;
+                vec3 col = vec3(.30, .022, .014) * exp(-r * .62 * fall) + vec3(.9, .10, .03) * exp(-out0 * 2.3) * .55;
+                col = back + col * live * (1. + .45 * uBar);
+                // The dead star keeps a stain of red about it.
+                col += vec3(.075, .0045, .0035) * exp(-out0 * .32) * uEvent * (1. + .8 * uBar);
                 if (r < 7.) {
                     // Streamers torn out of the corona.
                     float t = uTime * .05;
                     float flow = texture(uNoise, vec3(n * .65, r * .14 - t * .5)).b * .93;
                     float fine = texture(uNoise, vec3(n * 1.87, r * .22 - t * .75)).b * .93;
                     float flame = pow(clamp(flow * .75 + fine * .55, 0., 1.), 3.);
-                    float shell = exp(-max(r - .96, 0.) * (1.9 - flame * 1.2)) * smoothstep(.90, 1.02, r);
-                    col += vec3(3.4, .62, .16) * shell * (flame * 1.7 + .10) * (.94 + .12 * uBeat);
+                    float reach = (1.9 - flame * (1.2 + .25 * uBar)) * fall;
+                    float shell = exp(-max(r - .96, 0.) * reach) * smoothstep(.90, 1.02, r);
+                    col += vec3(3.4, .62, .16) * shell * (flame * 1.7 + .10) * live * (.92 + .7 * uBar);
                     float px = fwidth(r) * 1.5;
                     float disc = 1. - smoothstep(1. - px, 1. + px, r);
                     if (disc > 0.) {
@@ -335,9 +384,14 @@ export function createStormClouds(
                         vec3 ball = vec3(p, sqrt(max(1. - r * r, 0.)));
                         float crack = ridged(ball * 2.1 + vec3(t * .5, 0., t * .3));
                         float glow = pow(clamp(crack * 1.35 - .42, 0., 1.), 3.);
-                        vec3 crust = vec3(.020, .0025, .003) + vec3(2.4, .30, .05) * glow;
-                        float limb = pow(1. - ball.z, 3.5);
-                        crust += vec3(3.2, .85, .30) * limb * 1.1;
+                        vec3 crust = vec3(.020, .0025, .003) * uLight;
+                        // Its cracks outlast it, a dull red that swells with the music.
+                        float swell = .62 + .10 * sin(uTime * 1.7 + ball.x * 3.) + 1.1 * uBar;
+                        vec3 seam = mix(vec3(2.4, .30, .05) * uLight, vec3(1.15, .052, .012) * swell, uEvent);
+                        crust += seam * glow;
+                        float limb = pow(clamp(1. - ball.z, 0., 1.), 3.5);
+                        vec3 edge = mix(vec3(3.52, .94, .33) * live, vec3(.34, .016, .010) * swell, uEvent);
+                        crust += edge * limb;
                         col = mix(col, crust, disc);
                     }
                 }
@@ -349,7 +403,7 @@ export function createStormClouds(
                 vec4 c = texture2D(tClouds, vUv);
                 vec3 col = c.rgb;
                 if (c.a > .004) col += star(dir) * c.a * shadow(dir);
-                gl_FragColor = vec4(col, 1.);
+                gl_FragColor = vec4(max(col, 0.), 1.);
             }`,
     });
     const mesh = new THREE.Mesh(plane, show);
@@ -366,7 +420,7 @@ export function createStormClouds(
     return {
         mesh,
         strikes,
-        update(camera, distance, time, beat) {
+        update(camera, distance, time) {
             renderer.getDrawingBufferSize(size);
             const width = Math.max(8, Math.round(size.x * tier.scale));
             const height = Math.max(8, Math.round(size.y * tier.scale));
@@ -388,7 +442,6 @@ export function createStormClouds(
                 (march.uniforms.uGlow.value as number[])[i] = s.glow;
             });
             show.uniforms.uTime.value = time % 4000;
-            show.uniforms.uBeat.value = beat;
 
             const toStar = camera.getWorldDirection(facing).dot(STAR_DIRECTION);
             spot.copy(view.uEye.value).addScaledVector(STAR_DIRECTION, 100).project(camera);

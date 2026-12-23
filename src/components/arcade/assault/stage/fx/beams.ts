@@ -2,17 +2,17 @@ import * as THREE from 'three';
 import type { QualityTier } from '../contracts';
 import { Batch, fxMesh, PREMULTIPLIED, type FxUniforms } from './instancing';
 
-const CAPACITY = 16;
+const CAPACITY = 48;
 
 const VERTEX = /* glsl */ `
 attribute vec4 iFrom;   // start, radius
 attribute vec4 iTo;     // end, seed
 attribute vec4 iTint;   // colour, brightness
 attribute vec4 iForm;   // widening per unit, spiral 0..1, units it takes to reach full width, near fade 0..1
-varying vec3 vRadial;
-varying vec3 vWorld;
-varying float vAlong;
-varying vec2 vTurn;
+centroid varying vec3 vRadial;
+centroid varying vec3 vWorld;
+centroid varying float vAlong;
+centroid varying vec2 vTurn;
 flat varying vec3 vAxis;
 flat varying vec4 vTint;
 flat varying vec4 vForm;
@@ -37,10 +37,10 @@ const FRAGMENT = /* glsl */ `
 uniform sampler3D uNoise;
 uniform float uTime;
 uniform float uCalm;
-varying vec3 vRadial;
-varying vec3 vWorld;
-varying float vAlong;
-varying vec2 vTurn;
+centroid varying vec3 vRadial;
+centroid varying vec3 vWorld;
+centroid varying float vAlong;
+centroid varying vec2 vTurn;
 flat varying vec3 vAxis;
 flat varying vec4 vTint;
 flat varying vec4 vForm;
@@ -58,22 +58,22 @@ void main() {
     float n3 = texture(uNoise, vec3(turn * .5, vAlong * .11 - flow * 7.) + vSeed + .6).a;
     float ragged = rho + (n1 - .55) * .55 + (n3 - .5) * .2;
     float edge = smoothstep(1., .62, ragged);
-    float core = smoothstep(.3 + (n2 - .5) * .4, .04, rho) * (.5 + .7 * n1);
-    // Hot gas streaming round a white core, torn into bright threads and dark gaps.
+    float core = smoothstep(.24 + (n2 - .5) * .3, .03, rho) * (.5 + .7 * n1);
+    // Hot gas streaming round a pale core, torn into bright threads and dark gaps.
     float gas = edge * (.25 + 1.1 * smoothstep(.35, .85, n1) + .4 * (1. - rho));
     float threads = smoothstep(.56, .7, n2) * edge + smoothstep(.6, .8, n3) * edge * .6;
     float a = atan(turn.y, turn.x);
     float wind = a * 2. + vAlong * .2 - flow * 16.;
     float strand = pow(max(0., sin(wind)), 14.) + .5 * pow(max(0., sin(-wind * .5 + vAlong * .31)), 22.);
     float lit = vTint.a;
-    vec3 pale = mix(vTint.rgb, vec3(1.), .55);
-    vec3 col = vTint.rgb * gas * 1.05 + pale * (threads * .32 + strand * vForm.y * edge * 1.1);
-    col += vec3(1., .97, .95) * core * 1.35;
+    vec3 pale = mix(vTint.rgb, vec3(1.), .4);
+    vec3 col = vTint.rgb * gas * .72 + pale * (threads * .24 + strand * vForm.y * edge * 1.1);
+    col += mix(vTint.rgb, vec3(1., .98, .95), .5) * core * 1.15;
     // Pulses of light racing down it.
     col *= 1. + .5 * smoothstep(.7, 1., sin(vAlong * .12 - flow * 30.)) * (1. - uCalm);
     float near = mix(1., smoothstep(14., -3., vWorld.z) * smoothstep(3., 13., distance(cameraPosition, vWorld)), vForm.w);
     float k = lit * near * smoothstep(1., .8, rho);
-    gl_FragColor = vec4(col * k, clamp((edge * .62 + core * .3) * k, 0., .92));
+    gl_FragColor = vec4(max(col * k, 0.), clamp((edge * .62 + core * .3) * k, 0., .92));
 }`;
 
 /** Thick beams of energy with a true round body, seen well from any angle. */

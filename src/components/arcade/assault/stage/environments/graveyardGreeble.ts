@@ -361,6 +361,7 @@ const FRAGMENT = /* glsl */ `
             float row = step(.62, hash31(vec3(floor(id / vec2(7., 3.)), vMood.x * 77.)));
             glow = mix(vec3(1.25, .68, .28), LAMP * 1.6, step(.75, vMood.x)) * pane * on * row * sharp;
             glow *= .55 + .45 * smoothstep(20., 40., abs(vWorld.x));
+            glow *= mix(uLevel, 1., .4) * powered(hash21(vec2(floor(vMood.x * 97.), floor(id.y / 5.))) * 50.);
         }
         gl_FragColor = vec4(finish(vWorld, n, albedo, .15 + .5 * t.b, open, glow), 1.);
     }`;

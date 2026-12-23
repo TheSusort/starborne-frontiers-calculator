@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import type { QualityTier } from '../contracts';
 import { GROUND_Y } from './neonTerrain';
-import { NEON_LIGHT_GLSL } from './neonSky';
+import type { Blackout } from './blackout';
+import { NEON_LIGHT_GLSL, NEON_POWER_GLSL, neonPower } from './neonSky';
 
 /** Length of the stretch of land the near towers repeat over. */
 const TOWER_LOOP = 1500;
@@ -26,14 +27,21 @@ export interface NeonCity {
     dispose(): void;
 }
 
-/** A megacity on the horizon either side of the sun, and lone monoliths that stream by. */
-export function createNeonCity(quality: QualityTier): NeonCity {
+/** A megacity on the horizon either side of the sun, and lone monoliths that stream by. `bar`
+ *  lights up its roof lines. */
+export function createNeonCity(
+    quality: QualityTier,
+    blackout: Blackout,
+    bar: { value: number }
+): NeonCity {
     const counts = COUNT[quality];
     const box = new THREE.BoxGeometry(1, 1, 1);
     box.translate(0, 0.5, 0);
     const uniforms = {
+        ...neonPower(blackout),
         uDistance: { value: 0 },
         uTime: { value: 0 },
+        uBar: bar,
     };
 
     const build = (far: boolean, count: number) => {
@@ -94,11 +102,12 @@ export function createNeonCity(quality: QualityTier): NeonCity {
                     #endif
                 }`,
             fragmentShader: /* glsl */ `
-                uniform float uTime;
+                uniform float uTime, uBar;
                 varying vec3 vWorld, vNormal;
                 varying vec2 vWall;
                 varying vec4 vSeed;
                 ${NEON_LIGHT_GLSL}
+                ${NEON_POWER_GLSL}
                 float hash21(vec2 p) { vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
                 void main() {
                     vec3 view = normalize(vWorld - cameraPosition);
@@ -121,19 +130,32 @@ export function createNeonCity(quality: QualityTier): NeonCity {
                     vec3 warm = mix(vec3(1., .50, .22), vec3(.25, .75, 1.1), step(.62, vSeed.y));
                     warm = mix(warm, vec3(1., .18, .55), step(.86, vSeed.x));
                     float wall = 1. - abs(vNormal.y);
+                    // A block is a few floors of one tower. The skyline goes dark from its ends
+                    // towards the middle, the towers along the valley from the horizon in.
+                    float block = hash21(vec2(floor(id.y / 7.), vSeed.x * 77.));
+                    #if FAR == 1
+                    float near = .65 * (1. - abs(vWorld.x) / 2600.);
+                    #else
+                    float near = 1. - dist / 900.;
+                    #endif
+                    float left = uSet > 0. ? power(block, near) : 1.;
                     vec3 col = vec3(.007, .005, .024);
                     col += vec3(.16, .030, .20) * max(-vNormal.x * sign(vWorld.x), 0.) * .16;
-                    col += warm * window * wall * bright;
+                    col += warm * window * wall * bright * left;
 
                     // One lit seam per tower, and a beacon breathing on its roof line.
                     float seam = abs(vWall.x - (vSeed.y - .5) * vSeed.w * .5);
                     float spx = fwidth(vWall.x);
                     float strip = smoothstep(.10 * pitch.x + spx, .0, seam) * step(.72, vSeed.x) * wall;
                     float climb = .45 + .55 * smoothstep(.0, 1., sin(vWall.y * 6.283 / vSeed.z - uTime * 1.2 + vSeed.x * 9.));
-                    col += warm.bgr * strip * climb * 1.3;
+                    col += warm.bgr * strip * climb * 1.3 * left * (1. + uBar);
                     float roof = smoothstep(vSeed.z - pitch.y * .5, vSeed.z - pitch.y * .2, vWall.y) * wall;
+                    float breath = .7 + .3 * sin(uTime * 1.7 + vSeed.x * 40.);
                     col += mix(vec3(1.4, .10, .35), vec3(.10, .80, 1.3), step(.5, vSeed.y)) * roof * step(.35, vSeed.x) *
-                        (.7 + .3 * sin(uTime * 1.7 + vSeed.x * 40.));
+                        breath * left * (1. + 1.4 * uBar);
+                    col *= uLight;
+                    // Without power a few roofs keep a red beacon on their batteries.
+                    col += vec3(.95, .045, .02) * roof * step(.62, vSeed.x) * breath * breath * (1. - left);
 
                     #if FAR == 1
                     float air = mix(.90, .34, smoothstep(0., 330., vWorld.y));
@@ -141,7 +163,7 @@ export function createNeonCity(quality: QualityTier): NeonCity {
                     float depth = dist * .0021 * mix(1., .75, clamp(vWall.y / 150., 0., 1.));
                     float air = 1. - exp(-depth * depth);
                     #endif
-                    gl_FragColor = vec4(mix(col, hazeColor(view), air), 1.);
+                    gl_FragColor = vec4(max(mix(col, hazeColor(view) * uLight, clamp(air, 0., 1.)), 0.), 1.);
                 }`,
         });
         const mesh = new THREE.Mesh(geometry, material);

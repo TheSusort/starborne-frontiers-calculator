@@ -1,9 +1,9 @@
 import * as THREE from 'three';
 import type { AssaultState } from '../../../../../utils/arcade/assault/types';
 import type { Frame } from '../contracts';
+import { GOLD } from './palette';
 import {
     Batch,
-    GOLD,
     GeometryKit,
     SlotPool,
     clamp01,

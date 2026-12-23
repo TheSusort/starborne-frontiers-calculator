@@ -18,10 +18,10 @@ attribute vec4 iTail;   // position, radius
 attribute vec4 iTint;   // colour, brightness
 attribute vec4 iStyle;  // core width 0..1, dark rim 0..1, tail fade 0..1, least radius in pixels
 uniform float uPx;
-varying vec3 vLocal;
+centroid varying vec3 vLocal;
 flat varying vec4 vTint;
 flat varying vec3 vStyle;
-varying float vNear;
+centroid varying float vNear;
 ${CAPSULE_GLSL}
 void main() {
     vec3 h = (viewMatrix * vec4(iHead.xyz, 1.)).xyz;
@@ -35,23 +35,25 @@ void main() {
 }`;
 
 const FRAGMENT = /* glsl */ `
-varying vec3 vLocal;
+centroid varying vec3 vLocal;
 flat varying vec4 vTint;
 flat varying vec3 vStyle;
-varying float vNear;
+centroid varying float vNear;
 ${CAPSULE_FRAG_GLSL}
 void main() {
     vec2 c = capsuleAt(vLocal);
     float d = c.x;
-    if (d >= 1.) discard;
-    float along = mix(1., c.y * c.y * (3. - 2. * c.y), vStyle.z) * vNear;
+    if (!(d < 1.)) discard;
+    float along = mix(1., c.y * c.y * (3. - 2. * c.y), vStyle.z) * clamp(vNear, 0., 1.);
     float wide = vStyle.x * mix(1., .3 + .7 * c.y, vStyle.z);
-    float core = smoothstep(wide, wide * .35, d);
+    float core = wide > 0. ? smoothstep(wide, wide * .35, d) : 0.;
     // Rimmed: a flat saturated body inside a dark outline. Plain: a glow that falls off.
     float body = mix(pow(1. - d, 2.2) * 1.15, smoothstep(.64, .5, d) + pow(1. - d, 3.) * .3, vStyle.y);
-    vec3 col = vTint.rgb * vTint.a * body + vec3(1., .97, .93) * core * vTint.a * 1.9;
+    // A hostile core keeps some of its colour, so a volley never turns into a white sheet.
+    vec3 hot = mix(vec3(1., .97, .93), mix(vTint.rgb, vec3(1.), .5), vStyle.y);
+    vec3 col = vTint.rgb * vTint.a * body + hot * core * vTint.a * mix(1.9, 1.3, vStyle.y);
     float cover = vStyle.y * smoothstep(1., .66, d) * .85;
-    gl_FragColor = vec4(col * along, cover * along);
+    gl_FragColor = vec4(max(col, 0.) * along, cover * along);
 }`;
 
 /** Round-ended streaks of light between two points: bolts, needles, arcs, targeting lines. */

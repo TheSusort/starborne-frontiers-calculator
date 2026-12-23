@@ -39,10 +39,10 @@ export function hexSphere(detail: number): THREE.BufferGeometry {
 const HEX_VERTEX = /* glsl */ `
 attribute vec3 aWeight;
 attribute vec3 aCells;
-varying vec3 vDir;
-varying vec3 vNormalW;
-varying vec3 vWorld;
-varying vec3 vWeight;
+centroid varying vec3 vDir;
+centroid varying vec3 vNormalW;
+centroid varying vec3 vWorld;
+centroid varying vec3 vWeight;
 flat varying vec3 vCells;
 void main() {
     vDir = position;
@@ -61,10 +61,10 @@ uniform vec3 uColor;
 uniform float uOpen;      // 0 shut, 1 fully deployed
 uniform float uPower;
 uniform vec4 uRipples[${RIPPLES}];  // direction, age (negative when unused)
-varying vec3 vDir;
-varying vec3 vNormalW;
-varying vec3 vWorld;
-varying vec3 vWeight;
+centroid varying vec3 vDir;
+centroid varying vec3 vNormalW;
+centroid varying vec3 vWorld;
+centroid varying vec3 vWeight;
 flat varying vec3 vCells;
 void main() {
     float top = max(vWeight.x, max(vWeight.y, vWeight.z));
@@ -96,7 +96,8 @@ void main() {
         if (r.w < 0.) continue;
         float a = acos(clamp(dot(dir, r.xyz), -1., 1.));
         float die = exp(-r.w * 3.4);
-        float wave = exp(-pow((a - r.w * 3.4) * 6.5, 2.)) * die;
+        float off = (a - r.w * 3.4) * 6.5;
+        float wave = exp(-off * off) * die;
         float hit = smoothstep(.42, .05, a) * exp(-r.w * 7.);
         energy += wave * (.2 + line * 2.2 + inner * .8) + hit * (.8 + line * 2.);
         white += (wave * line * .6 + hit * .6) * 1.1;
@@ -107,7 +108,7 @@ void main() {
     energy *= see;
     vec3 col = uColor * energy * 1.3 + vec3(1.) * white * shown * see;
     float near = smoothstep(1., 4., distance(cameraPosition, vWorld));
-    gl_FragColor = vec4(col * uPower * near, clamp(energy * .16, 0., .3) * uPower * near);
+    gl_FragColor = vec4(max(col, 0.) * uPower * near, clamp(energy * .16, 0., .3) * uPower * near);
 }`;
 
 /** The hexagon-tiled energy shell: the Bastion's dome, and the shield that hugs the hull. */
@@ -167,8 +168,8 @@ export class HexShell {
 }
 
 const FIELD_VERTEX = /* glsl */ `
-varying vec3 vDir;
-varying vec3 vWorld;
+centroid varying vec3 vDir;
+centroid varying vec3 vWorld;
 void main() {
     vDir = position;
     vec4 world = modelMatrix * vec4(position, 1.);
@@ -181,8 +182,8 @@ uniform sampler3D uNoise;
 uniform float uTime;
 uniform float uFront;   // 1 while the wave is passing, 0 once the field stands
 uniform float uPower;
-varying vec3 vDir;
-varying vec3 vWorld;
+centroid varying vec3 vDir;
+centroid varying vec3 vWorld;
 float dial(float polar, float at, float width, float aa) {
     return smoothstep(width + aa, width, abs(polar - at));
 }
@@ -210,7 +211,7 @@ void main() {
     float standing = veil * .06 + marks * .17;
     float front = rim * 1.3 + veil * .3 + marks * 1.4 + .03;
     vec3 col = ice * mix(standing, front, uFront) + vec3(.8, .95, 1.) * rim * rim * uFront;
-    gl_FragColor = vec4(col * uPower, .08 * uFront * uPower);
+    gl_FragColor = vec4(max(col, 0.) * uPower, .08 * uFront * uPower);
 }`;
 
 const MOTE_VERTEX = /* glsl */ `
@@ -219,7 +220,7 @@ uniform float uTime;
 uniform float uPx;
 uniform float uReach;
 uniform vec3 uCentre;
-varying vec2 vUv;
+centroid varying vec2 vUv;
 flat varying float vLit;
 void main() {
     vec3 at = (iSeed.xyz - vec3(.5, .5, 0.)) * vec3(74., 44., -100.) + vec3(0., 2., 4.);
@@ -241,14 +242,14 @@ void main() {
 
 const MOTE_FRAGMENT = /* glsl */ `
 uniform float uPower;
-varying vec2 vUv;
+centroid varying vec2 vUv;
 flat varying float vLit;
 void main() {
     float d = abs(vUv.x) + abs(vUv.y);
     if (d > 1.) discard;
     float facet = vUv.x * .6 + vUv.y > 0. ? 1. : .45;
     float k = smoothstep(1., .82, d) * facet + pow(1. - d, 3.) * 1.5;
-    gl_FragColor = vec4(vec3(.5, .84, 1.) * k * vLit * uPower, 0.);
+    gl_FragColor = vec4(max(vec3(.5, .84, 1.) * k * vLit * uPower, 0.), 0.);
 }`;
 
 /** The Stasis field: a wave of stopped time that sweeps outward, then stands round the fight
@@ -326,9 +327,9 @@ export class StasisField {
 
 const SWIRL_STEPS = 56;
 const SWIRL_VERTEX = /* glsl */ `
-uniform vec4 uRoll;     // progress 0..1, direction, radius
-varying vec2 vUv;
-varying float vDepth;
+uniform vec4 uRoll;     // progress 0..1, direction, radius, 1 in its sharpest instant
+centroid varying vec2 vUv;
+centroid varying float vDepth;
 void main() {
     // position: along 0..1, across -1..1, which ribbon
     float along = position.x;
@@ -346,17 +347,17 @@ const SWIRL_FRAGMENT = /* glsl */ `
 uniform sampler3D uNoise;
 uniform vec3 uColor;
 uniform vec4 uRoll;
-varying vec2 vUv;
-varying float vDepth;
+centroid varying vec2 vUv;
+centroid varying float vDepth;
 void main() {
     float n = texture(uNoise, vec3(vUv.x * .9 - uRoll.x * 1.5, vUv.y * .16, .3)).g;
     float y = min(1., abs(vUv.y));
     float body = pow(1. - y, 1.4) * (.35 + n * 1.2);
     float line = smoothstep(.16, 0., abs(vUv.y + .15 - (n - .5) * .5));
     float along = smoothstep(0., .1, vUv.x) * pow(max(0., 1. - vUv.x), 1.3);
-    float life = smoothstep(0., .12, uRoll.x) * smoothstep(1., .6, uRoll.x) * smoothstep(3., 6., vDepth);
-    vec3 col = uColor * body * 1.1 + mix(uColor, vec3(1.), .7) * line * 1.8;
-    gl_FragColor = vec4(col * along * life, body * .12 * along * life);
+    float life = smoothstep(0., .08, uRoll.x) * smoothstep(1., .72, uRoll.x) * smoothstep(3., 6., vDepth);
+    vec3 col = uColor * body * 1.1 + mix(uColor, vec3(1.), .5 + .3 * uRoll.w) * line * (1.4 + .9 * uRoll.w);
+    gl_FragColor = vec4(max(col, 0.) * along * life, body * .12 * along * life);
 }`;
 
 /** The barrel roll's swirl: ribbons of deflecting energy wound round the ship. */
@@ -391,11 +392,19 @@ export class RollSwirl {
         this.mesh.visible = false;
     }
 
-    /** `progress` 0..1 through the roll, or below 0 when the ship is not rolling. */
-    update(progress: number, dir: number, radius: number, x: number, y: number): void {
-        this.mesh.visible = progress >= 0;
-        if (progress < 0) return;
-        this.roll.set(progress, dir, radius, 0);
+    /** `progress` 0..1 is how much of the roll's protection has passed; outside that there is
+     *  none, and no swirl. `sharp` 1 marks the instant in which a deflected shot counters. */
+    update(
+        progress: number,
+        dir: number,
+        radius: number,
+        x: number,
+        y: number,
+        sharp: number
+    ): void {
+        this.mesh.visible = progress >= 0 && progress < 1;
+        if (!this.mesh.visible) return;
+        this.roll.set(progress, dir, radius, sharp);
         this.mesh.matrix.makeTranslation(x, y, 0);
         this.mesh.matrixWorldNeedsUpdate = true;
     }

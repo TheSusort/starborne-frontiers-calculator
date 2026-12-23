@@ -2,7 +2,16 @@ import * as THREE from 'three';
 import { NOISE_GLSL } from '../glsl';
 import { nextRandom } from '../../../../../utils/arcade/rng';
 import type { StageContext } from '../contracts';
-import { BEHIND, deckHeight, LAMP_GLSL, PERIOD, VAULT, type HullSurface } from './graveyardSurface';
+import {
+    BEHIND,
+    deckHeight,
+    LAMP_GLSL,
+    PERIOD,
+    POWER_GLSL,
+    SMOULDER_GLSL,
+    VAULT,
+    type HullSurface,
+} from './graveyardSurface';
 
 const STREAM = /* glsl */ `
     float stream(float start, float scroll) {
@@ -11,10 +20,12 @@ const STREAM = /* glsl */ `
 
 export interface GraveyardLights {
     group: THREE.Group;
+    /** Call it after the surface's own update. */
+    update(): void;
     dispose(): void;
 }
 
-/** Everything that glows on its own: lamp halos, sparking cables and shafts of haze. */
+/** Everything that glows on its own: lamp halos, sparking cables, shafts of haze and far fires. */
 export function createGraveyardLights(ctx: StageContext, surface: HullSurface): GraveyardLights {
     const group = new THREE.Group();
     const owned: { dispose(): void }[] = [];
@@ -66,17 +77,18 @@ export function createGraveyardLights(ctx: StageContext, surface: HullSurface): 
         lamps.length / 2,
         /* glsl */ `
             attribute vec2 lamp;
-            uniform float uTime, uScroll, uPulse;
+            uniform float uScroll;
             uniform sampler2D uScars;
             varying vec2 vAt;
             varying float vGlow, vCore;
             ${NOISE_GLSL}
+            ${POWER_GLSL}
             ${LAMP_GLSL}
             ${STREAM}
             void main() {
                 vec3 at = vec3(lamp.y * 19., -12., stream((lamp.x + .5) * 80. + ${(PERIOD - BEHIND).toFixed(1)}, uScroll));
                 float dist = length(at - cameraPosition);
-                vGlow = lampGlow(lamp.x, lamp.y) * smoothstep(300., 60., dist);
+                vGlow = lampGlow(lamp.x, lamp.y, at.z) * smoothstep(300., 60., dist);
                 // Far lamps are seen among the targets, so they keep a soft halo and lose the
                 // hard point that would read as a shot.
                 vCore = smoothstep(95., 55., dist);
@@ -92,7 +104,7 @@ export function createGraveyardLights(ctx: StageContext, surface: HullSurface): 
             void main() {
                 float r = length(vAt);
                 float g = exp(-r * r * 260.) * 5. * vCore + exp(-r * 6.) * .4 * (1. - r);
-                gl_FragColor = vec4(vec3(.16, .72, .95) * max(g, 0.) * vGlow, 1.);
+                gl_FragColor = vec4(max(vec3(.16, .72, .95) * g * vGlow, 0.), 1.);
             }`,
         5
     );
@@ -122,10 +134,11 @@ export function createGraveyardLights(ctx: StageContext, surface: HullSurface): 
         site.length / 4,
         /* glsl */ `
             attribute vec4 site, kick;
-            uniform float uTime, uScroll, uPulse;
+            uniform float uScroll;
             varying vec2 vAt;
             varying vec4 vGlow;
             ${NOISE_GLSL}
+            ${POWER_GLSL}
             ${STREAM}
             void main() {
                 // Seconds since this site's burst, and the burst's number.
@@ -140,8 +153,9 @@ export function createGraveyardLights(ctx: StageContext, surface: HullSurface): 
                     float flick = exp(-age * 5.) * (.55 + .45 * sin(age * 90. + h.x * 6.));
                     vAt = vec2(position.x, position.y * 2. - 1.);
                     vec4 view = viewMatrix * vec4(at, 1.);
-                    view.xy += vAt * 7.;
-                    vGlow = vec4(vec3(.4, .62, .9) * mix(.15 * exp(-age), flick, uPulse), 1.);
+                    // In the dark an arc lights up far more around it.
+                    view.xy += vAt * mix(7., 11., uDark);
+                    vGlow = vec4(vec3(.4, .62, .9) * mix(.15 * exp(-age), max(flick, 0.), uPulse) * mix(uLevel, 1., .6), 1.);
                     gl_Position = projectionMatrix * view;
                 } else {
                     float t = age / (.35 + .75 * kick.z);
@@ -151,7 +165,8 @@ export function createGraveyardLights(ctx: StageContext, surface: HullSurface): 
                     vec3 p = at + dir * speed * age + fall * age * age;
                     vec3 v = dir * speed + 2. * fall * age;
                     vec3 view = p - cameraPosition;
-                    vec3 wide = normalize(cross(v, view)) * max(.035, length(view) * .0009);
+                    vec3 wide = cross(v, view);
+                    wide *= max(.035, length(view) * .0009) * (1. + .5 * uDark) / max(length(wide), 1e-4);
                     p += wide * position.x - v * .045 * position.y;
                     vGlow = vec4(mix(vec3(5., 3.4, 1.9), vec3(2.2, .6, .12), t) * (1. - t), 0.);
                     gl_Position = t < 1. ? projectionMatrix * viewMatrix * vec4(p, 1.) : vec4(2., 2., 2., 1.);
@@ -163,8 +178,9 @@ export function createGraveyardLights(ctx: StageContext, surface: HullSurface): 
             void main() {
                 float r = length(vAt);
                 float star = (exp(-r * r * 90.) * 5. + exp(-r * 5.) * .6) * max(1. - r, 0.);
-                float line = (1. - vAt.x * vAt.x) * (1. - vAt.y);
-                gl_FragColor = vec4(vGlow.rgb * mix(line, star, vGlow.a), 1.);
+                // Multisampling reads far past the edges of slivers this thin, hence the clamps.
+                float line = max(1. - vAt.x * vAt.x, 0.) * clamp(1. - vAt.y, 0., 1.);
+                gl_FragColor = vec4(clamp(vGlow.rgb, 0., 5.) * mix(line, star, clamp(vGlow.a, 0., 1.)), 1.);
             }`,
         6
     );
@@ -187,9 +203,11 @@ export function createGraveyardLights(ctx: StageContext, surface: HullSurface): 
         shaftCount,
         /* glsl */ `
             attribute vec4 shaft;
-            uniform float uTime, uScroll, uPulse;
+            uniform float uScroll;
             varying vec2 vAt;
             varying float vGlow;
+            ${NOISE_GLSL}
+            ${POWER_GLSL}
             ${STREAM}
             void main() {
                 vec3 from = vec3(shaft.xy, stream(shaft.z, uScroll));
@@ -200,22 +218,66 @@ export function createGraveyardLights(ctx: StageContext, surface: HullSurface): 
                 float dist = length(view);
                 vAt = position.xy;
                 vGlow = smoothstep(18., 90., dist) * smoothstep(560., 240., dist);
-                vGlow *= mix(1., .8 + .2 * sin(uTime * .5 + shaft.z), uPulse);
+                vGlow *= mix(1., .8 + .2 * sin(uTime * .5 + shaft.z), uPulse) * uLevel * (1. - uDark);
                 gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.);
             }`,
         /* glsl */ `
             varying vec2 vAt;
             varying float vGlow;
             void main() {
-                float across = 1. - vAt.x * vAt.x;
+                float across = max(1. - vAt.x * vAt.x, 0.);
                 float streaks = .7 + .3 * sin(vAt.x * 9. + 1.) * sin(vAt.x * 23.);
-                float a = across * across * streaks * (1. - vAt.y) * smoothstep(0., .12, vAt.y);
-                gl_FragColor = vec4(vec3(.24, .62, .6) * a * vGlow * .2, 1.);
+                float a = across * across * streaks * max(1. - vAt.y, 0.) * smoothstep(0., .12, vAt.y);
+                gl_FragColor = vec4(max(vec3(.24, .62, .6) * a * vGlow * .2, 0.), 1.);
             }`,
         4
     );
+
+    // The burning horizon of a blackout, behind everything solid.
+    const horizonGeometry = new THREE.BufferGeometry();
+    horizonGeometry.setAttribute(
+        'position',
+        new THREE.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3)
+    );
+    const horizonMaterial = new THREE.ShaderMaterial({
+        uniforms: surface.uniforms,
+        transparent: true,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+        toneMapped: false,
+        vertexShader: /* glsl */ `
+            varying vec3 vDir;
+            void main() {
+                vec4 view = inverse(projectionMatrix) * vec4(position.xy, 1., 1.);
+                vDir = transpose(mat3(viewMatrix)) * (view.xyz / view.w);
+                gl_Position = vec4(position.xy, .9999995, 1.);
+            }`,
+        fragmentShader: /* glsl */ `
+            uniform sampler2D uScars;
+            varying vec3 vDir;
+            ${NOISE_GLSL}
+            ${POWER_GLSL}
+            ${SMOULDER_GLSL}
+            void main() {
+                vec3 d = normalize(vDir);
+                // Columns of smoke lean over the fires and take their light from below.
+                vec2 uv = vec2(d.x * .9 + d.y * .35, d.y * 1.5 - uTime * .006 * uPulse);
+                float smoke = texture2D(uScars, uv).b * .65 + texture2D(uScars, uv * 2.3 + .4).b * .35;
+                float rise = clamp(d.y * 5., 0., 1.);
+                gl_FragColor = vec4(max(smoulder(d) * mix(1., .25 + 1.7 * smoothstep(.25, .8, smoke), rise), 0.), 1.);
+            }`,
+    });
+    const horizon = new THREE.Mesh(horizonGeometry, horizonMaterial);
+    horizon.frustumCulled = false;
+    horizon.renderOrder = -5;
+    horizon.visible = false;
+    group.add(horizon);
+    owned.push(horizonGeometry, horizonMaterial);
     return {
         group,
+        update() {
+            horizon.visible = surface.uniforms.uDark.value > 0;
+        },
         dispose() {
             for (const thing of owned) thing.dispose();
         },
