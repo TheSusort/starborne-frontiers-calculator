@@ -15,7 +15,7 @@ import { FULL_STEP, Governor, SCALES } from './governor';
 import { sceneSamples, sceneTarget } from './hdr';
 import { Pad } from './pad';
 import { Post } from './post';
-import { firstMeasure, readDevice, tierBy, writeMeasure, type Device } from './quality';
+import { firstMeasure, guessTier, readDevice, tierBy, writeMeasure, type Device } from './quality';
 import { HULL_ALARM, Reactions, type Reacting } from './reactions';
 import { FleetView } from './ships/fleetView';
 import { hullSample, texturesOf } from './ships/hullAsset';
@@ -52,6 +52,8 @@ const MAX_PIXEL_RATIO: Record<QualityTier, number> = { low: 1, medium: 1.5, high
 /** The most pixels drawn per frame at the governor's full step, whatever the screen's density. */
 const MAX_PIXELS: Record<QualityTier, number> = { low: 0.9e6, medium: 2.2e6, high: 4.4e6 };
 const PHONE_PIXELS = 1.4e6;
+/** The coarsest step under a quality picked by hand. */
+const STEADY_STEP = 2;
 
 /** Seconds the scenery takes to go dark as the boss is enraged, and to light up again. */
 const BLACKOUT_SECONDS = 1.2;
@@ -98,6 +100,8 @@ export class AssaultStage implements Reacting {
 
     private auto: boolean;
     private governor: Governor;
+    /** The most detail this visit may go up to by itself. */
+    private richest: QualityTier;
     private readonly size = { width: 1, height: 1 };
     private resized = true;
 
@@ -127,6 +131,7 @@ export class AssaultStage implements Reacting {
         const measure = firstMeasure(this.device);
         this.auto = quality === 'auto';
         this.governor = this.auto ? new Governor(measure.step) : this.steadyGovernor();
+        this.richest = guessTier(this.device);
         this.ctx = {
             renderer: this.renderer,
             quality: quality === 'auto' ? measure.tier : quality,
@@ -188,7 +193,7 @@ export class AssaultStage implements Reacting {
 
     /** A quality picked by hand still gives way a little when frames come late. */
     private steadyGovernor(): Governor {
-        return new Governor(FULL_STEP, 1, 4);
+        return new Governor(FULL_STEP, STEADY_STEP);
     }
 
     /** Changes the detail at once. A new tier rebuilds the effects and the scenery on show, which
@@ -233,7 +238,10 @@ export class AssaultStage implements Reacting {
      *  not found its measure. */
     private heedGovernor(): void {
         if (!this.auto) return;
-        this.worlds.quality = tierBy(this.worlds.quality, this.governor.heed());
+        const by = this.governor.heed();
+        // A tier given up in this visit is not tried again before the next one.
+        if (by < 0) this.richest = tierBy(this.worlds.quality, by, this.richest);
+        this.worlds.quality = tierBy(this.worlds.quality, by, this.richest);
         writeMeasure({ tier: this.worlds.quality, step: this.governor.step });
     }
 

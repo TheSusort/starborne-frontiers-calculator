@@ -1,7 +1,8 @@
-/** Share of the picture's own resolution drawn at each step, along each side. */
-export const SCALES = [1.3, 1.14, 1, 0.87, 0.76, 0.66, 0.58, 0.5] as const;
+/** Share of the picture's own resolution drawn at each step, along each side. Never more than all
+ *  of it: a sharper one doubles the graphics card's power draw for next to no visible gain. */
+export const SCALES = [1, 0.87, 0.76, 0.66, 0.58, 0.5] as const;
 /** The step that draws the picture at its own resolution. */
-export const FULL_STEP = 2;
+export const FULL_STEP = 0;
 
 /** Frames judged together. */
 const WINDOW = 40;
@@ -15,13 +16,13 @@ const SLACK = 1.12;
 const FELT = 0.04;
 const TARGET = 1 / 60;
 /** Displays faster than 60 Hz are only kept up with down to this step; below it 60 will do. */
-const FAST_STEP = 4;
+const FAST_STEP = 2;
 /** Calm seconds before a sharper picture is tried, and the most that wait grows to. */
 const TRY_AFTER = 6;
 const TRY_AFTER_MOST = 90;
 /** Seconds the resolution is left alone after it proved not to be what holds frames up. */
 const LOCKED = 60;
-/** Calm seconds at the sharpest step, and late ones at the coarsest, after which the scenery's
+/** Calm seconds at full resolution, and late ones at the coarsest, after which the scenery's
  *  own detail should change. */
 const RICHER_AFTER = 20;
 const PLAINER_AFTER = 5;
@@ -40,6 +41,8 @@ export class Governor {
     private wait = TRY_AFTER;
     private lockedUntil = 0;
     private trial: { sharper: boolean; from: number; mean: number } | null = null;
+    /** The window after a sharper picture is tried: frames already queued hide its price. */
+    private settling = false;
     /** Cuts in a row that did nothing, and the step they started from. */
     private futile = 0;
     private origin: number;
@@ -47,10 +50,9 @@ export class Governor {
     private rich = 0;
     private hitches = 0;
 
-    /** `step` indexes `SCALES`; it never goes sharper than `sharpest` or coarser than `coarsest`. */
+    /** `step` indexes `SCALES`; it never goes coarser than `coarsest`. */
     constructor(
         public step: number = FULL_STEP,
-        private readonly sharpest = 0,
         private readonly coarsest: number = SCALES.length - 1
     ) {
         this.origin = step;
@@ -85,6 +87,10 @@ export class Governor {
         const sorted = this.frames.sort((a, b) => a - b).slice(2, -2);
         const mean = sorted.reduce((a, b) => a + b, 0) / sorted.length;
         this.frames.length = 0;
+        if (this.settling) {
+            this.settling = false;
+            return false;
+        }
         const was = this.step;
         this.judge(mean);
         return this.step !== was;
@@ -128,9 +134,10 @@ export class Governor {
         this.late = 0;
         this.futile = 0;
         this.calm += seconds;
-        if (this.step === this.sharpest) this.rich += seconds;
-        if (this.calm <= this.wait || this.step <= this.sharpest) return;
+        if (this.step === FULL_STEP) this.rich += seconds;
+        if (this.calm <= this.wait || this.step === FULL_STEP) return;
         this.trial = { sharper: true, from: this.step, mean };
+        this.settling = true;
         this.step--;
         this.calm = 0;
     }

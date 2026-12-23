@@ -25,8 +25,23 @@ function play(
 }
 
 describe('Governor', () => {
-    it('sharpens the picture of a device with time to spare', () => {
-        expect(play(new Governor(), 60, { perPicture: 0.004 }).scale).toBe(1.3);
+    it('draws the whole picture and no more, whatever time is to spare', () => {
+        const { scale, changes } = play(new Governor(), 200, { perPicture: 0.002 });
+        expect(scale).toBe(1);
+        expect(changes).toBe(0);
+    });
+
+    it('stands still on a device that only just keeps up', () => {
+        expect(play(new Governor(), 200, { perPicture: 0.0166 }).changes).toBe(0);
+    });
+
+    it('tries a picture it cannot afford ever more rarely', () => {
+        const governor = new Governor(1);
+        const early = play(governor, 60, { perPicture: 0.0195 }).changes;
+        const later = play(governor, 60, { perPicture: 0.0195 }).changes;
+        expect(early).toBeLessThanOrEqual(8);
+        expect(later).toBeLessThan(early);
+        expect(governor.scale).toBeGreaterThanOrEqual(SCALES[1]);
     });
 
     it('finds a resolution a slow device keeps up with, and stays near it', () => {
@@ -42,25 +57,25 @@ describe('Governor', () => {
         const governor = new Governor();
         play(governor, 30, { perPicture: 0.04 });
         expect(governor.scale).toBeLessThan(0.7);
-        expect(play(governor, 90, { perPicture: 0.006 }).scale).toBeGreaterThanOrEqual(1);
+        expect(play(governor, 90, { perPicture: 0.006 }).scale).toBe(1);
     });
 
     it.each([30, 50, 90, 120, 144])('takes %i Hz for the pace of the display', (hz) => {
         const governor = new Governor();
         const { step } = play(governor, 30, { perPicture: 0.002, hz });
-        expect(step).toBeLessThanOrEqual(FULL_STEP);
+        expect(step).toBe(FULL_STEP);
     });
 
     it('gives up on the resolution when the processor is what is slow', () => {
         const governor = new Governor();
         const { step } = play(governor, 12, { fixed: 0.03, perPicture: 0.001 });
-        expect(step).toBeLessThanOrEqual(FULL_STEP);
+        expect(step).toBe(FULL_STEP);
     });
 
     it('does not count hitches', () => {
         const governor = new Governor();
         for (let i = 0; i < 400; i++) governor.frame(i % 10 === 0 ? 0.1 : 1 / 60);
-        expect(governor.step).toBeLessThanOrEqual(FULL_STEP);
+        expect(governor.step).toBe(FULL_STEP);
     });
 
     it('asks for plainer scenery when the coarsest picture is still late, once', () => {
@@ -71,15 +86,15 @@ describe('Governor', () => {
         expect(governor.heed()).toBe(0);
     });
 
-    it('asks for richer scenery when the sharpest picture is easy', () => {
+    it('asks for richer scenery when the whole picture is easy', () => {
         const governor = new Governor();
         play(governor, 90, { perPicture: 0.002 });
         expect(governor.heed()).toBe(1);
     });
 
     it('keeps within its bounds', () => {
-        const governor = new Governor(FULL_STEP, 1, 4);
-        expect(play(governor, 60, { perPicture: 0.2 }).step).toBe(4);
-        expect(play(governor, 200, { perPicture: 0.001 }).step).toBe(1);
+        const governor = new Governor(FULL_STEP, 2);
+        expect(play(governor, 60, { perPicture: 0.2 }).step).toBe(2);
+        expect(play(governor, 200, { perPicture: 0.001 }).step).toBe(FULL_STEP);
     });
 });

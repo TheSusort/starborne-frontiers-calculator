@@ -2,7 +2,7 @@ import type { QualityTier } from './contracts';
 import { FULL_STEP, SCALES } from './governor';
 
 const TIERS: readonly QualityTier[] = ['low', 'medium', 'high'];
-const KEY = 'assault_quality';
+const KEY = 'arcade_assault_quality';
 
 /** What a device was found to manage: the scenery's detail and the governor's step. */
 export interface Measure {
@@ -41,10 +41,12 @@ export function writeMeasure(measure: Measure): void {
     }
 }
 
-/** The tier one step richer or plainer, or the same at either end. */
-export function tierBy(tier: QualityTier, by: number): QualityTier {
-    const i = TIERS.indexOf(tier) + by;
-    return TIERS[Math.max(0, Math.min(TIERS.length - 1, i))];
+/** The tier one step richer or plainer. Never richer than `most`: a calm picture shows that a
+ *  device keeps up, not what it has to spare. */
+export function tierBy(tier: QualityTier, by: -1 | 0 | 1, most: QualityTier): QualityTier {
+    const i = TIERS.indexOf(tier);
+    if (by > 0) return TIERS[Math.max(i, Math.min(i + 1, TIERS.indexOf(most)))];
+    return TIERS[Math.max(0, i + by)];
 }
 
 export interface Device {

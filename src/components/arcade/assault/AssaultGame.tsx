@@ -88,6 +88,8 @@ import { upgradeColor } from './ui/upgradeArt';
 type Phase = 'hangar' | 'warp' | 'playing' | 'paused' | 'draft' | 'over';
 
 const HUD_SECONDS = 1 / 15;
+/** How often a paused game is drawn, for a changed setting or window to show. */
+const PAUSED_DRAW_MS = 250;
 /** A long frame (a hitch, a tab switch) is clamped so the run never jumps ahead. */
 const MAX_FRAME_SECONDS = 0.1;
 const MAX_POPUPS = 8;
@@ -761,6 +763,7 @@ const AssaultRun: React.FC<AssaultGameProps> = ({ onClose }) => {
         let raf = 0;
         let last = performance.now();
         let broken = 0;
+        let drawnAt = 0;
 
         /** Steps the run through one frame and hands its events round. */
         const play = (state: AssaultState, realDt: number) => {
@@ -827,15 +830,23 @@ const AssaultRun: React.FC<AssaultGameProps> = ({ onClose }) => {
             const running = p === 'playing' || p === 'paused';
             const dt = running && state ? state.time - before : realDt;
             const { nx, ny } = controls.state;
-            stage.draw({
-                state,
-                realDt,
-                dt,
-                beat: beatPulse(musicClock.time, TRACK_BEATS[musicClock.track], musicClock.playing),
-                nx,
-                ny,
-                heartbeat: audio?.heartbeat,
-            });
+            // A pause can last for hours behind another window, and its picture stands still.
+            if (p !== 'paused' || now - drawnAt >= PAUSED_DRAW_MS) {
+                drawnAt = now;
+                stage.draw({
+                    state,
+                    realDt,
+                    dt,
+                    beat: beatPulse(
+                        musicClock.time,
+                        TRACK_BEATS[musicClock.track],
+                        musicClock.playing
+                    ),
+                    nx,
+                    ny,
+                    heartbeat: audio?.heartbeat,
+                });
+            }
             const hullShare = state ? state.player.hull / state.player.maxHull : 1;
             const stasis = state?.ability === 'stasis' && state.player.abilityTime > 0;
             audio?.update({

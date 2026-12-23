@@ -47,8 +47,14 @@ describe('guessTier', () => {
     });
 });
 
-it('tierBy stops at either end', () => {
-    expect(tierBy('low', -1)).toBe('low');
-    expect(tierBy('low', 1)).toBe('medium');
-    expect(tierBy('high', 1)).toBe('high');
+it.each([
+    ['low', -1, 'high', 'low'],
+    ['high', -1, 'high', 'medium'],
+    ['low', 1, 'high', 'medium'],
+    ['high', 1, 'high', 'high'],
+    ['medium', 1, 'medium', 'medium'],
+    ['high', 1, 'medium', 'high'],
+    ['low', 0, 'high', 'low'],
+] as const)('tierBy takes %s by %i, up to %s, to %s', (tier, by, most, next) => {
+    expect(tierBy(tier, by, most)).toBe(next);
 });
