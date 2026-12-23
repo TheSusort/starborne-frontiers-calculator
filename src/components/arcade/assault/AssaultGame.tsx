@@ -66,6 +66,7 @@ import {
 } from './assaultStorage';
 import { GameShell } from './GameShell';
 import { LiveOverlay } from './LiveOverlay';
+import { pressMenuKey } from './padMenu';
 import { AssaultStage, type StageShip } from './stage/AssaultStage';
 import { AssaultHud } from './ui/AssaultHud';
 import { BossWarning } from './ui/BossWarning';
@@ -122,21 +123,6 @@ function accentColor(faction: string): number {
         Number
     );
     return (r << 16) | (g << 8) | b;
-}
-
-/** Works the menus from a gamepad: a press is the key it stands for, and Enter also presses the
- *  button in focus. `fallback` answers Enter when no button has it. */
-function pressMenuKey(key: string, fallback: (() => void) | null): void {
-    const focused = document.activeElement ?? document.body;
-    if (key === 'Enter' && focused instanceof HTMLButtonElement) focused.click();
-    else if (key === 'Enter' && fallback) fallback();
-    else {
-        for (const type of ['keydown', 'keyup']) {
-            focused.dispatchEvent(
-                new KeyboardEvent(type, { key, bubbles: true, cancelable: true })
-            );
-        }
-    }
 }
 
 /** What plays over the canvas once and then goes. */
