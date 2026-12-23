@@ -25,12 +25,11 @@ const slides: Slide[] = [
     },
     {
         id: 2,
-        title: 'NEW: Arcade',
-        subtitle:
-            'Fly your own fleet through a synthwave lane-runner and climb the global leaderboard',
+        title: 'NEW: Frontier Assault',
+        subtitle: 'Take your own ships into a 3D space shooter and climb the global leaderboard',
         ctaText: 'Play Now',
         ctaLink: '/arcade',
-        backgroundImage: '/images/hero-arcade.webp',
+        backgroundImage: '/images/arcade-assault.webp',
     },
     {
         id: 3,

@@ -47,10 +47,11 @@ import { YouDiedOverlay } from './YouDiedOverlay';
 import { canSkipDeath, deathStage } from './deathSequence';
 import { createDeathCue, primeDeathAudio } from './deathSound';
 import { slowMotion } from './explosion';
-import { useArcadeSubmission, SubmissionStatus, type FinishedRun } from './useArcadeSubmission';
+import { useArcadeSubmission, type FinishedRun } from './useArcadeSubmission';
 import { ArcadeUsernameModal } from './ArcadeUsernameModal';
 import { GuestNameModal } from './GuestNameModal';
 import { GameOverLeaderboard } from './GameOverLeaderboard';
+import { SubmissionLine } from './SubmissionLine';
 import type { FlightOrigin } from './flightEvents';
 import {
     anyCandidate,
@@ -261,49 +262,6 @@ const ZoneBanner: React.FC<{ zone: number | null }> = ({ zone }) => {
 
 /** The playback position the frame loop reads the beat from, rewritten every frame. */
 const musicClock: MusicClock = { track: '/audio/disco.mp3', time: 0, playing: false };
-
-const SubmissionLine: React.FC<{
-    status: SubmissionStatus;
-    rank: number | null;
-    onRetry: () => void;
-    onJoinGuest: () => void;
-}> = ({ status, rank, onRetry, onJoinGuest }) => {
-    switch (status) {
-        case 'guest-invite':
-            return (
-                <div className="space-y-2">
-                    <Button size="sm" onClick={onJoinGuest}>
-                        Join the leaderboard as a guest
-                    </Button>
-                    <p className="text-xs text-theme-text-secondary">
-                        or sign in to use your account name.
-                    </p>
-                </div>
-            );
-        case 'checking':
-        case 'submitting':
-            return <p className="text-sm text-theme-text-secondary">Saving score...</p>;
-        case 'submitted':
-            return (
-                <p className="text-sm text-theme-text-secondary">
-                    {rank ? `Leaderboard rank #${rank}` : 'Score saved'}
-                </p>
-            );
-        case 'skipped':
-            return <p className="text-sm text-theme-text-secondary">Score not submitted.</p>;
-        case 'error':
-            return (
-                <div className="space-y-2">
-                    <p className="text-sm text-red-400">Could not save your score.</p>
-                    <Button variant="secondary" size="sm" onClick={onRetry}>
-                        Retry
-                    </Button>
-                </div>
-            );
-        default:
-            return null;
-    }
-};
 
 interface FlightGameProps {
     origin?: FlightOrigin;

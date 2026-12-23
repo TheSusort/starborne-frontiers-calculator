@@ -1,5 +1,10 @@
 import { describe, it, expect } from 'vitest';
-import { isValidGuestName, parseLeaderboardRows, parseSubmitResult } from '../leaderboardRows';
+import {
+    isValidGuestName,
+    parseAssaultLeaderboardRows,
+    parseLeaderboardRows,
+    parseSubmitResult,
+} from '../leaderboardRows';
 
 describe('parseLeaderboardRows', () => {
     it('maps RPC rows', () => {
@@ -121,6 +126,53 @@ describe('parseLeaderboardRows distance and credits', () => {
             });
         }
     );
+});
+
+describe('parseAssaultLeaderboardRows', () => {
+    const base = { player_rank: 1, username: 'Ace', best_score: 2_400_000 };
+
+    it('maps RPC rows', () => {
+        expect(
+            parseAssaultLeaderboardRows([
+                {
+                    ...base,
+                    is_me: true,
+                    best_ship: 'Nayra',
+                    is_guest: true,
+                    best_sector: 7,
+                    best_kills: 312,
+                },
+            ])
+        ).toEqual([
+            {
+                rank: 1,
+                username: 'Ace',
+                bestScore: 2_400_000,
+                isMe: true,
+                ship: 'Nayra',
+                isGuest: true,
+                sector: 7,
+                kills: 312,
+            },
+        ]);
+    });
+    it('drops malformed rows and tolerates non-arrays', () => {
+        expect(parseAssaultLeaderboardRows(null)).toEqual([]);
+        expect(parseAssaultLeaderboardRows([{ ...base, best_score: '1' }, 'junk'])).toEqual([]);
+    });
+    it.each([-1, 1.5, '7', NaN, null, undefined])(
+        'nulls invalid value %s without dropping the row',
+        (v) => {
+            expect(
+                parseAssaultLeaderboardRows([{ ...base, best_sector: v, best_kills: v }])[0]
+            ).toMatchObject({ username: 'Ace', sector: null, kills: null });
+        }
+    );
+    it('counts sectors from 1 and kills from 0', () => {
+        expect(
+            parseAssaultLeaderboardRows([{ ...base, best_sector: 0, best_kills: 0 }])[0]
+        ).toMatchObject({ sector: null, kills: 0 });
+    });
 });
 
 describe('isValidGuestName', () => {

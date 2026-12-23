@@ -17,13 +17,15 @@ const recovering = <T>(load: Promise<T>): Promise<T> =>
     });
 
 /**
- * The only routes to three.js and the official models (`lazyShipModels.test.ts` keeps every
- * other import of them out): each rejects without loading anything while models are off, so a
+ * The only routes to the official models (`lazyShipModels.test.ts` keeps every other import of
+ * them out): each rejects without loading anything while models are off, so a
  * build without the flag never requests the model chunk.
  */
 export const loadShipSprites = () =>
     shipModelsEnabled() ? recovering(import('./shipSprites')) : disabled();
 export const loadShipModelView = () =>
     shipModelsEnabled() ? recovering(import('./ShipModelView')) : disabled();
+export const loadShipModelLoader = () =>
+    shipModelsEnabled() ? recovering(import('./shipModelLoader')) : disabled();
 
 export type ShipSpritesModule = Awaited<ReturnType<typeof loadShipSprites>>;

@@ -33,6 +33,7 @@ import {
 } from './components/arcade/flightEvents';
 // Lazy load components and pages
 const FlightGame = lazy(() => import('./components/arcade/FlightGame'));
+const AssaultGame = lazy(() => import('./components/arcade/assault/AssaultGame'));
 const ArcadePage = lazy(() => import('./pages/ArcadePage'));
 const ChangelogModal = lazy(() => import('./components/changelog/ChangelogModal'));
 const JokeCorner = lazy(() => import('./components/home/JokeCorner'));
@@ -166,10 +167,16 @@ const App: React.FC = () => {
                                                         {flight && (
                                                             <ChunkErrorBoundary>
                                                                 <Suspense fallback={null}>
-                                                                    <FlightGame
-                                                                        origin={flight.origin}
-                                                                        onClose={closeFlight}
-                                                                    />
+                                                                    {flight.game === 'assault' ? (
+                                                                        <AssaultGame
+                                                                            onClose={closeFlight}
+                                                                        />
+                                                                    ) : (
+                                                                        <FlightGame
+                                                                            origin={flight.origin}
+                                                                            onClose={closeFlight}
+                                                                        />
+                                                                    )}
                                                                 </Suspense>
                                                             </ChunkErrorBoundary>
                                                         )}

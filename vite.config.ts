@@ -13,7 +13,7 @@ import PuppeteerRenderer from '@prerenderer/renderer-puppeteer';
 // build.target, it always uses Vite's own default list.
 const BROWSER_TARGET = ['es2020', 'edge88', 'firefox78', 'chrome87', 'safari15'];
 
-/** three.js and its loaders, reached only through the arcade's ship-model `import()`s. */
+/** three.js and its loaders, reached only through the arcade's `import()`s. */
 const THREE_CHUNK = 'three-vendor';
 
 // Tests assert en-US number formatting ("3,215"), and `toLocaleString()` without a locale reads
@@ -44,7 +44,8 @@ export default defineConfig({
                 // Inject redirect logic before workbox's own handlers
                 importScripts: ['sw-redirect.js'],
                 // Exclude the imported script from precaching (it has no content hash), and the
-                // arcade's three.js and ship-model chunks, which only arcade players download.
+                // arcade's three.js, ship-model and Frontier Assault chunks, which only arcade
+                // players download.
                 // The prerendered route pages (`<route>/index.html`) are excluded too: the
                 // NavigationRoute answers every SW-controlled navigation with the root
                 // `index.html`, so they would only ever be downloaded, never served.
@@ -53,7 +54,7 @@ export default defineConfig({
                     'sw-redirect.js',
                     '**/*/index.html',
                     `**/${THREE_CHUNK}-*.js`,
-                    '**/{shipSprites,shipModelLoader,shipLighting,ShipModelView}-*.js',
+                    '**/{shipSprites,shipModelLoader,shipLighting,ShipModelView,AssaultGame}-*.js',
                 ],
                 // Precache all built assets
                 globPatterns: ['**/*.{js,css,html,ico,png,svg,webp,woff,woff2}'],

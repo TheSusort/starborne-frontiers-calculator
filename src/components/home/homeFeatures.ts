@@ -217,7 +217,7 @@ export const HOME_FEATURE_GROUPS: HomeFeatureGroup[] = [
                 to: '/arcade',
                 icon: Gamepad2,
                 title: 'Arcade',
-                description: 'Fly your ships in a quick arcade shooter and climb the leaderboard',
+                description: 'Fly your ships in a 3D space shooter or a synthwave lane runner',
                 addedOn: '2026-10-18',
             },
         ],

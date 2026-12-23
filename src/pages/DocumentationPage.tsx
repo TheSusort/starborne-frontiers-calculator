@@ -5,6 +5,7 @@ import Seo from '../components/seo/Seo';
 import { SEO_CONFIG } from '../constants/seo';
 import { CHANGELOG } from '../constants/changelog';
 import { CURRENT_VERSION } from '../constants/version';
+import { ABILITIES } from '../utils/arcade/assault/abilities';
 
 const DocumentationPage: React.FC = () => {
     const location = useLocation();
@@ -2662,21 +2663,91 @@ const DocumentationPage: React.FC = () => {
                         </h2>
                         <div className="card space-y-4">
                             <p className="text-theme-text">
-                                The Arcade (<code>/arcade</code>) is a lane-runner mini game in
-                                which you fly the synthwave fighter over the grid. In the synthwave
-                                theme you can also click the fighter flying over the background to
-                                take control of it from any page.
+                                The Arcade (<code>/arcade</code>) has two games you fly with the
+                                ships of your fleet: <strong>Frontier Assault</strong>, a 3D space
+                                shooter, and <strong>Synthwave Run</strong>, a lane runner. Each has
+                                its own leaderboard. In the synthwave theme you can also click the
+                                fighter flying over the background to start Synthwave Run from any
+                                page.
                             </p>
+                            <h3 className="text-xl font-semibold">Frontier Assault</h3>
+                            <div className="card">
+                                <h4 className="font-semibold text-primary mb-2">The run</h4>
+                                <p className="text-theme-text">
+                                    Pick a ship in the hangar; two more from your fleet fly with
+                                    you. A run goes through five sectors, each with its own enemies
+                                    and dangers: Neon Frontier, Shattered Belt, Armada Graveyard,
+                                    Event Horizon and Crimson Storm. Each sector ends with a boss,
+                                    one of the game&apos;s own ships. It cannot be hurt until its
+                                    four shield nodes are destroyed, and it fights harder once its
+                                    hull runs low. After a boss you choose one of three upgrades,
+                                    named after gear sets. Past the fifth sector the run starts
+                                    over, harder each time, until your hull gives out.
+                                </p>
+                            </div>
+                            <div className="card">
+                                <h4 className="font-semibold text-primary mb-2">Flying</h4>
+                                <ul className="text-theme-text space-y-1 list-disc list-inside">
+                                    <li>
+                                        <strong>Mouse, arrow keys, WASD, or drag a finger</strong> —
+                                        steer and aim. Your cannons fire by themselves
+                                    </li>
+                                    <li>
+                                        <strong>Hold the left button or Space</strong> — paint
+                                        targets, and let go to launch a missile at each. On a touch
+                                        screen a finger paints while it is down and launches when it
+                                        lifts
+                                    </li>
+                                    <li>
+                                        <strong>Right button, Shift, or a double tap</strong> —
+                                        barrel roll. Nothing hurts you while you roll, and shots
+                                        close to you bounce back
+                                    </li>
+                                    <li>
+                                        <strong>E</strong>, or the button in the corner — use your
+                                        ability once it is charged
+                                    </li>
+                                    <li>
+                                        <strong>P or Esc</strong> — pause; <strong>M</strong> —
+                                        toggle music and sound effects
+                                    </li>
+                                </ul>
+                            </div>
+                            <div className="card">
+                                <h4 className="font-semibold text-primary mb-2">Abilities</h4>
+                                <p className="text-theme-text mb-2">
+                                    Your ship&apos;s role decides its ability and a small bonus. Its
+                                    level, stats and gear make no difference, so every pilot
+                                    competes on equal terms.
+                                </p>
+                                <ul className="text-theme-text space-y-1 list-disc list-inside">
+                                    {Object.values(ABILITIES).map((ability) => (
+                                        <li key={ability.kind}>
+                                            <strong>{ability.name}</strong> ({ability.role}) —{' '}
+                                            {ability.description} Bonus: {ability.perk}.
+                                        </li>
+                                    ))}
+                                </ul>
+                            </div>
+                            <div className="card">
+                                <h4 className="font-semibold text-primary mb-2">Scoring</h4>
+                                <p className="text-theme-text">
+                                    Kills in quick succession raise your multiplier, up to x8;
+                                    getting hit cuts the chain in half. One salvo that takes out
+                                    several enemies pays more for each, letting a shot pass close by
+                                    earns graze points, and flying through a string of rings pays
+                                    more ring by ring. Bosses pay a bonus for a fast kill.
+                                </p>
+                            </div>
+                            <h3 className="text-xl font-semibold">Synthwave Run</h3>
                             <div className="card">
                                 <h4 className="font-semibold text-primary mb-2">
-                                    Start screen and leaderboard
+                                    Best run and leaderboard
                                 </h4>
                                 <p className="text-theme-text">
-                                    The start screen shows your best run (score, distance, credits
-                                    and rank) above the high scores. The leaderboard is ranked by
-                                    score and shows the distance and credits of each pilot&apos;s
-                                    best-score run. The ship you flew last is shown under the Start
-                                    button.
+                                    The Arcade page shows your best run: score, distance, credits
+                                    and rank. The leaderboard is ranked by score and shows the
+                                    distance and credits of each pilot&apos;s best-score run.
                                 </p>
                             </div>
                             <div className="card">
