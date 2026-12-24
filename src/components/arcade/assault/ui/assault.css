@@ -1,0 +1,9 @@
+/* Frontier Assault's overlay. The order matters: a later file narrows what an earlier one sets. */
+@import './styles/base.css';
+@import './styles/hud.css';
+@import './styles/cards.css';
+@import './styles/coach.css';
+@import './styles/panels.css';
+@import './styles/draft.css';
+@import './styles/hangar.css';
+@import './styles/motion.css';

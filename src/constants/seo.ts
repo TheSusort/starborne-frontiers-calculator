@@ -161,8 +161,8 @@ export const SEO_CONFIG = {
     arcade: {
         title: 'Arcade',
         description:
-            'Fly the synthwave fighter in a lane-runner mini game: dodge walls, jump lasers, duck arches and collect credits.',
-        keywords: 'starborne frontiers, mini game, arcade, synthwave',
+            'Fly your Starborne Frontiers fleet in Frontier Assault, a 3D space shooter, or in a synthwave lane runner.',
+        keywords: 'starborne frontiers, mini game, arcade, space shooter, synthwave',
     },
     shipLore: {
         title: 'Ship Lore',

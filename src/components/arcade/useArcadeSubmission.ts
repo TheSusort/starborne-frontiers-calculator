@@ -2,17 +2,18 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useAuth } from '../../contexts/AuthProvider';
 import { getUserProfile } from '../../services/userProfileService';
 import {
+    BoardUnavailableError,
     getOwnGuestName,
     GuestNameRequiredError,
     GuestNameTakenError,
-    submitArcadeScore,
 } from '../../services/arcadeService';
 import type { RunResult } from '../../utils/arcade/types';
+import { RUNNER_BOARD, type ScoreTarget } from './arcadeBoards';
 
 /** A finished run and the fleet ship it was flown with (null for the neon fighter). They are
  *  one object so a submission is keyed by the run alone: the ship cannot change by itself. */
-export interface FinishedRun {
-    result: RunResult;
+export interface FinishedRun<R = RunResult> {
+    result: R;
     shipName: string | null;
 }
 
@@ -24,7 +25,21 @@ export type SubmissionStatus =
     | 'submitting'
     | 'submitted'
     | 'skipped'
+    /** The database lacks this game's board: nothing was saved, and the UI shows nothing. */
+    | 'unavailable'
     | 'error';
+
+export interface ArcadeSubmission {
+    status: SubmissionStatus;
+    rank: number | null;
+    /** Goes up with every saved run; the `refreshKey` of `useArcadeLeaderboard`. */
+    leaderboardVersion: number;
+    retry: () => void;
+    onUsernameSaved: () => void;
+    skip: () => void;
+    joinAsGuest: () => void;
+    saveGuestName: (name: string) => Promise<'saved' | 'taken' | 'unavailable'>;
+}
 
 /**
  * Submits every finished run for an account or a named guest. A visitor with no session is
@@ -32,19 +47,32 @@ export type SubmissionStatus =
  * asked for one first. The RPC keeps the higher score, so the client never compares against a
  * stored best. A run whose overlay closed or was replaced mid-check is still saved; only its
  * UI updates are dropped. The run's ship is sent with the score.
+ *
+ * `board` is the game's own; without one the run goes to the runner's. A board that can be missing
+ * (`exists`) is looked up before anybody is asked for a name it could not save. A new `board`
+ * object alone never resubmits a run.
  */
-export function useArcadeSubmission(finished: FinishedRun | null) {
+export function useArcadeSubmission<R>(
+    finished: FinishedRun<R> | null,
+    board: ScoreTarget<R>
+): ArcadeSubmission;
+export function useArcadeSubmission(finished: FinishedRun | null): ArcadeSubmission;
+export function useArcadeSubmission<R>(
+    finished: FinishedRun<R> | null,
+    board: ScoreTarget<R> = RUNNER_BOARD as unknown as ScoreTarget<R>
+): ArcadeSubmission {
     const { user, loading, guestUserId, signInAsGuest } = useAuth();
     const userId = user?.id ?? null;
     const identity = userId ?? guestUserId;
     const result = finished?.result ?? null;
-    const [status, setStatus] = useState<SubmissionStatus>(
-        loading || identity ? 'checking' : 'guest-invite'
-    );
+    const boardRef = useRef(board);
+    /** The status before there is anything to look up. */
+    const idleStatus = identity || board.exists ? 'checking' : 'guest-invite';
+    const [status, setStatus] = useState<SubmissionStatus>(loading ? 'checking' : idleStatus);
     const [rank, setRank] = useState<number | null>(null);
     const [leaderboardVersion, setLeaderboardVersion] = useState(0);
     const [profileAttempt, setProfileAttempt] = useState(0);
-    const liveResultRef = useRef<RunResult | null>(null);
+    const liveResultRef = useRef<R | null>(null);
     const statusRef = useRef<SubmissionStatus>(status);
     const errorSourceRef = useRef<'profile' | 'submit'>('submit');
     /** The uid `signInAsGuest` returned, before the new `guestUserId` has re-rendered. */
@@ -52,6 +80,10 @@ export function useArcadeSubmission(finished: FinishedRun | null) {
     /** True while `saveGuestName` signs in and submits, so the identity change that sign-in
      *  causes does not start a second check or submit. */
     const joiningRef = useRef(false);
+
+    useEffect(() => {
+        boardRef.current = board;
+    }, [board]);
 
     useEffect(() => {
         statusRef.current = status;
@@ -65,16 +97,17 @@ export function useArcadeSubmission(finished: FinishedRun | null) {
     }, [result]);
 
     const submit = useCallback(
-        async (guestName?: string): Promise<'saved' | 'taken' | 'failed'> => {
+        async (guestName?: string): Promise<'saved' | 'taken' | 'unavailable' | 'failed'> => {
             if (!finished) return 'failed';
             const { result } = finished;
             // A guest-name save keeps 'needs-guest-name' while in flight: the modal shows its own
             // saving state, and closing it would reset the typed name on a taken-name retry.
             if (liveResultRef.current === result && !guestName) setStatus('submitting');
             try {
+                const { submit: send } = boardRef.current;
                 const saved = guestName
-                    ? await submitArcadeScore(result, finished.shipName, guestName)
-                    : await submitArcadeScore(result, finished.shipName);
+                    ? await send(result, finished.shipName, guestName)
+                    : await send(result, finished.shipName);
                 if (liveResultRef.current !== result) return 'saved';
                 setRank(saved?.rank ?? null);
                 setStatus('submitted');
@@ -93,6 +126,10 @@ export function useArcadeSubmission(finished: FinishedRun | null) {
                         setStatus('needs-guest-name');
                     }
                     return 'failed';
+                }
+                if (error instanceof BoardUnavailableError) {
+                    if (liveResultRef.current === result) setStatus('unavailable');
+                    return 'unavailable';
                 }
                 console.error('Error submitting arcade score:', error);
                 if (liveResultRef.current === result) {
@@ -118,26 +155,26 @@ export function useArcadeSubmission(finished: FinishedRun | null) {
             setStatus('checking');
             return;
         }
-        if (!result) {
-            setStatus(identity ? 'checking' : 'guest-invite');
-            return;
-        }
-        if (!identity) {
-            setStatus('guest-invite');
+        const { exists } = boardRef.current;
+        if (!result || (!identity && !exists)) {
+            setStatus(idleStatus);
             return;
         }
         let cancelled = false;
         setStatus('checking');
-        const check: Promise<'ready' | 'needs-username' | 'needs-guest-name'> = userId
-            ? getUserProfile(userId).then((p) => (p?.username ? 'ready' : 'needs-username'))
-            : getOwnGuestName(identity).then((n) => (n ? 'ready' : 'needs-guest-name'));
+        let check: Promise<'ready' | 'guest-invite' | 'needs-username' | 'needs-guest-name'>;
+        if (!identity) check = Promise.resolve('guest-invite');
+        else if (userId)
+            check = getUserProfile(userId).then((p) => (p?.username ? 'ready' : 'needs-username'));
+        else check = getOwnGuestName(identity).then((n) => (n ? 'ready' : 'needs-guest-name'));
         check
-            .then((next) => {
+            .then(async (next) => {
                 if (next === 'ready') {
                     void submit();
                     return;
                 }
-                if (!cancelled) setStatus(next);
+                const found = !exists || (await exists());
+                if (!cancelled) setStatus(found ? next : 'unavailable');
             })
             .catch((error) => {
                 if (cancelled) return;
@@ -148,7 +185,7 @@ export function useArcadeSubmission(finished: FinishedRun | null) {
         return () => {
             cancelled = true;
         };
-    }, [result, loading, userId, identity, submit, profileAttempt]);
+    }, [result, loading, userId, identity, idleStatus, submit, profileAttempt]);
 
     // A failed profile load re-runs the profile check, so a username-less account still gets the prompt.
     const retry = useCallback(() => {
@@ -168,7 +205,7 @@ export function useArcadeSubmission(finished: FinishedRun | null) {
      *  name leaves the session in place, so a retry reuses it. Throws while an account is
      *  signed in: an anonymous sign-in would replace that account's session. */
     const saveGuestName = useCallback(
-        async (name: string): Promise<'saved' | 'taken'> => {
+        async (name: string): Promise<'saved' | 'taken' | 'unavailable'> => {
             if (userId) throw new Error('An account is signed in; it cannot join as a guest');
             joiningRef.current = true;
             try {

@@ -1,12 +1,11 @@
 import React, { useMemo } from 'react';
 import { DataTable, Column } from '../ui/tables/DataTable';
 import { Button } from '../ui/Button';
-import { Chip } from '../ui/Chip';
 import { PodiumCard } from '../ui/PodiumCard';
-import { Image } from '../ui/Image';
-import type { ArcadeLeaderboardEntry } from '../../utils/arcade/leaderboardRows';
+import type { ArcadeLeaderboardEntry, LeaderboardEntry } from '../../utils/arcade/leaderboardRows';
 import { useShipPortraits } from './ships/useShipPortraits';
-import { formatDistance, formatRunStats, NO_VALUE } from './bestRunSource';
+import { GuestTag, ShipTag, YouChip, type PortraitFor } from './LeaderboardCells';
+import { RANK_KEY, RUNNER_LAYOUT, type LeaderboardLayout } from './leaderboardLayouts';
 import { isGapRow, splitPodium, withGapRows, type LeaderboardViewRow } from './leaderboardRowsView';
 
 const MEDAL_COLORS: Record<number, string> = {
@@ -18,52 +17,17 @@ const MEDAL_COLORS: Record<number, string> = {
 /** Podium slots left to right, as indexes into the podium entries: #2, #1, #3. */
 const PODIUM_SLOT_ORDER = [1, 0, 2];
 
-const YouChip: React.FC = () => <Chip variant="accent">YOU</Chip>;
-
-/** Marks a guest (anonymous) player's row; guest names are a separate namespace from usernames. */
-const GuestTag: React.FC = () => (
-    <span className="text-[10px] font-semibold tracking-wider text-theme-text-secondary">
-        GUEST
-    </span>
-);
-
 /** Row identity: a guest name may equal an account username. */
-const entryKey = (e: ArcadeLeaderboardEntry): string =>
+const entryKey = (e: LeaderboardEntry): string =>
     `${e.rank}-${e.isGuest ? 'g' : 'u'}-${e.username}`;
 
-type PortraitFor = (name: string) => string | null;
+interface PodiumProps<E extends LeaderboardEntry> {
+    entries: E[];
+    portraitFor: PortraitFor;
+    detail: (entry: E) => string;
+}
 
-/** The ship of a best-score run: a round pilot portrait when the name resolves, and the name. */
-const ShipTag: React.FC<{ ship: string; portraitFor: PortraitFor; className?: string }> = ({
-    ship,
-    portraitFor,
-    className = '',
-}) => {
-    const portrait = portraitFor(ship);
-    return (
-        <span
-            className={`inline-flex min-w-0 max-w-full items-center gap-1.5 text-xs text-theme-text-secondary ${className}`}
-        >
-            {portrait && (
-                <Image
-                    src={portrait}
-                    alt=""
-                    fallback={null}
-                    className="h-5 w-5 shrink-0 overflow-hidden rounded-full border border-dark-border"
-                    imageClassName="h-full w-full object-cover"
-                />
-            )}
-            <span className="truncate" title={ship}>
-                {ship}
-            </span>
-        </span>
-    );
-};
-
-const Podium: React.FC<{ entries: ArcadeLeaderboardEntry[]; portraitFor: PortraitFor }> = ({
-    entries,
-    portraitFor,
-}) => {
+const Podium = <E extends LeaderboardEntry>({ entries, portraitFor, detail }: PodiumProps<E>) => {
     // One ship on the podium reserves the subtitle slot on every card so the tops stay level.
     const anyShip = entries.some((e) => e.ship);
     return (
@@ -77,7 +41,7 @@ const Podium: React.FC<{ entries: ArcadeLeaderboardEntry[]; portraitFor: Portrai
                         rank={entry.rank}
                         title={entry.username}
                         value={entry.bestScore.toLocaleString()}
-                        detail={formatRunStats(entry.distance, entry.credits)}
+                        detail={detail(entry)}
                         accentColor={MEDAL_COLORS[entry.rank] ?? MEDAL_COLORS[index + 1]}
                         raised={index === 0}
                         badge={
@@ -106,87 +70,52 @@ const Podium: React.FC<{ entries: ArcadeLeaderboardEntry[]; portraitFor: Portrai
     );
 };
 
-const columnsFor = (portraitFor: PortraitFor): Column<LeaderboardViewRow>[] => [
-    {
-        key: 'rank',
-        label: '#',
-        render: (r) => (isGapRow(r) ? '\u2026' : <span className="tabular-nums">#{r.rank}</span>),
-    },
-    {
-        key: 'username',
-        label: 'Pilot',
-        render: (r) => {
-            if (isGapRow(r)) return '';
-            return (
-                <span className="flex min-w-0 max-w-full flex-col items-start gap-0.5">
-                    <span className="inline-flex min-w-0 max-w-full items-center gap-2">
-                        <span className={`truncate ${r.isMe ? 'font-semibold' : ''}`}>
-                            {r.username}
-                        </span>
-                        {r.isGuest && <GuestTag />}
-                        {r.isMe && <YouChip />}
-                    </span>
-                    {r.ship && <ShipTag ship={r.ship} portraitFor={portraitFor} />}
-                </span>
-            );
+/** The layout's columns, with a row of skipped ranks showing an ellipsis under the rank alone. */
+const withGapCells = <E extends LeaderboardEntry>(
+    columns: Column<E>[]
+): Column<LeaderboardViewRow<E>>[] =>
+    columns.map((column) => ({
+        ...column,
+        render: (row, index) => {
+            if (isGapRow(row)) return column.key === RANK_KEY ? '\u2026' : '';
+            return column.render?.(row, index);
         },
-    },
-    {
-        key: 'bestScore',
-        label: 'Score',
-        align: 'right',
-        render: (r) =>
-            isGapRow(r) ? (
-                ''
-            ) : (
-                <span className="flex flex-col items-end">
-                    <span className="tabular-nums">{r.bestScore.toLocaleString()}</span>
-                    <span className="text-xs tabular-nums text-theme-text-secondary sm:hidden">
-                        {formatRunStats(r.distance, r.credits)}
-                    </span>
-                </span>
-            ),
-    },
-    {
-        key: 'distance',
-        label: 'Distance',
-        align: 'right',
-        className: 'hidden sm:table-cell',
-        render: (r) =>
-            isGapRow(r) ? '' : <span className="tabular-nums">{formatDistance(r.distance)}</span>,
-    },
-    {
-        key: 'credits',
-        label: 'Credits',
-        align: 'right',
-        className: 'hidden sm:table-cell',
-        render: (r) =>
-            isGapRow(r) ? (
-                ''
-            ) : (
-                <span className="tabular-nums">{r.credits?.toLocaleString() ?? NO_VALUE}</span>
-            ),
-    },
-];
+    }));
 
 const OWN_ROW_CLASSES =
     'border-b-transparent [&>td]:bg-primary/15 [&>td:first-child]:rounded-l-md [&>td:last-child]:rounded-r-md';
 
-const rowClassName = (r: LeaderboardViewRow): string => {
+const rowClassName = <E extends LeaderboardEntry>(r: LeaderboardViewRow<E>): string => {
     if (isGapRow(r)) return 'text-theme-text-secondary hover:!bg-transparent';
     return r.isMe ? OWN_ROW_CLASSES : '';
 };
 
-interface Props {
-    rows: ArcadeLeaderboardEntry[];
+interface BoardProps<E extends LeaderboardEntry> {
+    rows: E[];
     loading: boolean;
     failed: boolean;
+    /** The database lacks this board: it renders nothing. */
+    unavailable?: boolean;
     onRetry: () => void;
 }
 
-export const ArcadeLeaderboard: React.FC<Props> = ({ rows, loading, failed, onRetry }) => {
+/** A game's global board. Without a `layout` it is the runner's. */
+export function ArcadeLeaderboard<E extends LeaderboardEntry>(
+    props: BoardProps<E> & { layout: LeaderboardLayout<E> }
+): React.ReactElement | null;
+export function ArcadeLeaderboard(
+    props: BoardProps<ArcadeLeaderboardEntry>
+): React.ReactElement | null;
+export function ArcadeLeaderboard<E extends LeaderboardEntry>({
+    rows,
+    loading,
+    failed,
+    unavailable = false,
+    onRetry,
+    layout = RUNNER_LAYOUT as unknown as LeaderboardLayout<E>,
+}: BoardProps<E> & { layout?: LeaderboardLayout<E> }) {
     const portraitFor = useShipPortraits();
-    const columns = useMemo(() => columnsFor(portraitFor), [portraitFor]);
+    const columns = useMemo(() => withGapCells(layout.columns(portraitFor)), [layout, portraitFor]);
 
     const { podium, tableRows } = useMemo(() => {
         const split = splitPodium(rows);
@@ -195,6 +124,8 @@ export const ArcadeLeaderboard: React.FC<Props> = ({ rows, loading, failed, onRe
             tableRows: withGapRows(split.rest, split.podium[split.podium.length - 1]?.rank),
         };
     }, [rows]);
+
+    if (unavailable) return null;
 
     if (failed) {
         return (
@@ -222,8 +153,8 @@ export const ArcadeLeaderboard: React.FC<Props> = ({ rows, loading, failed, onRe
 
     return (
         <div className="space-y-3">
-            <Podium entries={podium} portraitFor={portraitFor} />
+            <Podium entries={podium} portraitFor={portraitFor} detail={layout.podiumDetail} />
             {tableRows.length > 0 && table}
         </div>
     );
-};
+}

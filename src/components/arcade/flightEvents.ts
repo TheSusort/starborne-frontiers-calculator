@@ -8,13 +8,26 @@ export interface FlightOrigin {
     size: number;
 }
 
+/** The arcade's games: the synthwave lane runner and the 3D rail shooter. */
+export type ArcadeGame = 'runner' | 'assault';
+
 export interface FlightStartDetail {
+    /** Only the runner has an entrance from the background fighter. */
     origin?: FlightOrigin;
+    /** The runner unless set. */
+    game?: ArcadeGame;
 }
 
 export function requestFlight(origin?: FlightOrigin): void {
     window.dispatchEvent(
         new CustomEvent<FlightStartDetail>(FLIGHT_START_EVENT, { detail: { origin } })
+    );
+}
+
+/** Opens Frontier Assault. */
+export function requestAssault(): void {
+    window.dispatchEvent(
+        new CustomEvent<FlightStartDetail>(FLIGHT_START_EVENT, { detail: { game: 'assault' } })
     );
 }
 

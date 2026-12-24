@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { formatRunStats, pickBestRun } from '../bestRunSource';
+import { formatAssaultRun, formatRunStats, pickBestRun } from '../bestRunSource';
 import type { ArcadeLeaderboardEntry } from '../../../utils/arcade/leaderboardRows';
 
 const entry = (over: Partial<ArcadeLeaderboardEntry>): ArcadeLeaderboardEntry => ({
@@ -52,5 +52,14 @@ describe('formatRunStats', () => {
     });
     it('is empty when both are missing, so no run line renders', () => {
         expect(formatRunStats(null, null)).toBe('');
+    });
+});
+
+describe('formatAssaultRun', () => {
+    it('joins sector and kills, with a dash for a missing half', () => {
+        expect(formatAssaultRun(7, 1312)).toBe('Sector 7 \u00b7 1,312 kills');
+        expect(formatAssaultRun(null, 0)).toBe('Sector \u2013 \u00b7 0 kills');
+        expect(formatAssaultRun(2, null)).toBe('Sector 2 \u00b7 \u2013 kills');
+        expect(formatAssaultRun(null, null)).toBe('');
     });
 });

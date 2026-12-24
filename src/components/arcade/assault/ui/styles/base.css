@@ -1,0 +1,271 @@
+/* Every component's root is `.assault-ui`, which fills the screen, lets the pointer through, and
+   holds the colours and the safe-area insets. */
+
+.assault-ui {
+    --safe-t: env(safe-area-inset-top, 0px);
+    --safe-r: env(safe-area-inset-right, 0px);
+    --safe-b: env(safe-area-inset-bottom, 0px);
+    --safe-l: env(safe-area-inset-left, 0px);
+    --ink: #ecf7ff;
+    --dim: #a9bfd1;
+    --line: rgba(160, 215, 255, 0.3);
+    --cyan: #5fe3ff;
+    --hot: #ff5238;
+    --amber: #ffb347;
+    --gold: #ffd76a;
+    --violet: #b794ff;
+    --green: #62f5a8;
+    --void: 5, 9, 20;
+    --halo: 0 0 2px rgba(2, 6, 16, 0.95), 0 1px 5px rgba(2, 6, 16, 0.8);
+    --out: cubic-bezier(0.16, 1, 0.3, 1);
+    --spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    overscroll-behavior: contain;
+    pointer-events: none;
+    color: var(--ink);
+    font-family: 'Exo 2', sans-serif;
+    font-variant-numeric: tabular-nums;
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-tap-highlight-color: transparent;
+}
+
+/* Cards, radio, labels and points: over the shade the gauges stand on. Panels are over both. */
+.assault-over {
+    z-index: 2;
+}
+
+.assault-ui:focus,
+.assault-ui [tabindex='-1']:focus {
+    outline: none;
+}
+
+/* Whatever is cut to a shape draws a ring of its own, as an outline would be cut away. */
+.assault-ui :focus-visible {
+    outline: 2px solid #fff;
+    outline-offset: 2px;
+}
+
+.assault-ui .assault-display {
+    font-family: 'Orbitron', sans-serif;
+    font-weight: 800;
+    line-height: 1.02;
+    color: inherit;
+    /* The synthwave theme paints headings with an animated gradient. */
+    background: none;
+    -webkit-text-fill-color: currentColor;
+    animation: none;
+}
+
+/* The synthwave theme recolours portraits; these keep their own colours, as the 3D ships do. */
+.assault-ui img[src][src] {
+    filter: none;
+}
+
+/* Letters are separate boxes, so a shadow of their own would fall on their neighbours. The glow
+   belongs to an unlit copy of the words behind them. */
+.assault-reveal {
+    position: relative;
+    display: block;
+}
+
+.assault-glow {
+    position: absolute;
+    inset: 0;
+    -webkit-text-fill-color: transparent;
+    animation: assault-appear 0.7s ease-out var(--d, 0s) both;
+}
+
+.assault-letters {
+    position: relative;
+}
+
+.assault-letter {
+    text-shadow: none;
+    display: inline-block;
+    animation: assault-letter 0.55s var(--out) var(--d, 0s) both;
+}
+
+@keyframes assault-letter {
+    from {
+        opacity: 0;
+        transform: translate3d(0.35em, 0, 0) scaleX(1.7);
+    }
+    to {
+        opacity: 1;
+        transform: none;
+    }
+}
+
+.assault-key {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 1.7em;
+    height: 1.7em;
+    padding: 0 0.5em;
+    border: 1px solid var(--line);
+    border-bottom-width: 2px;
+    background: rgba(var(--void), 0.84);
+    color: var(--ink);
+    font:
+        600 12px/1 'Exo 2',
+        sans-serif;
+    white-space: nowrap;
+}
+
+/* A mouse with the button to press filled in. */
+.assault-key-mouse {
+    min-width: 0;
+    padding: 0 2px;
+    border-color: transparent;
+    background: none;
+}
+
+.assault-key-mouse svg {
+    width: 1.45em;
+    height: 1.9em;
+    fill: rgba(var(--void), 0.6);
+    stroke: currentColor;
+    stroke-width: 1.6;
+    overflow: visible;
+}
+
+.assault-key-mouse path {
+    fill: var(--cyan);
+    stroke: var(--cyan);
+    stroke-width: 1;
+}
+
+/* ------------------------------------------------------------------------------------- gauges */
+
+.assault-dial {
+    position: relative;
+    display: block;
+    width: var(--size);
+    height: var(--size);
+}
+
+.assault-dial-svg {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    transform: rotate(-90deg);
+    fill: none;
+    stroke: currentColor;
+}
+
+.assault-dial-back {
+    fill: rgba(var(--void), 0.55);
+    stroke: rgba(170, 215, 245, 0.24);
+    stroke-width: 2;
+}
+
+.assault-dial-ticks {
+    stroke-width: 3;
+    stroke-dasharray: 0.6 3.4;
+    opacity: 0.35;
+}
+
+.assault-dial-arc {
+    stroke-width: 6;
+    stroke-dasharray: 100 100;
+    transition: stroke-dashoffset 90ms linear;
+}
+
+.assault-dial-face {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.assault-bar {
+    --flash: #fff;
+    position: relative;
+    display: block;
+    width: 100%;
+    height: var(--h);
+    overflow: hidden;
+    transform: skewX(-24deg);
+    background: linear-gradient(rgba(170, 215, 245, 0.2) 0 0), rgba(var(--void), 0.6);
+    -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 2px), transparent 0);
+    mask-image: linear-gradient(90deg, #000 calc(100% - 2px), transparent 0);
+    -webkit-mask-size: calc(100% / var(--n)) 100%;
+    mask-size: calc(100% / var(--n)) 100%;
+}
+
+.assault-bar i {
+    position: absolute;
+    inset: 0;
+    transform-origin: left;
+}
+
+.assault-bar-fill {
+    background: var(--fill);
+    transition: transform 110ms linear;
+}
+
+.assault-bar-ghost {
+    background: var(--flash);
+    opacity: 0.75;
+    transition: transform 0.55s ease-in 0.35s;
+}
+
+.assault-bar-flash {
+    background: var(--flash);
+    animation: assault-fade 0.45s ease-out both;
+}
+
+@keyframes assault-fade {
+    from {
+        opacity: 1;
+    }
+    to {
+        opacity: 0;
+    }
+}
+
+@keyframes assault-appear {
+    from {
+        opacity: 0;
+    }
+    to {
+        opacity: 1;
+    }
+}
+
+@keyframes assault-slide {
+    from {
+        opacity: 0;
+        transform: translateX(-28px);
+    }
+    to {
+        opacity: 1;
+        transform: none;
+    }
+}
+
+@keyframes assault-pop-in {
+    from {
+        opacity: 0;
+        transform: scale(0.6);
+    }
+    to {
+        opacity: 1;
+        transform: none;
+    }
+}
+
+@keyframes assault-alert {
+    from {
+        opacity: 1;
+    }
+    to {
+        opacity: 0.55;
+    }
+}
