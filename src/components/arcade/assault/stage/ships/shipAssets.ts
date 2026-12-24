@@ -214,6 +214,8 @@ export class ShipLibrary {
         for (const asset of this.standIns.values()) asset.geometry.dispose();
         this.standIns.clear();
         this.pins.clear();
+        // Models still on their way are then dropped, instead of parsed in front of the page.
+        setArcadeOpen(false);
         this.trim?.();
     }
 }

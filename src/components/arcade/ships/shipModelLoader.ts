@@ -150,7 +150,11 @@ const decodesBitmaps = (): Promise<boolean> => (bitmaps ??= testBitmaps());
 
 /** Uploading a decoded bitmap takes a fraction of the time an image element does, which the
  *  browser decodes inside the frame that first draws it. */
-async function loadTexture(url: string, progress: () => void): Promise<THREE.Texture> {
+async function loadTexture(
+    url: string,
+    progress: () => void,
+    signal: AbortSignal
+): Promise<THREE.Texture> {
     if (!(await decodesBitmaps())) {
         const loader = new THREE.TextureLoader();
         loader.setCrossOrigin('anonymous');
@@ -159,6 +163,9 @@ async function loadTexture(url: string, progress: () => void): Promise<THREE.Tex
         return texture;
     }
     const loader = new THREE.FileLoader().setResponseType('blob');
+    // `FileLoader` joins a new request to one under way for the same file, so a stalled one has to
+    // end before a retry can start its own.
+    signal.addEventListener('abort', () => loader.abort());
     const blob = (await loader.loadAsync(url, progress)) as unknown as Blob;
     const bitmap = await createImageBitmap(blob, BITMAP_OPTIONS);
     progress();
@@ -177,10 +184,10 @@ async function load(key: string): Promise<THREE.Group> {
         (progress, signal) =>
             Promise.all([
                 loadFbx(urls.fbx, manager, progress, signal),
-                loadTexture(urls.albedo, progress),
-                loadTexture(urls.emissive, progress),
-                loadTexture(urls.normal, progress),
-                loadTexture(urls.orm, progress),
+                loadTexture(urls.albedo, progress, signal),
+                loadTexture(urls.emissive, progress, signal),
+                loadTexture(urls.normal, progress, signal),
+                loadTexture(urls.orm, progress, signal),
             ])
     );
     // The parse is one long synchronous block, so it waits for idle time, and while the queue

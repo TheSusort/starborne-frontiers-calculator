@@ -85,6 +85,35 @@ describe('assault music and the shared player', () => {
         expect(makeElement).not.toHaveBeenCalled();
     });
 
+    it('silences the site’s music while the game’s sound is off, and gives it back', () => {
+        const { music, shared, makeElement } = setup();
+        music.setEnabled(false);
+        expect(shared.takeOver).toHaveBeenCalledTimes(1);
+        expect(makeElement).not.toHaveBeenCalled();
+        music.dispose();
+        expect(shared.handBack.mock.calls).toEqual([[{ track: TRACK, time: 30, playing: true }]]);
+    });
+
+    it('carries on from the silenced music when the sound comes on', () => {
+        const { music, element, shared } = setup();
+        music.setEnabled(false);
+        music.setEnabled(true);
+        music.start();
+        expect(shared.takeOver).toHaveBeenCalledTimes(1);
+        expect(element.currentTime).toBe(30);
+        music.dispose();
+        expect(shared.handBack).toHaveBeenCalledTimes(1);
+        expect(shared.handBack).toHaveBeenCalledWith(expect.objectContaining({ playing: true }));
+    });
+
+    it('leaves a silent site alone when the sound is off', () => {
+        const { music, shared } = setup({ track: TRACK, time: 0, playing: false });
+        music.setEnabled(false);
+        music.dispose();
+        expect(shared.takeOver).not.toHaveBeenCalled();
+        expect(shared.handBack).not.toHaveBeenCalled();
+    });
+
     it('starts a track that cannot be sought from the top and leaves its position alone', () => {
         const at = { track: '/audio/disco3.mp3', time: 90, playing: true } as const;
         expect(TRACK_SOUND[at.track].seeks).toBe(false);

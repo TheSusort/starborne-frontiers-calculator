@@ -238,6 +238,8 @@ export function createAssaultMusic({
     let borrowed = false;
     /** What the shared player was doing when it was taken over. */
     let found: MusicClock | null = null;
+    /** The same, when it was silenced because the game's sound is off. */
+    let silenced: MusicClock | null = null;
     let track: SynthwaveTrack | null = null;
     let seekTo = 0;
     let failures = 0;
@@ -357,7 +359,8 @@ export function createAssaultMusic({
         element.preservesPitch = false;
         (element as { webkitPreservesPitch?: boolean }).webkitPreservesPitch = false;
         for (const [type, listener] of listeners) element.addEventListener(type, listener);
-        found = shared().takeOver();
+        found = silenced ?? shared().takeOver();
+        silenced = null;
         load(found.track, TRACK_SOUND[found.track].seeks ? found.time : 0);
         return true;
     };
@@ -368,7 +371,10 @@ export function createAssaultMusic({
             if (engage()) {
                 play();
                 apply(0.12);
-            } else shared().play();
+            } else {
+                silenced = null;
+                shared().play();
+            }
         } else if (rig) {
             // Faded before it stops, so it does not click.
             ramp(rig.level.gain, 0, FADE_MS / 5000);
@@ -379,6 +385,9 @@ export function createAssaultMusic({
                 if (!running()) rig?.element.pause();
             }, FADE_MS);
         } else if (borrowed) shared().pause();
+        else if (!enabled && !silenced && shared().getSnapshot().isPlaying) {
+            silenced = shared().takeOver();
+        }
     };
 
     const revive = () => {
@@ -634,6 +643,7 @@ export function createAssaultMusic({
             const carryOn = playing && wanted && enabled;
             disposed = true;
             clearTimeout(fading);
+            if (silenced) shared().handBack(silenced);
             if (!rig || !track || !found) return;
             const { element, nodes } = rig;
             for (const [type, listener] of listeners) element.removeEventListener(type, listener);

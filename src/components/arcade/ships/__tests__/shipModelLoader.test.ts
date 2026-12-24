@@ -11,6 +11,7 @@ vi.mock('three/examples/jsm/loaders/FBXLoader.js', () => ({
 afterEach(() => {
     vi.useRealTimers();
     vi.unstubAllGlobals();
+    vi.restoreAllMocks();
 });
 
 describe('shipModelLoader', () => {
@@ -37,6 +38,32 @@ describe('shipModelLoader', () => {
         const assertion = expect(p).rejects.toThrow(/timed out/);
         await vi.advanceTimersByTimeAsync(10_000);
         await assertion;
+    });
+
+    it('asks again for a picture that stalled the last time', async () => {
+        // A browser that decodes pictures off the main thread.
+        vi.stubGlobal('ImageData', class {});
+        vi.stubGlobal('createImageBitmap', async () => ({ close: () => undefined }));
+        vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
+            drawImage: () => undefined,
+            getImageData: () => ({ data: [0] }),
+        } as unknown as CanvasRenderingContext2D);
+        const asked: string[] = [];
+        vi.stubGlobal('fetch', (request: Request) => {
+            asked.push(request.url);
+            return new Promise((_, reject) => {
+                request.signal.addEventListener('abort', () => reject(new Error('aborted')));
+            });
+        });
+        vi.useFakeTimers();
+        vi.resetModules();
+        const { loadShipModel: load } = await import('../shipModelLoader');
+        for (let attempt = 1; attempt <= 2; attempt++) {
+            const assertion = expect(load('Stalled_1')).rejects.toThrow(/timed out/);
+            await vi.advanceTimersByTimeAsync(10_000);
+            await assertion;
+            expect(asked.filter((url) => url.endsWith('_A.webp'))).toHaveLength(attempt);
+        }
     });
 });
 

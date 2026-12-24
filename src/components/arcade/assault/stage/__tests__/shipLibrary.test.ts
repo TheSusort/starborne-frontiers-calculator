@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import * as THREE from 'three';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { isArcadeOpen, isModelPinned } from '../../../ships/modelPins';
 import { LOAD_ORDER, ShipLibrary } from '../ships/shipAssets';
 
 interface Pending {
@@ -64,6 +65,15 @@ describe('ShipLibrary', () => {
         find('Boss_1').arrive();
         await settle();
         expect(keys().at(-1)).toBe('Fighter_1');
+    });
+
+    it('closes the arcade when it is disposed of, so models under way are dropped', async () => {
+        void library.request('Boss_1', 'dreadnought', LOAD_ORDER.boss);
+        await settle();
+        expect(isArcadeOpen()).toBe(true);
+        library.dispose();
+        expect(isArcadeOpen()).toBe(false);
+        expect(isModelPinned('Boss_1')).toBe(false);
     });
 
     it('holds the others back while the pilot has the line to itself', async () => {

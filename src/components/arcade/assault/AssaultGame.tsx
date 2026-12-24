@@ -161,7 +161,7 @@ const AssaultGame: React.FC<AssaultGameProps> = (props) => {
     return resolvedRef.current ? <AssaultRun {...props} /> : <GameShell busy />;
 };
 
-const AssaultRun: React.FC<AssaultGameProps> = ({ onClose }) => {
+const AssaultRun: React.FC<AssaultGameProps> = ({ onClose: close }) => {
     const reducedMotion = useMediaQuery('(prefers-reduced-motion: reduce)');
     const coarse = useMediaQuery('(pointer: coarse)');
     const { fleet } = useArcadeFleet();
@@ -663,6 +663,19 @@ const AssaultRun: React.FC<AssaultGameProps> = ({ onClose }) => {
         if (id) audioRef.current?.ui('hover');
     }, []);
 
+    /** A run that is left, by closing the game or the tab, still counts for the best on this
+     *  device. */
+    const keepBest = useCallback(() => {
+        if (stateRef.current && phaseRef.current !== 'over') {
+            writeAssaultBest(assaultResult(stateRef.current));
+        }
+    }, []);
+    // The page reads the best as soon as it hears that the game has closed.
+    const onClose = useCallback(() => {
+        keepBest();
+        close();
+    }, [close, keepBest]);
+
     // ------------------------------------------------------------------------------ settings
 
     const toggleSound = useCallback(() => {
@@ -925,19 +938,13 @@ const AssaultRun: React.FC<AssaultGameProps> = ({ onClose }) => {
         });
     }, [phase, stageReady, canvasKey, pilot, toStage]);
 
-    // A run that is left, by closing the game or the tab, still counts for the best on this device.
     useEffect(() => {
-        const keepBest = () => {
-            if (stateRef.current && phaseRef.current !== 'over') {
-                writeAssaultBest(assaultResult(stateRef.current));
-            }
-        };
         window.addEventListener('pagehide', keepBest);
         return () => {
             window.removeEventListener('pagehide', keepBest);
             keepBest();
         };
-    }, []);
+    }, [keepBest]);
 
     // A reload for a stale chunk waits for the hangar, so it never ends a run.
     useEffect(() => holdChunkReload(phase !== 'hangar'), [phase]);
