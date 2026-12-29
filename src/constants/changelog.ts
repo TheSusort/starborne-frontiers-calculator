@@ -4,12 +4,17 @@ import { ChangelogEntry } from '../types/changelog';
 // top of CHANGELOG, bumps CURRENT_VERSION in `version.ts` and empties this array — all three
 // together, because a bumped version whose entries are still unreleased shows users a what's-new
 // dialog listing nothing. Do it by hand only if that script cannot.
-export const UNRELEASED_CHANGES: string[] = [
-    'Arcade: Frontier Assault, a new 3D space shooter flown with your own ships.',
-    'Arcade: Frontier Assault has its own global leaderboard.',
-];
+export const UNRELEASED_CHANGES: string[] = [];
 
 export const CHANGELOG: ChangelogEntry[] = [
+    {
+        version: '1.101.0',
+        date: '2026-12-29',
+        changes: [
+            'Arcade: Frontier Assault, a new 3D space shooter flown with your own ships.',
+            'Arcade: Frontier Assault has its own global leaderboard.',
+        ],
+    },
     {
         version: '1.100.0',
         date: '2026-12-23',
