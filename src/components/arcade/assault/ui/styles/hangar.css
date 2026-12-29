@@ -1,0 +1,510 @@
+/* ------------------------------------------------------------------------------------- hangar */
+
+.assault-hangar {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+    width: clamp(400px, 33.4vw, 580px);
+    padding: calc(34px + var(--safe-t)) 48px calc(28px + var(--safe-b)) calc(36px + var(--safe-l));
+    pointer-events: auto;
+    text-shadow: var(--halo);
+    background: linear-gradient(
+        90deg,
+        rgba(4, 8, 18, 0.92),
+        rgba(4, 8, 18, 0.84) 62%,
+        rgba(4, 8, 18, 0.45) 86%,
+        transparent
+    );
+    animation: assault-slide 0.6s var(--out) both;
+}
+
+.assault-pilot {
+    animation: assault-slide 0.4s var(--out) both;
+}
+
+.assault-pilot-name {
+    font-size: clamp(34px, 3.4vw, 60px);
+    overflow-wrap: anywhere;
+    text-shadow: 0 0 30px rgba(120, 205, 255, 0.4);
+}
+
+.assault-pilot-facts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 16px;
+    margin-top: 10px;
+    color: #cddde9;
+    font-size: 16px;
+    font-weight: 500;
+    line-height: 1.2;
+}
+
+.assault-pilot-ability {
+    display: flex;
+    gap: 16px;
+    align-items: center;
+    margin-top: 18px;
+}
+
+.assault-pilot-emblem {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 76px;
+    height: 76px;
+    color: var(--ability);
+    background: color-mix(in srgb, var(--ability) 18%, transparent);
+    clip-path: polygon(
+        16px 0,
+        100% 0,
+        100% calc(100% - 16px),
+        calc(100% - 16px) 100%,
+        0 100%,
+        0 16px
+    );
+}
+
+.assault-pilot-emblem svg {
+    width: 58%;
+}
+
+.assault-pilot-ability-name {
+    color: var(--ability);
+    font:
+        700 17px/1.2 'Orbitron',
+        sans-serif;
+}
+
+.assault-pilot-ability-text {
+    /* Two lines for every ability, so the fleet below keeps still while browsing. */
+    min-height: 2.7em;
+    margin-top: 4px;
+    color: #d3e2ee;
+    font-size: 15px;
+    line-height: 1.35;
+}
+
+.assault-pilot-perk {
+    margin-top: 4px;
+    font-size: 15px;
+    font-weight: 700;
+    line-height: 1.3;
+}
+
+.assault-hangar-none {
+    padding: 24px 0;
+    color: var(--dim);
+    font-size: 18px;
+}
+
+.assault-wing {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 14px;
+    color: var(--dim);
+    font-size: 15px;
+}
+
+.assault-wingman {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    color: var(--ink);
+    font-weight: 600;
+}
+
+.assault-wingman img {
+    width: 34px;
+    height: 34px;
+    object-fit: cover;
+    object-position: 50% 22%;
+    clip-path: polygon(8px 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%, 0 8px);
+}
+
+.assault-hangar-filters {
+    display: grid;
+    grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+    gap: 10px;
+    text-shadow: none;
+}
+
+.assault-fleet {
+    position: relative;
+    flex: 1;
+    min-height: 0;
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    touch-action: pan-y;
+    text-shadow: none;
+    -webkit-mask-image: linear-gradient(#000 calc(100% - 36px), transparent);
+    mask-image: linear-gradient(#000 calc(100% - 36px), transparent);
+}
+
+.assault-fleet[data-strip] {
+    overflow-x: auto;
+    overflow-y: hidden;
+    touch-action: pan-x;
+    scrollbar-width: none;
+    -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 36px), transparent);
+    mask-image: linear-gradient(90deg, #000 calc(100% - 36px), transparent);
+}
+
+.assault-fleet-run {
+    position: relative;
+}
+
+.assault-ui .assault-tile {
+    position: absolute;
+    top: 0;
+    left: 0;
+    overflow: hidden;
+    outline: none;
+    background: #0b1428;
+}
+
+.assault-tile img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    transition: transform 0.3s var(--out);
+}
+
+.assault-tile::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-bottom: 3px solid currentColor;
+    background: linear-gradient(to top, rgba(3, 6, 15, 0.9), transparent 45%);
+}
+
+.assault-tile:hover img {
+    transform: scale(1.07);
+}
+
+.assault-tile[aria-pressed='true']::after {
+    border: 3px solid var(--cyan);
+    box-shadow: inset 0 0 18px var(--cyan);
+}
+
+/* The keyboard's focus: white outside the selection's own frame. */
+.assault-tile:focus-visible::after {
+    border: 2px solid #fff;
+    box-shadow:
+        inset 0 0 0 2px #04121c,
+        inset 0 0 0 4px var(--cyan),
+        inset 0 0 20px var(--cyan);
+}
+
+.assault-tile-name {
+    position: absolute;
+    z-index: 1;
+    left: 5px;
+    right: 5px;
+    bottom: 6px;
+    overflow: hidden;
+    color: #fff;
+    font:
+        600 12px/1.15 'Exo 2',
+        sans-serif;
+    text-align: center;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.assault-tile-blank {
+    display: grid;
+    place-items: center;
+    height: 100%;
+    font:
+        800 22px/1 'Orbitron',
+        sans-serif;
+}
+
+.assault-hints {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 16px;
+    color: #dcebf6;
+    font-size: 14px;
+    line-height: 1.6;
+}
+
+.assault-hints li {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    white-space: nowrap;
+}
+
+.assault-hints .assault-key-mouse {
+    font-size: 15px;
+}
+
+/* A saved run waits above the launch buttons. */
+.assault-resume {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 10px 12px 10px 10px;
+    background: linear-gradient(90deg, rgba(255, 160, 60, 0.3), rgba(255, 160, 60, 0.08));
+    border-left: 3px solid #ffb23e;
+    text-shadow: none;
+    animation: assault-slide 0.5s var(--out) 0.2s both;
+}
+
+.assault-resume-text {
+    flex: 1;
+    min-width: 0;
+    color: #ffe9c9;
+    font-size: 15px;
+    line-height: 1.3;
+}
+
+.assault-resume-text b,
+.assault-resume-text span {
+    display: block;
+}
+
+.assault-resume-text b {
+    color: #fff;
+    font-weight: 700;
+}
+
+.assault-ui .assault-resume .assault-btn[data-variant]:not(.assault-btn-hot) {
+    font-size: 14px;
+}
+
+.assault-hangar-go {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    text-shadow: none;
+}
+
+.assault-ui .assault-launch.assault-btn[data-variant] {
+    flex: 1;
+    height: 60px;
+    font-size: 23px;
+}
+
+.assault-ui .assault-launch.assault-btn[data-variant='secondary'] {
+    font-size: 18px;
+}
+
+.assault-ui .assault-gear.assault-btn[data-variant] {
+    width: 48px;
+    padding: 0;
+}
+
+.assault-gear svg {
+    width: 24px;
+    height: 24px;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+}
+
+.assault-hangar-best {
+    color: var(--dim);
+    font-size: 14px;
+    line-height: 1.2;
+}
+
+.assault-hangar-best b {
+    display: block;
+    color: var(--gold);
+    font-size: 19px;
+    font-weight: 700;
+}
+
+.assault-hangar-settings {
+    flex: 1;
+}
+
+@media (max-width: 1500px) {
+    .assault-hangar-go .assault-btn {
+        padding-inline: 15px;
+    }
+
+    .assault-ui .assault-launch.assault-btn[data-variant] {
+        font-size: 21px;
+    }
+
+    .assault-hangar-best b {
+        font-size: 17px;
+    }
+}
+
+@media (orientation: portrait) {
+    .assault-hangar {
+        top: 50%;
+        right: 0;
+        width: auto;
+        gap: 10px;
+        padding: 26px calc(16px + var(--safe-r)) calc(14px + var(--safe-b))
+            calc(16px + var(--safe-l));
+        background: linear-gradient(
+            to top,
+            rgba(4, 8, 18, 0.95) 70%,
+            rgba(4, 8, 18, 0.7) 90%,
+            transparent
+        );
+    }
+
+    /* Room for the saved run, and for every setting without a scroll. */
+    .assault-hangar[data-resume] {
+        top: 44%;
+    }
+
+    .assault-hangar-setup {
+        top: 36%;
+    }
+
+    .assault-pilot-name {
+        font-size: min(8.4vw, 48px);
+    }
+
+    .assault-pilot-ability-text {
+        min-height: 0;
+    }
+}
+
+@media (max-height: 800px) and (orientation: landscape) {
+    .assault-hangar {
+        gap: 13px;
+        padding-top: calc(22px + var(--safe-t));
+        padding-bottom: calc(20px + var(--safe-b));
+    }
+
+    .assault-hints {
+        gap: 4px 13px;
+        font-size: 13px;
+    }
+}
+
+/* Small screens: the filters move up between the name and the ability, where the faction list
+   has room to open below them. */
+@media (max-width: 760px), (max-height: 520px) {
+    .assault-pilot {
+        display: contents;
+    }
+
+    .assault-pilot-name,
+    .assault-pilot-facts,
+    .assault-hangar-filters {
+        order: -1;
+    }
+
+    .assault-pilot-facts {
+        gap: 2px 11px;
+        font-size: 13px;
+    }
+
+    .assault-pilot-ability {
+        gap: 11px;
+    }
+
+    .assault-hangar .assault-pilot-facts,
+    .assault-hangar .assault-pilot-ability {
+        margin-top: 0;
+    }
+
+    .assault-pilot-emblem {
+        width: 48px;
+        height: 48px;
+    }
+
+    .assault-pilot-ability-name {
+        font-size: 13px;
+    }
+
+    .assault-pilot-ability-text,
+    .assault-pilot-perk {
+        margin-top: 2px;
+        font-size: 13px;
+        line-height: 1.25;
+    }
+
+    .assault-hangar .assault-pilot-ability-text {
+        min-height: 2.5em;
+    }
+
+    .assault-wing {
+        display: none;
+    }
+
+    .assault-hints {
+        gap: 3px 12px;
+        font-size: 12px;
+        line-height: 1.5;
+    }
+
+    .assault-hints .assault-key {
+        font-size: 11px;
+    }
+
+    .assault-hangar-go {
+        gap: 8px;
+    }
+
+    .assault-ui .assault-launch.assault-btn[data-variant] {
+        height: 50px;
+        font-size: 19px;
+    }
+
+    .assault-ui .assault-launch.assault-btn[data-variant='secondary'] {
+        font-size: 16px;
+    }
+
+    .assault-hangar-best {
+        font-size: 12px;
+    }
+
+    .assault-hangar-best b {
+        font-size: 15px;
+    }
+
+    .assault-resume {
+        gap: 10px;
+        padding: 6px 8px 6px 7px;
+    }
+
+    .assault-resume-text {
+        font-size: 13px;
+    }
+}
+
+@media (max-height: 520px) and (orientation: landscape) {
+    .assault-hangar {
+        gap: 8px;
+        width: 47vw;
+        padding: calc(10px + var(--safe-t)) 40px calc(10px + var(--safe-b))
+            calc(16px + var(--safe-l));
+    }
+
+    .assault-pilot-name {
+        font-size: 22px;
+    }
+
+    .assault-pilot-emblem {
+        width: 40px;
+        height: 40px;
+    }
+
+    .assault-ui .assault-launch.assault-btn[data-variant],
+    .assault-hangar-go .assault-btn,
+    .assault-resume .assault-btn-hot {
+        height: 40px;
+    }
+
+    /* The pilot who left a run behind knows the ship's ability; the fleet needs the room. */
+    .assault-hangar[data-resume] .assault-pilot-ability {
+        display: none;
+    }
+}

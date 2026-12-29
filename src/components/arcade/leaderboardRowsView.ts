@@ -1,12 +1,13 @@
-import type { ArcadeLeaderboardEntry } from '../../utils/arcade/leaderboardRows';
+import type { LeaderboardEntry } from '../../utils/arcade/leaderboardRows';
 
 export interface GapRow {
     kind: 'gap';
 }
 
-export type LeaderboardViewRow = ArcadeLeaderboardEntry | GapRow;
+export type LeaderboardViewRow<E extends LeaderboardEntry> = E | GapRow;
 
-export const isGapRow = (row: LeaderboardViewRow): row is GapRow => (row as GapRow).kind === 'gap';
+export const isGapRow = <E extends LeaderboardEntry>(row: LeaderboardViewRow<E>): row is GapRow =>
+    (row as GapRow).kind === 'gap';
 
 export const PODIUM_SIZE = 3;
 
@@ -14,10 +15,7 @@ export const PODIUM_SIZE = 3;
  * Splits rank-ordered entries into the podium (the first three entries, whatever their rank —
  * ties share a rank number, so two podium places can both show #1) and the rest.
  */
-export function splitPodium(entries: ArcadeLeaderboardEntry[]): {
-    podium: ArcadeLeaderboardEntry[];
-    rest: ArcadeLeaderboardEntry[];
-} {
+export function splitPodium<E extends LeaderboardEntry>(entries: E[]): { podium: E[]; rest: E[] } {
     return { podium: entries.slice(0, PODIUM_SIZE), rest: entries.slice(PODIUM_SIZE) };
 }
 
@@ -27,11 +25,11 @@ export function splitPodium(entries: ArcadeLeaderboardEntry[]): {
  * rank of the row shown just before `entries` (the last podium place), so an own row that
  * opens the list is compared against it.
  */
-export function withGapRows(
-    entries: ArcadeLeaderboardEntry[],
+export function withGapRows<E extends LeaderboardEntry>(
+    entries: E[],
     previousRank?: number
-): LeaderboardViewRow[] {
-    const out: LeaderboardViewRow[] = [];
+): LeaderboardViewRow<E>[] {
+    const out: LeaderboardViewRow<E>[] = [];
     entries.forEach((entry, i) => {
         const prior = i > 0 ? entries[i - 1].rank : previousRank;
         if (entry.isMe && prior !== undefined && entry.rank - prior > 1) {

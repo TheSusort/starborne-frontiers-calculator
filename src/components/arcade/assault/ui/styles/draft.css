@@ -1,0 +1,630 @@
+/* -------------------------------------------------------------------------------------- draft */
+
+.assault-ui.assault-draft[role] {
+    z-index: 3;
+    display: flex;
+    align-items: center;
+    padding: calc(24px + var(--safe-t)) calc(24px + var(--safe-r)) calc(24px + var(--safe-b))
+        calc(3.4vw + var(--safe-l));
+    border: 0;
+    box-shadow: none;
+    overflow-y: auto;
+    pointer-events: auto;
+    animation: assault-appear 0.4s ease-out both;
+}
+
+.assault-draft-panel {
+    display: flex;
+    flex-direction: column;
+    gap: clamp(16px, 3vh, 30px);
+    width: min(640px, 44vw);
+    margin: auto 0;
+    text-shadow: var(--halo);
+}
+
+.assault-draft-title {
+    font-size: clamp(24px, 2.7vw, 46px);
+    text-shadow: 0 0 30px rgba(95, 200, 255, 0.5);
+}
+
+.assault-draft-route {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    margin-top: 13px;
+    color: #c6d8e6;
+    font-size: 17px;
+    line-height: 1.1;
+}
+
+.assault-draft-route b {
+    color: #fff;
+    font-weight: 600;
+}
+
+.assault-draft-route i {
+    position: relative;
+    flex: none;
+    width: 62px;
+    height: 2px;
+    background: rgba(160, 215, 255, 0.4);
+}
+
+.assault-draft-route i::after {
+    content: '';
+    position: absolute;
+    top: -3px;
+    left: 0;
+    width: 16px;
+    height: 8px;
+    background: var(--cyan);
+    clip-path: polygon(0 0, 100% 50%, 0 100%, 30% 50%);
+    animation: assault-route 1.6s ease-in-out infinite;
+}
+
+@keyframes assault-route {
+    0% {
+        opacity: 0;
+        transform: none;
+    }
+    20%,
+    75% {
+        opacity: 1;
+    }
+    100% {
+        opacity: 0;
+        transform: translateX(48px);
+    }
+}
+
+.assault-draft-reward {
+    width: max-content;
+    max-width: 100%;
+    margin-top: 13px;
+    padding: 6px 22px 6px 12px;
+    color: #1b0f00;
+    background: linear-gradient(100deg, #ff9f2e, #ffd06b);
+    clip-path: polygon(0 0, 100% 0, calc(100% - 11px) 100%, 0 100%);
+    font-size: 15px;
+    font-weight: 700;
+    line-height: 1.2;
+    text-shadow: none;
+    animation: assault-slide 0.5s var(--out) 0.35s both;
+}
+
+.assault-draft-cards {
+    display: flex;
+    flex-direction: column;
+    gap: clamp(10px, 1.7vh, 16px);
+}
+
+/* A card lies down: its art, its words, its key. `--family` is its `upgradeColor`. */
+.assault-draft-card {
+    --cut: 20px;
+    --art: clamp(108px, 17vh, 150px);
+    position: relative;
+    width: 100%;
+    outline: none;
+    text-align: left;
+    touch-action: manipulation;
+    animation: assault-deal 0.6s var(--out) calc(0.12s + var(--i) * 0.09s) both;
+}
+
+@keyframes assault-deal {
+    from {
+        opacity: 0;
+        transform: translate3d(-70px, 0, 0) skewX(8deg);
+    }
+    to {
+        opacity: 1;
+        transform: none;
+    }
+}
+
+.assault-ui .assault-draft-card:focus-visible {
+    outline: none;
+}
+
+/* The card's light, behind it. */
+.assault-draft-card::before {
+    content: '';
+    position: absolute;
+    inset: -22% -7%;
+    background: radial-gradient(closest-side, var(--family), transparent);
+    opacity: 0;
+    transition: opacity 0.25s;
+}
+
+.assault-draft-card[data-active]::before {
+    opacity: 0.38;
+}
+
+.assault-draft-inner {
+    position: relative;
+    display: grid;
+    grid-template-columns: var(--art) minmax(0, 1fr) auto;
+    align-items: center;
+    column-gap: 20px;
+    min-height: var(--art);
+    padding-right: 24px;
+    isolation: isolate;
+    background: linear-gradient(
+        100deg,
+        color-mix(in srgb, var(--family) 85%, transparent),
+        rgba(160, 215, 255, 0.22) 45%,
+        color-mix(in srgb, var(--family) 40%, transparent)
+    );
+    clip-path: polygon(
+        var(--cut) 0,
+        100% 0,
+        100% calc(100% - var(--cut)),
+        calc(100% - var(--cut)) 100%,
+        0 100%,
+        0 var(--cut)
+    );
+    transition: transform 0.3s var(--out);
+}
+
+.assault-draft-inner::before {
+    content: '';
+    position: absolute;
+    inset: var(--rim, 1.5px);
+    z-index: -2;
+    background:
+        radial-gradient(
+            calc(var(--art) * 1.5) 130% at calc(var(--art) / 2) 50%,
+            color-mix(in srgb, var(--family) 40%, transparent),
+            transparent
+        ),
+        linear-gradient(100deg, #0b1428, #060a17);
+    clip-path: polygon(
+        var(--cut) 0,
+        100% 0,
+        100% calc(100% - var(--cut)),
+        calc(100% - var(--cut)) 100%,
+        0 100%,
+        0 var(--cut)
+    );
+}
+
+.assault-draft-card[data-active] .assault-draft-inner {
+    transform: translateX(14px);
+    background: linear-gradient(100deg, #fff, var(--family) 30% 70%, #fff);
+}
+
+/* The white ring of the keyboard's focus, all the way round the cut corners. */
+.assault-draft-card:focus-visible .assault-draft-inner {
+    --rim: 2.5px;
+    background: #fff;
+}
+
+.assault-draft-art {
+    position: relative;
+    display: grid;
+    place-items: center;
+    align-self: stretch;
+    color: color-mix(in srgb, var(--family) 72%, #fff);
+}
+
+/* A drafting scale around the emblem. */
+.assault-draft-glow {
+    position: absolute;
+    width: calc(var(--art) - 22px);
+    height: calc(var(--art) - 22px);
+    border-radius: 50%;
+    border: 1px solid color-mix(in srgb, var(--family) 45%, transparent);
+    background: repeating-conic-gradient(
+        color-mix(in srgb, var(--family) 60%, transparent) 0 0.9deg,
+        transparent 0.9deg 15deg
+    );
+    -webkit-mask-image: radial-gradient(closest-side, transparent 84%, #000 85%);
+    mask-image: radial-gradient(closest-side, transparent 84%, #000 85%);
+    transition: transform 0.8s var(--out);
+}
+
+.assault-draft-card[data-active] .assault-draft-glow {
+    transform: rotate(45deg) scale(1.06);
+}
+
+.assault-draft-emblem {
+    position: relative;
+    width: 50%;
+    height: 50%;
+    filter: drop-shadow(0 0 14px color-mix(in srgb, var(--family) 70%, transparent));
+}
+
+.assault-draft-text {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 14px 0;
+}
+
+.assault-draft-name {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    font:
+        800 22px/1.1 'Orbitron',
+        sans-serif;
+    color: #fff;
+}
+
+.assault-draft-desc {
+    color: #d3e2ee;
+    font:
+        500 16px/1.35 'Exo 2',
+        sans-serif;
+}
+
+/* What it does with a partner: a promise, lit once the partner is on board. */
+.assault-draft-pair {
+    color: #a8c0d2;
+    font:
+        500 15px/1.35 'Exo 2',
+        sans-serif;
+}
+
+.assault-draft-pair[data-on] {
+    padding-left: 10px;
+    border-left: 3px solid var(--gold);
+    color: #ffe08f;
+    font-weight: 600;
+}
+
+.assault-draft-rare {
+    flex: none;
+    padding: 3px 10px;
+    color: #1a0f2c;
+    background: linear-gradient(100deg, #ffe9a8, #ff9fd6 45%, #a9d8ff);
+    clip-path: polygon(6px 0, 100% 0, calc(100% - 6px) 100%, 0 100%);
+    font:
+        800 12px/1.2 'Exo 2',
+        sans-serif;
+}
+
+.assault-draft-key .assault-key {
+    font-size: 16px;
+}
+
+.assault-pips {
+    display: flex;
+    gap: 4px;
+    margin-left: auto;
+    padding-left: 8px;
+}
+
+.assault-pips i {
+    width: 18px;
+    height: 7px;
+    transform: skewX(-24deg);
+    background: rgba(170, 215, 245, 0.24);
+}
+
+.assault-pips i[data-on] {
+    background: var(--family);
+}
+
+.assault-draft-card[data-active] .assault-pips i[data-next] {
+    background: #fff;
+    animation: assault-alert 0.5s ease-in-out infinite alternate;
+}
+
+/* Rare cards: a foil edge, and a sheen that sweeps across under the words. */
+.assault-draft-card[data-family='rare'] .assault-draft-inner {
+    --rim: 3px;
+    background: linear-gradient(110deg, #ffe9a8, #ff8fd0 30%, #a58bff 55%, #6fe6ff 80%, #ffe9a8);
+}
+
+.assault-draft-card[data-family='rare']:focus-visible .assault-draft-inner {
+    background: #fff;
+}
+
+.assault-draft-card[data-family='rare'] .assault-draft-inner::before {
+    background:
+        radial-gradient(
+            calc(var(--art) * 1.5) 130% at calc(var(--art) / 2) 50%,
+            rgba(255, 190, 90, 0.5),
+            transparent
+        ),
+        linear-gradient(100deg, #2e1a42, #0e0b22 60%, #22143c);
+}
+
+.assault-draft-card[data-family='rare']::before {
+    opacity: 0.18;
+}
+
+.assault-draft-card[data-family='rare'][data-active]::before {
+    opacity: 0.45;
+}
+
+.assault-draft-foil {
+    position: absolute;
+    inset: 3px;
+    z-index: -1;
+    overflow: hidden;
+}
+
+.assault-draft-foil::after {
+    content: '';
+    position: absolute;
+    inset: -30% -60%;
+    background: linear-gradient(
+        112deg,
+        transparent 40%,
+        rgba(255, 170, 220, 0.2) 46%,
+        rgba(255, 245, 200, 0.36) 50%,
+        rgba(140, 225, 255, 0.2) 54%,
+        transparent 60%
+    );
+    animation: assault-foil 3.2s ease-in-out 0.8s infinite both;
+}
+
+@keyframes assault-foil {
+    from {
+        transform: translateX(-60%);
+    }
+    60%,
+    to {
+        transform: translateX(60%);
+    }
+}
+
+/* What is left of the ship, as it decides between a repair and another gun. */
+.assault-draft-hull {
+    --fill: linear-gradient(90deg, #cfeaff, #fff);
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    font-size: 16px;
+    line-height: 1;
+}
+
+.assault-draft-hull[data-state='hurt'] {
+    --fill: linear-gradient(90deg, #ff9d2e, #ffc65c);
+}
+
+.assault-draft-hull[data-state='critical'] {
+    --fill: linear-gradient(90deg, #ff3a2a, #ff7a5c);
+}
+
+.assault-draft-hull-bar {
+    flex: 1;
+    height: 10px;
+    overflow: hidden;
+    transform: skewX(-24deg);
+    background: rgba(150, 195, 225, 0.28);
+}
+
+.assault-draft-hull-bar i {
+    display: block;
+    height: 100%;
+    background: var(--fill);
+    transform-origin: left;
+}
+
+.assault-draft-hull b {
+    font-size: 21px;
+    font-weight: 700;
+}
+
+.assault-draft-hull small {
+    color: #c6d8e6;
+    font-size: 15px;
+    font-weight: 500;
+}
+
+/* The pick: the card flares up while the others drop away. */
+.assault-draft[data-picked] .assault-draft-card:not([data-picked]) {
+    opacity: 0;
+    transform: translateX(-40px);
+    transition:
+        opacity 0.25s,
+        transform 0.35s ease-in;
+    animation: none;
+}
+
+.assault-draft-card[data-picked] .assault-draft-inner {
+    animation: assault-picked 0.46s var(--out) both;
+}
+
+@keyframes assault-picked {
+    0% {
+        transform: translateX(14px);
+        filter: brightness(3);
+    }
+    100% {
+        transform: translateX(26px) scale(1.04);
+        filter: none;
+    }
+}
+
+@media (max-width: 1400px) {
+    .assault-draft-name {
+        font-size: 19px;
+    }
+
+    .assault-draft-desc {
+        font-size: 15px;
+    }
+}
+
+/* Upright: the lower half. */
+@media (orientation: portrait) {
+    .assault-ui.assault-draft[role] {
+        align-items: flex-end;
+        justify-content: center;
+    }
+
+    .assault-draft-panel {
+        width: min(640px, 100%);
+        margin: auto 0 0;
+    }
+
+    .assault-draft-card[data-active] .assault-draft-inner {
+        transform: none;
+    }
+}
+
+@media (max-width: 760px), (max-height: 520px) {
+    .assault-ui.assault-draft[role] {
+        padding: calc(10px + var(--safe-t)) calc(14px + var(--safe-r)) calc(12px + var(--safe-b))
+            calc(14px + var(--safe-l));
+    }
+
+    .assault-draft-panel {
+        gap: 11px;
+    }
+
+    .assault-draft-title {
+        font-size: 21px;
+    }
+
+    .assault-draft-route {
+        gap: 9px;
+        margin-top: 6px;
+        font-size: 14px;
+    }
+
+    .assault-draft-route i {
+        width: 40px;
+    }
+
+    @keyframes assault-route {
+        0% {
+            opacity: 0;
+            transform: none;
+        }
+        20%,
+        75% {
+            opacity: 1;
+        }
+        100% {
+            opacity: 0;
+            transform: translateX(26px);
+        }
+    }
+
+    .assault-draft-reward {
+        margin-top: 7px;
+        padding: 4px 18px 4px 10px;
+        font-size: 13px;
+    }
+
+    .assault-draft-cards {
+        gap: 8px;
+    }
+
+    .assault-draft-card {
+        --cut: 14px;
+        --art: 78px;
+    }
+
+    .assault-draft-inner {
+        column-gap: 12px;
+        padding-right: 14px;
+    }
+
+    .assault-draft-glow {
+        width: 64px;
+        height: 64px;
+    }
+
+    .assault-draft-text {
+        gap: 4px;
+        padding: 8px 0;
+    }
+
+    .assault-draft-name {
+        gap: 8px;
+        font-size: 15px;
+    }
+
+    .assault-draft-desc,
+    .assault-draft-pair {
+        font-size: 13px;
+        line-height: 1.28;
+    }
+
+    .assault-draft-rare {
+        font-size: 11px;
+    }
+
+    .assault-pips i {
+        width: 13px;
+        height: 5px;
+    }
+
+    .assault-draft-hull {
+        gap: 10px;
+        font-size: 13px;
+    }
+
+    .assault-draft-hull-bar {
+        height: 7px;
+    }
+
+    .assault-draft-hull b {
+        font-size: 16px;
+    }
+
+    .assault-draft-hull small {
+        font-size: 12px;
+    }
+}
+
+@media (max-height: 520px) and (orientation: landscape) {
+    .assault-draft-panel {
+        width: calc(50vw - 18px);
+        gap: 8px;
+    }
+
+    .assault-draft-card[data-active] .assault-draft-inner {
+        transform: translateX(4px);
+    }
+
+    .assault-draft-head {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 4px 16px;
+    }
+
+    .assault-draft-title {
+        font-size: 18px;
+    }
+
+    .assault-draft-route {
+        margin-top: 0;
+        font-size: 13px;
+    }
+
+    .assault-draft-reward {
+        margin-top: 0;
+    }
+
+    .assault-draft-cards {
+        gap: 6px;
+    }
+
+    .assault-draft-card {
+        --art: 70px;
+    }
+
+    .assault-draft-glow {
+        width: 58px;
+        height: 58px;
+    }
+
+    .assault-draft-text {
+        gap: 3px;
+        padding: 6px 0;
+    }
+}
+
+/* Touch screens have no number keys. */
+@media (hover: none) and (pointer: coarse) {
+    .assault-draft-key {
+        display: none;
+    }
+}

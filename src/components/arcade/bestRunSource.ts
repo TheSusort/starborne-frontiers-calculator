@@ -23,6 +23,12 @@ export const formatRunStats = (distance: number | null, credits: number | null):
         ? ''
         : `${formatDistance(distance)} · ${formatCredits(credits)}`;
 
+/** "Sector 7 · 312 kills"; a missing half shows as a dash, and both missing is an empty string. */
+export const formatAssaultRun = (sector: number | null, kills: number | null): string =>
+    sector === null && kills === null
+        ? ''
+        : `Sector ${sector ?? NO_VALUE} · ${kills?.toLocaleString() ?? NO_VALUE} kills`;
+
 /** The viewer's best run: their leaderboard row when present, else this browser's best, else none. */
 export function pickBestRun(
     rows: readonly ArcadeLeaderboardEntry[],

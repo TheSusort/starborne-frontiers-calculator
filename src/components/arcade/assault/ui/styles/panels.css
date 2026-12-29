@@ -1,0 +1,737 @@
+/* ------------------------------------------------------------------- panels and their buttons */
+
+/* Full-screen panels cover the HUD. */
+.assault-screen {
+    z-index: 3;
+    display: flex;
+    padding: calc(16px + var(--safe-t)) calc(16px + var(--safe-r)) calc(16px + var(--safe-b))
+        calc(16px + var(--safe-l));
+    overflow-y: auto;
+    pointer-events: auto;
+    background: radial-gradient(ellipse at center, rgba(3, 6, 15, 0.5), rgba(3, 6, 15, 0.82));
+    animation: assault-appear 0.3s ease-out both;
+}
+
+/* Beside the ship on show: the shade stays under the panel and clears towards the ship. The
+   attribute outranks the synthwave theme's background for dialogs. */
+.assault-ui.assault-showcase.assault-showcase {
+    background:
+        linear-gradient(
+            90deg,
+            rgba(3, 6, 15, 0.86),
+            rgba(3, 6, 15, 0.66) 34%,
+            rgba(3, 6, 15, 0.2) 58%,
+            transparent 76%
+        ),
+        linear-gradient(rgba(3, 6, 15, 0.16) 0 0);
+}
+
+@media (orientation: portrait) {
+    .assault-ui.assault-showcase.assault-showcase {
+        background:
+            linear-gradient(
+                to top,
+                rgba(3, 6, 15, 0.94),
+                rgba(3, 6, 15, 0.8) 42%,
+                rgba(3, 6, 15, 0.2) 60%,
+                transparent 74%
+            ),
+            linear-gradient(rgba(3, 6, 15, 0.12) 0 0);
+    }
+}
+
+.assault-ui .assault-panel.card,
+.assault-ui .assault-panel.card:hover {
+    --cut: 26px;
+    position: relative;
+    isolation: isolate;
+    margin: auto;
+    padding: 34px 40px;
+    border: 0;
+    outline: none;
+    box-shadow: none;
+    background: linear-gradient(140deg, var(--cyan), rgba(160, 215, 255, 0.25) 30%);
+    clip-path: polygon(
+        var(--cut) 0,
+        100% 0,
+        100% calc(100% - var(--cut)),
+        calc(100% - var(--cut)) 100%,
+        0 100%,
+        0 var(--cut)
+    );
+    animation: assault-panel-in 0.5s var(--out) both;
+}
+
+.assault-panel::before {
+    content: '';
+    position: absolute;
+    inset: 1px;
+    z-index: -1;
+    background:
+        radial-gradient(60% 50% at 0 0, rgba(70, 170, 225, 0.2), transparent),
+        rgba(7, 12, 26, 0.985);
+    clip-path: polygon(
+        var(--cut) 0,
+        100% 0,
+        100% calc(100% - var(--cut)),
+        calc(100% - var(--cut)) 100%,
+        0 100%,
+        0 var(--cut)
+    );
+}
+
+@keyframes assault-panel-in {
+    from {
+        opacity: 0;
+        transform: translateY(26px) scale(0.98);
+    }
+    to {
+        opacity: 1;
+        transform: none;
+    }
+}
+
+.assault-ui .assault-btn[data-variant] {
+    --cut: 12px;
+    --bg: rgba(150, 205, 240, 0.14);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    border: 0 !important;
+    color: var(--ink);
+    background: var(--bg) !important;
+    box-shadow: none !important;
+    text-shadow: none;
+    clip-path: polygon(
+        var(--cut) 0,
+        100% 0,
+        100% calc(100% - var(--cut)),
+        calc(100% - var(--cut)) 100%,
+        0 100%,
+        0 var(--cut)
+    );
+    font-family: 'Exo 2', sans-serif;
+    font-size: 17px;
+    font-weight: 600;
+    outline: none;
+    touch-action: manipulation;
+}
+
+.assault-ui .assault-btn[data-variant]:hover {
+    --bg: rgba(150, 205, 240, 0.28);
+}
+
+/* The ring follows the shape: an inset line on the sides, and one across each cut corner. */
+.assault-ui .assault-btn[data-variant]:focus-visible {
+    --slope:
+        transparent calc(var(--cut) * 0.7071), #fff 0 calc(var(--cut) * 0.7071 + 2.2px),
+        transparent 0;
+    background:
+        linear-gradient(135deg, var(--slope)) 0 0 / calc(var(--cut) + 8px) calc(var(--cut) + 8px)
+            no-repeat,
+        linear-gradient(-45deg, var(--slope)) 100% 100% / calc(var(--cut) + 8px)
+            calc(var(--cut) + 8px) no-repeat,
+        var(--bg) !important;
+    box-shadow: inset 0 0 0 2px #fff !important;
+}
+
+.assault-ui .assault-btn.assault-btn-hot[data-variant] {
+    --bg: linear-gradient(100deg, #ff8a2b, #ffc24d);
+    color: #180a02;
+    font-family: 'Orbitron', sans-serif;
+    font-weight: 800;
+}
+
+.assault-ui .assault-btn.assault-btn-hot[data-variant]:hover {
+    --bg: linear-gradient(100deg, #ffa24a, #ffe08a);
+}
+
+/* White would vanish on the bright button. */
+.assault-ui .assault-btn.assault-btn-hot[data-variant]:focus-visible {
+    --bg:
+        linear-gradient(100deg, #ff8a2b, #ffc24d) 50% / calc(100% - 9px) calc(100% - 9px) no-repeat,
+        #14100c;
+}
+
+.assault-ui .assault-btn.assault-btn-danger[data-variant] {
+    --bg: rgba(255, 70, 45, 0.3);
+    color: #ffc9bf;
+}
+
+.assault-ui .assault-btn.assault-btn-danger[data-variant]:hover {
+    --bg: rgba(255, 70, 45, 0.52);
+}
+
+.assault-btn .assault-key {
+    border-color: rgba(24, 10, 2, 0.6);
+    background: rgba(24, 10, 2, 0.16);
+    color: inherit;
+}
+
+.assault-go {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-top: 26px;
+}
+
+.assault-go .assault-btn {
+    flex: 0 0 auto;
+}
+
+.assault-go .assault-btn-hot {
+    flex: 1 0 auto;
+}
+
+.assault-go-done {
+    justify-content: flex-end;
+}
+
+.assault-go.assault-go-done .assault-btn {
+    flex: 0 1 220px;
+}
+
+/* What scrolls inside a panel while its title and its buttons stay. It fades out at the foot, as a
+   sign that there is more, over room of its own. The room at the sides is for focus rings. */
+.assault-pause-body,
+.assault-hangar-settings,
+.assault-debrief-body {
+    min-height: 0;
+    margin-inline: -10px;
+    padding: 5px 10px 18px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    -webkit-mask-image: linear-gradient(#000 calc(100% - 18px), transparent);
+    mask-image: linear-gradient(#000 calc(100% - 18px), transparent);
+}
+
+/* Pause */
+
+.assault-ui .assault-pause.card,
+.assault-ui .assault-pause.card:hover {
+    display: flex;
+    flex-direction: column;
+    width: min(660px, 100%);
+    max-height: 100%;
+}
+
+.assault-pause .assault-go {
+    flex: none;
+    margin-top: 8px;
+}
+
+.assault-pause-title {
+    margin-bottom: 20px;
+    font-size: 40px;
+    text-transform: uppercase;
+}
+
+.assault-controls > div {
+    display: flex;
+    align-items: center;
+    gap: 18px;
+    padding: 9px 0;
+    border-top: 1px solid rgba(160, 215, 255, 0.14);
+}
+
+.assault-controls dt {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    width: 150px;
+}
+
+.assault-controls dd {
+    font-size: 16px;
+    line-height: 1.3;
+    color: #d3e2ee;
+}
+
+.assault-controls .assault-key {
+    font-size: 13px;
+}
+
+.assault-controls .assault-key-mouse {
+    font-size: 16px;
+}
+
+.assault-ending {
+    align-items: center;
+}
+
+.assault-ending p {
+    flex: 1 1 220px;
+    font-size: 18px;
+    font-weight: 600;
+    line-height: 1.3;
+}
+
+/* Settings */
+
+.assault-settings {
+    columns: 256px;
+    column-gap: 36px;
+    margin-bottom: -26px;
+    text-shadow: none;
+}
+
+.assault-setting-group {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    padding-bottom: 26px;
+    break-inside: avoid;
+}
+
+.assault-ui .assault-setting-group h3 {
+    padding-bottom: 7px;
+    border-bottom: 1px solid rgba(160, 215, 255, 0.2);
+    color: var(--cyan);
+    font:
+        700 14px/1 'Orbitron',
+        sans-serif;
+}
+
+.assault-slider {
+    display: grid;
+    grid-template-columns: 82px minmax(0, 1fr) 46px;
+    align-items: center;
+    gap: 12px;
+    font-size: 15px;
+}
+
+.assault-slider b {
+    font-weight: 600;
+    text-align: right;
+}
+
+.assault-ui .assault-slider input[type='range'] {
+    height: 28px;
+    margin: 0;
+    background: none;
+    appearance: none;
+    -webkit-appearance: none;
+    touch-action: pan-y;
+}
+
+.assault-slider input[type='range']::-webkit-slider-runnable-track {
+    height: 6px;
+    background: linear-gradient(
+        90deg,
+        var(--cyan) calc(var(--at) * 100%),
+        rgba(160, 215, 255, 0.22) 0
+    );
+}
+
+.assault-slider input[type='range']::-moz-range-track {
+    height: 6px;
+    background: linear-gradient(
+        90deg,
+        var(--cyan) calc(var(--at) * 100%),
+        rgba(160, 215, 255, 0.22) 0
+    );
+}
+
+.assault-slider input[type='range']::-webkit-slider-thumb {
+    width: 14px;
+    height: 24px;
+    margin-top: -9px;
+    border: 0;
+    border-radius: 0;
+    background: #fff;
+    clip-path: polygon(5px 0, 100% 0, 100% calc(100% - 5px), calc(100% - 5px) 100%, 0 100%, 0 5px);
+    -webkit-appearance: none;
+}
+
+.assault-slider input[type='range']::-moz-range-thumb {
+    width: 14px;
+    height: 24px;
+    border: 0;
+    border-radius: 0;
+    background: #fff;
+    clip-path: polygon(5px 0, 100% 0, 100% calc(100% - 5px), calc(100% - 5px) 100%, 0 100%, 0 5px);
+}
+
+/* The shared segmented control and checkbox, in the game's colours. */
+.assault-settings [role='group'] {
+    display: flex;
+    border: 0;
+    gap: 3px;
+}
+
+.assault-settings [role='group'] button {
+    flex: 1 1 0;
+    min-height: 36px;
+    padding: 0 6px;
+    background: rgba(150, 205, 240, 0.14);
+    color: var(--ink);
+    font-size: 14px;
+}
+
+.assault-settings [role='group'] button:hover {
+    background: rgba(150, 205, 240, 0.28);
+}
+
+.assault-settings [role='group'] button[aria-pressed='true'] {
+    background: var(--cyan);
+    color: #03121b;
+    font-weight: 700;
+}
+
+.assault-settings .text-theme-text-secondary {
+    margin-bottom: 7px;
+    color: var(--ink);
+    font-size: 15px;
+}
+
+.assault-ui .assault-settings .peer + label {
+    gap: 10px;
+    min-height: 32px;
+    margin-left: 0;
+    font-size: 15px;
+}
+
+.assault-settings label > [role='presentation'] {
+    width: 22px;
+    height: 22px;
+    border-color: rgba(160, 215, 255, 0.5);
+    background: rgba(150, 205, 240, 0.12);
+}
+
+.assault-settings input:checked + label > [role='presentation'] {
+    border-color: var(--cyan);
+    background: var(--cyan);
+    color: #03121b;
+}
+
+.assault-settings input:focus-visible + label {
+    outline: 2px solid #fff;
+    outline-offset: 3px;
+    box-shadow: none;
+}
+
+/* Debrief: its top and its buttons stay put, and what is between them scrolls. */
+
+.assault-ui .assault-debrief.card,
+.assault-ui .assault-debrief.card:hover {
+    display: flex;
+    flex-direction: column;
+    width: min(600px, 46vw);
+    max-height: 100%;
+    margin: auto auto auto calc(2.4vw);
+    padding: 30px 34px 28px;
+}
+
+.assault-debrief::before {
+    background:
+        radial-gradient(60% 50% at 0 0, rgba(70, 170, 225, 0.2), transparent), rgba(7, 12, 26, 0.9);
+}
+
+.assault-debrief-ship {
+    font-size: 25px;
+    overflow-wrap: anywhere;
+}
+
+.assault-debrief-end {
+    margin-top: 7px;
+    color: #c6d8e6;
+    font-size: 16px;
+}
+
+.assault-debrief-score {
+    position: relative;
+    margin-top: 16px;
+    font-size: clamp(48px, 5vw, 84px);
+    font-weight: 700;
+    line-height: 0.95;
+    letter-spacing: -0.01em;
+}
+
+.assault-debrief-score > span:last-child {
+    position: relative;
+}
+
+.assault-debrief-score[data-best] {
+    color: var(--gold);
+    text-shadow: 0 0 34px rgba(255, 200, 90, 0.5);
+}
+
+.assault-debrief-best {
+    margin-top: 9px;
+    color: #c6d8e6;
+    font-size: 17px;
+}
+
+.assault-debrief-best[data-best] {
+    width: max-content;
+    padding: 5px 20px 5px 12px;
+    color: #1b0f00;
+    background: linear-gradient(100deg, #ffb53a, #ffe48f);
+    clip-path: polygon(0 0, 100% 0, calc(100% - 10px) 100%, 0 100%);
+    font:
+        800 16px/1.2 'Orbitron',
+        sans-serif;
+    animation: assault-stamp 0.45s var(--out) 1.7s both;
+}
+
+@keyframes assault-stamp {
+    from {
+        opacity: 0;
+        transform: scale(1.9);
+        filter: brightness(2.5);
+    }
+    to {
+        opacity: 1;
+        transform: none;
+        filter: none;
+    }
+}
+
+/* A new personal best: a flash along the score, and shards thrown out of it. */
+.assault-sparks {
+    position: absolute;
+    left: 32%;
+    top: 50%;
+}
+
+.assault-sparks::before {
+    content: '';
+    position: absolute;
+    inset: -90px -340px;
+    background:
+        radial-gradient(closest-side, rgba(255, 224, 150, 0.6), transparent),
+        radial-gradient(50% 3% at 50% 50%, #fff, transparent);
+    animation: assault-burst-line 0.9s var(--out) both;
+}
+
+@keyframes assault-burst-line {
+    from {
+        opacity: 1;
+        transform: scaleX(0.1);
+    }
+    to {
+        opacity: 0;
+        transform: none;
+    }
+}
+
+.assault-sparks i {
+    position: absolute;
+    left: -15px;
+    top: -2.5px;
+    width: 30px;
+    height: 5px;
+    background: linear-gradient(90deg, transparent, var(--gold) 40%, #fff);
+    transform: rotate(var(--a)) translateX(calc(var(--far) * 1.9));
+    animation: assault-spark 0.95s cubic-bezier(0.1, 0.8, 0.3, 1) var(--late) both;
+}
+
+@keyframes assault-spark {
+    from {
+        opacity: 1;
+        transform: rotate(var(--a)) translateX(14px) scaleX(2.6);
+    }
+    to {
+        opacity: 0;
+    }
+}
+
+.assault-debrief-body {
+    flex: 0 1 auto;
+    margin-top: 14px;
+}
+
+.assault-insight {
+    padding: 11px 14px;
+    color: #fff;
+    background: linear-gradient(90deg, rgba(95, 227, 255, 0.2), rgba(95, 227, 255, 0.05));
+    border-left: 3px solid var(--cyan);
+    font-size: 16px;
+    font-weight: 500;
+    line-height: 1.4;
+    text-wrap: pretty;
+    animation: assault-slide 0.5s var(--out) 0.5s both;
+}
+
+.assault-facts {
+    display: grid;
+    grid-template-columns: repeat(6, auto);
+    justify-content: space-between;
+    gap: 12px 14px;
+    margin-top: 18px;
+}
+
+.assault-fact {
+    animation: assault-slide 0.45s var(--out) calc(0.6s + var(--i) * 0.07s) both;
+}
+
+.assault-fact dt {
+    color: #c6d8e6;
+    font-size: 13px;
+    line-height: 1.2;
+}
+
+.assault-fact dd {
+    font-size: 24px;
+    font-weight: 600;
+    line-height: 1.2;
+}
+
+.assault-debrief-board {
+    margin-top: 18px;
+}
+
+.assault-debrief-go {
+    flex: none;
+    margin-top: 6px;
+}
+
+@media (orientation: portrait) {
+    .assault-ui .assault-debrief.card,
+    .assault-ui .assault-debrief.card:hover {
+        width: min(640px, 100%);
+        max-height: 50%;
+        margin: auto auto 0;
+    }
+}
+
+@media (max-width: 760px), (max-height: 520px) {
+    .assault-ui .assault-panel.card,
+    .assault-ui .assault-panel.card:hover {
+        --cut: 18px;
+        padding: 20px;
+    }
+
+    .assault-screen {
+        padding: calc(10px + var(--safe-t)) calc(12px + var(--safe-r)) calc(10px + var(--safe-b))
+            calc(12px + var(--safe-l));
+    }
+
+    .assault-pause-title {
+        margin-bottom: 10px;
+        font-size: 26px;
+    }
+
+    .assault-controls > div {
+        gap: 12px;
+        padding: 7px 0;
+    }
+
+    .assault-controls dt {
+        width: 108px;
+        flex-wrap: wrap;
+    }
+
+    .assault-controls dd {
+        font-size: 14px;
+    }
+
+    .assault-ui .assault-btn[data-variant] {
+        padding-inline: 16px;
+        font-size: 16px;
+    }
+
+    .assault-ui .assault-debrief.card,
+    .assault-ui .assault-debrief.card:hover {
+        padding: 15px 18px 14px;
+    }
+
+    .assault-debrief-ship {
+        font-size: 17px;
+    }
+
+    .assault-debrief-end {
+        margin-top: 3px;
+        font-size: 14px;
+    }
+
+    .assault-debrief-score {
+        margin-top: 8px;
+        font-size: 42px;
+    }
+
+    .assault-debrief-best {
+        margin-top: 5px;
+        font-size: 14px;
+    }
+
+    .assault-debrief-best[data-best] {
+        font-size: 13px;
+    }
+
+    .assault-debrief-body {
+        margin-top: 7px;
+    }
+
+    .assault-insight {
+        padding: 8px 11px;
+        font-size: 14px;
+        line-height: 1.32;
+    }
+
+    .assault-facts {
+        gap: 9px 12px;
+        margin-top: 11px;
+    }
+
+    .assault-setting-group {
+        gap: 9px;
+        padding-bottom: 18px;
+    }
+
+    .assault-settings {
+        margin-bottom: -18px;
+    }
+
+    .assault-fact dt {
+        font-size: 12px;
+    }
+
+    .assault-fact dd {
+        font-size: 18px;
+    }
+
+    .assault-go {
+        gap: 8px;
+        margin-top: 14px;
+    }
+
+    .assault-debrief-go,
+    .assault-pause .assault-go {
+        margin-top: 2px;
+    }
+}
+
+@media (max-width: 480px) {
+    .assault-facts {
+        grid-template-columns: repeat(3, auto);
+    }
+
+    .assault-pause .assault-go .assault-btn {
+        flex: 1 0 auto;
+    }
+
+    .assault-pause .assault-go .assault-btn-hot,
+    .assault-ending p {
+        flex-basis: 100%;
+    }
+}
+
+@media (max-height: 520px) and (orientation: landscape) {
+    .assault-ui .assault-pause.card,
+    .assault-ui .assault-pause.card:hover {
+        width: min(720px, 100%);
+    }
+
+    .assault-ui .assault-debrief.card,
+    .assault-ui .assault-debrief.card:hover {
+        width: calc(50vw - 16px);
+        margin-left: 0;
+    }
+
+    .assault-debrief .assault-btn[data-variant] {
+        height: 42px;
+    }
+}

@@ -6,7 +6,7 @@ import { isValidGuestName } from '../../utils/arcade/leaderboardRows';
 
 interface Props {
     isOpen: boolean;
-    onSave: (name: string) => Promise<'saved' | 'taken'>;
+    onSave: (name: string) => Promise<'saved' | 'taken' | 'unavailable'>;
     onCancel: () => void;
 }
 
